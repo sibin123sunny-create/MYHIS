@@ -4,37 +4,26 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ---
 
-## Build status (21 Dec 2026)
+## Build status (21 Dec 2026, end of day)
 
-Overall about **68 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
-**Status** line gives its figure and main gaps). Code in the working tree adds AMB-1 (uncommitted); 371 tests
-(full suite 371 passed, 21 Dec).
+Overall about **72 %** of this catalogue is built (average of the 36 modules' **Status** lines; each estimates the share
+of the module's listed screens that exist). `main` at the 21 Dec evening push; 376 tests (full suite 376 passed).
 
 | Section | Built |
 |---|---|
-| 1. Core Patient & Clinical Operations | ≈ 87% |
-| 2. Critical Care & Specialty Clinical Modules | ≈ 62% |
-| 3. Diagnostics, Pharmacy & Clinical Support | ≈ 78% |
-| 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 66% |
+| 1. Core Patient & Clinical Operations | ≈ 88% |
+| 2. Critical Care & Specialty Clinical Modules | ≈ 69% |
+| 3. Diagnostics, Pharmacy & Clinical Support | ≈ 83% |
+| 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 60% |
 | 5. Governance, Patient Engagement & Platform Core | ≈ 56% |
 
 Built on 20–21 Dec: clinical pharmacy, histopathology, microbiology, mortuary, medical records, rehabilitation, oncology,
 payer contracts and patient share, the finance front end (receipts, advances, corporate credit, reconciliation, petty
-cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition and
-dialysis, the AMB-1 ambulance fleet register / readiness checks. Not started: Home Healthcare & Telemedicine, Biomedical & Assets, Patient Portal. Waiting on outside parties: ZATCA
-Fatoora onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad /
-GOSI), LIS / PACS vendor interfaces.
-
----|---|
-| 1. Core Patient & Clinical Operations | ≈ 87% |
-| 2. Critical Care & Specialty Clinical Modules | ≈ 47% |
-| 3. Diagnostics, Pharmacy & Clinical Support | ≈ 49% |
-| 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 36% |
-| 5. Governance, Patient Engagement & Platform Core | ≈ 54% |
-
-Not started: Home Healthcare & Telemedicine, Biomedical & Assets,
-Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI / NPHIES, national platforms
-(Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN), LIS / PACS vendor interfaces.
+cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition, dialysis
+(with D1–D3), the AMB-1 ambulance fleet register / readiness checks, and fixes of five finance / HR defects. Not started:
+Home Healthcare & Telemedicine, Biomedical & Assets, Patient Portal. Waiting on outside parties: ZATCA Fatoora
+onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad / GOSI),
+LIS / PACS vendor interfaces.
 
 ---
 
@@ -42,7 +31,7 @@ Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding, live CHI /
 
 ### Module – Front Office & Patient Access
 
-* **Status (20 Dec 2026):** ~85% built – gaps: SMS / WhatsApp reminders; Yaqeen / Nafath (national agreements); ZATCA stamping (phase 49).
+* **Status (21 Dec 2026):** ~85% built – gaps that can be built now: doctor schedules by weekday (clinic templates) with leave / holidays blocking bookings, waitlist, family linking, VIP access control, referral appointments, self check-in kiosk, no-show report / rules; needing outside parties: SMS / WhatsApp reminders (gateway), Yaqeen / Nafath (national agreements), ZATCA stamping (phase 49), online booking (Patient Portal).
 * **Screens:** Dashboard; Patient Registration (MRN, duplicate check, National ID / Iqama / Passport, insurance, photo, documents); Appointment Scheduling & Queue Management (token display, SMS/WhatsApp reminders); Merge Records; Encounter / Visit Registration; OP Billing & Cashier; Lab/Radiology Report Printing.
 * **Flows:** Appointment / Walk-in → ID & eligibility check → Registration (MRN) → Encounter + Token → Consultation Bill → Post-doctor (*Doctor completed*) → Bill services / Print Rx / Book follow-up / Admit.
 * **Saudi Alignment:** Two-identifier verification (**CBAHI ESR PC.26**); **Yaqeen** / **Nafath** identity verification; **ZATCA Phase 2** Simplified (B2C) vs. Standard (B2B) invoicing and Saudi vs. non-Saudi VAT rules.

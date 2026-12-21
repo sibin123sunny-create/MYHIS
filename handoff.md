@@ -48,8 +48,8 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `origin/main` is the only branch, last code commit `d0d931e` (Dialysis D1–D3, section 72; before it `35e235b` HD
-  fixes, `559ca4b` dietary fixes), docs-only `a06f260`. AMB-1 (section 73) is uncommitted in the working tree.
+- `origin/main` is the only branch, last code commit `f66c83b` (four defect fixes, section 74; before it `0695224`
+  revenue-report fix, `e25143e` AMB-1 by OpenCode, `d0d931e` Dialysis D1–D3). Nothing uncommitted.
 - **Built 20–21 Dec** (sections 24–64): maternity (M2–M4), NICU, rooming-in and newborn referral, adult ICU, clinical
   pharmacy (CP1–CP5), histopathology (HP, HP2), microbiology (MB, MB2), mortuary, medical records, rehabilitation, payer
   contracts / eligibility / prior approval, oncology, patient share, line cancellation and cashier shifts, the finance
@@ -59,7 +59,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
 - **376 tests** (`.venv/Scripts/python -m pytest -q`, about 42 minutes, all in `tests/test_app.py`). Last full suite:
-  section 72 (367 passed, 42 min); AMB-1 adds 4 tests. Tests that build their own app must set `test_client_class = HisClient`.
+  section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -249,12 +249,14 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Latest handover: section 73 (AMB-1: fleet register and readiness checks), then 72 (Dialysis D1–D3: EMR order, booking, session visit and sectioned bill), then 71 (HD fixes), then 70 (dietary fixes), then 69 (HD Dialysis & Nephrology), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
+> **Latest handover: section 74 (the five defects OpenCode left open), then 73 (AMB-1: fleet register and readiness checks), then 72 (Dialysis D1–D3: EMR order, booking, session visit and sectioned bill), then 71 (HD fixes), then 70 (dietary fixes), then 69 (HD Dialysis & Nephrology), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
 0. **Paused (user, 21 Dec evening: "we can stop for today"):** don't start new modules automatically; wait for the
-   user's next instruction. AMB-1 (section 73) was built on the explicit request and is uncommitted.
-   **Current state (21 Dec 2026):** section 72 and everything before it is on `origin/main` (367 tests); AMB-1 adds
-   4 tests in the working tree. Next roadmap modules
+   user's next instruction (session closed by the user, 21 Dec night).
+   **Current state (21 Dec 2026):** everything (sections up to 74) is on `origin/main`, 376 tests, full suite passed;
+   `vision.md` ≈ 72 % built. Front Office gaps that can be built now (listed for the user, not started): doctor
+   schedules by weekday with leave / holidays blocking bookings, waitlist, family linking, VIP access control, referral
+   appointments, kiosk check-in, no-show report / rules. Next roadmap modules
    (`vision.md` gaps): home healthcare & telemedicine, patient portal, biomedical assets; ambulance slices after AMB-1
    (dispatch / trip log, en-route care / handover / billing, maintenance / reports); dialysis follow-ups
    (monthly lab dashboard, peritoneal / home dialysis); follow-ups: attendance / rosters → payroll, end-of-service provision, fixed assets, lab analyser interface,

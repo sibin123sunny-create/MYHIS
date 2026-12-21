@@ -81,7 +81,7 @@ The module list further down is the full target roadmap; this section records wh
   next parts without waiting (order in `IMPLEMENTATION_PLAN.md`: BC / CS → finance front-end (receipts, discount
   authority, advances, corporate credit, mada / bank deposit, petty cash) → Finance & GL). A one-time scheduled task
   `his-resume-development` restarts the work at 04:01 on 21 Dec if a session stopped.
-- **Paused (user, 21 Dec evening: "we can stop for today"):** after dietary, dialysis fixes and D1–D3, wait for the
+- **Paused (user, 21 Dec evening: "we can stop for today"; session closed 21 Dec night):** after dietary, dialysis fixes, D1–D3, AMB-1 and the five defect fixes, wait for the
   user's next instruction before building again. Resumed only on the explicit AMB-1 request; do not continue past it
   automatically.
 - Standing user instructions (15 Dec): (1) keep building the next phases automatically, also after a context reset,
@@ -89,6 +89,9 @@ The module list further down is the full target roadmap; this section records wh
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
   dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
   decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Gotcha (21 Dec): drive C: filled up during a full test run (every later test errored). Run the full suite with its
+  temporary files on D:: `TMP="D:/My HIS/.pytest_cache/tmp" TEMP="D:/My HIS/.pytest_cache/tmp" .venv/Scripts/python -m
+  pytest -q -p no:cacheprovider --basetemp="D:/My HIS/.pytest_cache/fullrun"` (`.pytest_cache/` is git-ignored).
 - Gotcha (20 Dec): never name a list that holds non-message text `errors` / `problems` / `warnings` / `issues` / `out` –
   the Arabic check reads those as message lists (an SVG builder's `out` list was flagged).
 - Gotchas (15 Dec): during a full test run never add templates with new `tr()` texts or edit existing files (the
