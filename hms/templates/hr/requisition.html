@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ r.req_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ r.req_no }} <span class="muted">{{ tr(r.status) }}</span></h1><p class="muted">{{ r.department }} · {{ r.title }}{% if r.grade %} ({{ r.grade }}){% endif %} · {{ tr(r.reason) }}{% if r.replacing %} · {{ r.replacing }}{% endif %} · {{ tr("Headcount") }} {{ r.headcount }}{% if r.needed_by %} · {{ tr("Needed by") }} {{ r.needed_by }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('hrrec.index') }}">{{ tr("← Recruitment") }}</a></div>
+<section class="card"><h2>{{ tr("Budget check") }}</h2>
+  <p class="small">{{ r.justification }}</p>
+  <p class="small">{{ tr("Vacant posts left on the position") }}: {{ vacancy|round(1) }}{% if r.min_salary is not none %} · {{ tr("Salary range") }} {{ '%.0f'|format(r.min_salary) }} – {{ '%.0f'|format(r.max_salary or r.min_salary) }}{% endif %}
+  · {{ tr("Department budget") }}: {% if budget %}{{ '%.2f'|format(budget.amount) }} ({{ tr(budget.status) }}){% else %}{{ tr("none") }}{% endif %}</p>
+  {% for a in trail %}<p class="small">{{ a.level }}. {{ tr(a.role) }}{% if a.approver_name %} ({{ a.approver_name }}){% endif %}: {{ tr(a.status) }}{% if a.decided_by_name %} · {{ a.decided_by_name }} {{ (a.decided_at or '')[:16] }}{% endif %}{% if a.note %} · {{ a.note }}{% endif %}</p>{% endfor %}
+  {% if can_decide %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="approve"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reject"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}
+  {% if r.status in ('Pending', 'Approved') and can('hr_recruit', 'create') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="close"><button class="btn small ghost" data-confirm="{{ tr('Close this requisition?') }}">{{ tr("Close requisition") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Candidates") }}</h2>
+{% for c in candidates %}<p class="small"><a href="{{ url_for('hrrec.candidate', cid=c.id) }}">{{ c.full_name }}</a> · {{ tr(c.source) if c.source else '' }}{% if c.is_saudi %} · {{ tr("Saudi") }}{% endif %} · {{ tr(c.stage) }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if r.status == 'Approved' and can('hr_recruit', 'create') %}<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="candidate">
+  <div class="fld"><label>{{ tr("Full name") }}</label><input name="full_name" maxlength="100" required></div><div class="fld"><label>{{ tr("Phone") }}</label><input name="phone" maxlength="20"></div>
+  <div class="fld"><label>{{ tr("Email") }}</label><input type="email" name="email" maxlength="120"></div><div class="fld"><label>{{ tr("Nationality") }}</label><input name="nationality" maxlength="60"></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="is_saudi" value="1"> {{ tr("Saudi national") }}</label></div>
+  <div class="fld"><label>{{ tr("Employee type") }}</label><select name="user_type">{% for t in user_types %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Source") }}</label><select name="source">{% for s in sources %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+  <div class="fld span3"><label>{{ tr("CV summary") }}</label><textarea name="cv_note" maxlength="1000" rows="2"></textarea></div>
+  <div class="form-actions"><button class="btn small primary">{{ tr("Add candidate") }}</button></div></form>{% endif %}</section>
+{% endblock %}

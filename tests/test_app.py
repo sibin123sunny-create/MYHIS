@@ -17611,3 +17611,86 @@ def test_hr2_positions_budget_approvals_nitaqat(client, app):
     assert f["filled"] == 1 and f["vacant"] == 1
     assert f["cost"] == round((3500 + 3500 * 0.1175) * 12, 2)  # Saudi, legacy track
     assert f["saudi"] == 0.5 and f["over"] is True
+
+
+def test_hr3_requisition_interview_offer_onboarding_hire(client, app):
+    """HR3: a requisition above the vacancy needs a new post; approvals line manager (none) → HR → Finance; candidate
+    shortlisted, interviewed, scored by the panel; offer outside the range needs a justification, probation ≤ 180,
+    HR → Finance; accepted; onboarding checklist complete → employee with HR file, salary and probation end."""
+    login(client)
+    make_user(client, app, "hr3", privs=["hr_recruit:view", "hr_recruit:create", "hr_leave:approve", "hr_leave:view"])
+    make_user(client, app, "fin3", privs=["hr_recruit:view", "hr_budget:approve"])
+    make_user(client, app, "panel3", privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        dept = db.execute("SELECT id FROM departments LIMIT 1").fetchone()[0]
+        pos = db.execute("""INSERT INTO hr_positions (department_id, title, fte, min_salary, max_salary) VALUES (?, 'Pharmacist', 1, 8000, 12000)""",
+                         (dept,)).lastrowid
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+        db.commit()
+    # admin raises the requisition (so hr3 / fin3 can approve)
+    t = token(client, "/hr/recruitment/")
+    r = client.post("/hr/recruitment/", data={"_csrf": t, "position_id": pos, "headcount": "2", "reason": "Vacant post", "justification": "Workload"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "no vacancy for this headcount" in r
+    client.post("/hr/recruitment/", data={"_csrf": t, "position_id": pos, "headcount": "1", "reason": "Vacant post", "justification": "Workload"})
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM hr_requisitions").fetchone()[0]
+    url = f"/hr/recruitment/req/{rid}"
+    relogin(client, "hr3")
+    t = token(client, url)
+    assert "goes to the next approver" in client.post(url, data={"_csrf": t, "what": "approve"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "fin3")
+    t = token(client, url)
+    assert "add candidates" in client.post(url, data={"_csrf": t, "what": "approve"}, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "hr3")
+    t = token(client, url)
+    client.post(url, data={"_csrf": t, "what": "candidate", "full_name": "Sara Ahmed", "source": "Referral", "is_saudi": "1", "user_type": "Non MD"})
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM hr_candidates").fetchone()[0]
+    curl = f"/hr/recruitment/candidate/{cid}"
+    post = lambda **kw: client.post(curl, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Shortlist the candidate" in post(what="interview", scheduled_at="2027-01-05T10:00", panel=ids["panel3"])
+    post(what="stage", stage="Shortlisted")
+    assert "Interview scheduled" in post(what="interview", scheduled_at="2027-01-05T10:00", panel=ids["panel3"])
+    start = (date.today() + timedelta(days=30)).isoformat()
+    offer = {"what": "offer", "basic": "11000", "housing": "2750", "start_date": start, "probation_days": "90", "contract_type": "Indefinite"}
+    assert "after a scored interview" in post(**offer)
+    relogin(client, "panel3")
+    tp = token(client, "/hr/recruitment/my-interviews")
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM hr_interviews").fetchone()[0]
+    sc = {"_csrf": tp, "id": iid, "c0": "4", "c1": "5", "c2": "4", "c3": "5", "recommendation": "Hire"}
+    assert "Scorecard saved." in client.post("/hr/recruitment/my-interviews", data=sc, follow_redirects=True).get_data(as_text=True)
+    relogin(client, "hr3")
+    t = token(client, curl)
+    assert "outside the position" in post(**offer)
+    assert "180 days" in post(**{**offer, "basic": "9000", "housing": "2000", "probation_days": "200"})
+    assert "Offer sent for approval" in post(**{**offer, "basic": "9000", "housing": "2000"})
+    assert "waiting for another approver" in post(what="offer_approve")  # its author
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, curl)
+    assert "next approver" in post(what="offer_approve")
+    relogin(client, "fin3")
+    t = token(client, curl)
+    assert "send it to the candidate" in post(what="offer_approve")
+    relogin(client, "hr3")
+    t = token(client, curl)
+    assert "complete the onboarding" in post(what="accepted")
+    assert "Complete the onboarding checklist first" in post(what="hire")
+    with app.app_context():
+        from hms.hr_recruit import needed_items
+        items = needed_items(get_db().execute("SELECT * FROM hr_candidates WHERE id = ?", (cid,)).fetchone())
+    assert "Iqama / work visa" not in items and "SCFHS licence verified" in items
+    for it in items:
+        post(what="onboard_item", item=it, reference="ok")
+    r = client.post(curl, data={"_csrf": t, "what": "hire"}, follow_redirects=True).get_data(as_text=True)
+    assert "Employee created" in r
+    with app.app_context():
+        db = get_db()
+        c = db.execute("SELECT * FROM hr_candidates WHERE id = ?", (cid,)).fetchone()
+        p = db.execute("SELECT * FROM hr_profiles WHERE user_id = ?", (c["employee_id"],)).fetchone()
+        sal = db.execute("SELECT * FROM hr_salaries WHERE user_id = ?", (c["employee_id"],)).fetchone()
+        req = db.execute("SELECT * FROM hr_requisitions WHERE id = ?", (rid,)).fetchone()
+    assert c["stage"] == "Hired" and p["position_id"] == pos and p["is_saudi"] == 1 and sal["basic"] == 9000
+    assert p["probation_end"] == (date.fromisoformat(start) + timedelta(days=90)).isoformat() and req["status"] == "Filled"

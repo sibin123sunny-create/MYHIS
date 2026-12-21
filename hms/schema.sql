@@ -5577,3 +5577,83 @@ CREATE TABLE IF NOT EXISTS hr_budgets (
     created_by     INTEGER REFERENCES users(id),
     UNIQUE (department_id, year)
 );
+
+-- HR3 recruitment: requisitions, candidates, interviews and scorecards, offers, onboarding checklist
+CREATE TABLE IF NOT EXISTS hr_requisitions (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    req_no         TEXT    NOT NULL UNIQUE,
+    position_id    INTEGER NOT NULL REFERENCES hr_positions(id),
+    department_id  INTEGER NOT NULL REFERENCES departments(id),
+    headcount      INTEGER NOT NULL DEFAULT 1,
+    hired          INTEGER NOT NULL DEFAULT 0,
+    reason         TEXT    NOT NULL,
+    replacing      TEXT,
+    justification  TEXT    NOT NULL,
+    needed_by      TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Pending',
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS hr_candidates (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    requisition_id  INTEGER NOT NULL REFERENCES hr_requisitions(id),
+    full_name       TEXT    NOT NULL,
+    phone           TEXT,
+    email           TEXT,
+    nationality     TEXT,
+    is_saudi        INTEGER NOT NULL DEFAULT 0,
+    user_type       TEXT,
+    source          TEXT,
+    cv_note         TEXT,
+    stage           TEXT    NOT NULL DEFAULT 'Applied',
+    employee_id     INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_candidates_requisition_id ON hr_candidates(requisition_id);
+CREATE TABLE IF NOT EXISTS hr_interviews (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id  INTEGER NOT NULL REFERENCES hr_candidates(id),
+    scheduled_at  TEXT    NOT NULL,
+    mode          TEXT,
+    panel         TEXT    NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Scheduled',
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_interviews_candidate_id ON hr_interviews(candidate_id);
+CREATE TABLE IF NOT EXISTS hr_interview_scores (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    interview_id    INTEGER NOT NULL REFERENCES hr_interviews(id),
+    interviewer_id  INTEGER NOT NULL REFERENCES users(id),
+    scores          TEXT    NOT NULL,
+    recommendation  TEXT    NOT NULL,
+    comment         TEXT,
+    scored_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (interview_id, interviewer_id)
+);
+CREATE TABLE IF NOT EXISTS hr_offers (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id    INTEGER NOT NULL REFERENCES hr_candidates(id),
+    basic           REAL    NOT NULL,
+    housing         REAL    NOT NULL DEFAULT 0,
+    transport       REAL    NOT NULL DEFAULT 0,
+    other           REAL    NOT NULL DEFAULT 0,
+    start_date      TEXT    NOT NULL,
+    probation_days  INTEGER NOT NULL DEFAULT 0,
+    contract_type   TEXT    NOT NULL,
+    note            TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Pending',
+    answered_at     TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_offers_candidate_id ON hr_offers(candidate_id);
+CREATE TABLE IF NOT EXISTS hr_onboarding (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    candidate_id  INTEGER NOT NULL REFERENCES hr_candidates(id),
+    item          TEXT    NOT NULL,
+    reference     TEXT,
+    done_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    done_by       INTEGER REFERENCES users(id),
+    UNIQUE (candidate_id, item)
+);

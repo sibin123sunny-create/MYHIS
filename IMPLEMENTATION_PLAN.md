@@ -1799,7 +1799,7 @@ Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in p
 - **HR2 Workforce plan and budget (built 21 Dec)**: positions per department (job title, grade, budgeted FTE, Saudi-required flag,
   monthly cost), department salary budget per year, budget vs actual (salaries in force, then payroll), vacancies;
   Nitaqat view (Saudi ratio with the half-count rule) by department.
-- **HR3 Recruitment**: requisition for a vacant / new position (approvals: line manager → HR → Finance budget check),
+- **HR3 Recruitment (built 21 Dec)**: requisition for a vacant / new position (approvals: line manager → HR → Finance budget check),
   candidates (source, CV), interviews (panel, date, scorecard per criterion, recommendation), offer (salary within the
   grade, approvals, accepted / declined), onboarding checklist (Qiwa contract, GOSI, medical insurance, SCFHS licence,
   IT access, orientation) → creates the employee (Personnel user + HR file + salary, probation end).

@@ -5067,3 +5067,4 @@ No development commits on 12 and 13 Dec.
 - **GL4:** income statement (by cost centre), balance sheet, ZATCA VAT return boxes from the documents with a ledger check. Finance & GL complete.
 - **HR1:** Human Resources module – HR file on each employee (ID / Iqama, documents, contract, probation, line manager, GOSI track, IBAN), salary history, leave with self-service and two-level approval (line manager, then HR) through a reusable approvals engine. Full HR plan HR1–HR6 recorded after the user asked for a complete HR & payroll module.
 - **HR2:** workforce plan – positions per department, department salary budgets approved HR then Finance, committed cost with employer GOSI against budget, vacancies, Saudization view.
+- **HR3:** recruitment – requisitions with vacancy / budget check and approvals, candidates, interview panels with scorecards, offers with salary-range and probation checks and approvals, onboarding checklist, hire creates the employee.

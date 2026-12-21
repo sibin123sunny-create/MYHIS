@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Recruitment") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Recruitment") }}</h1><a class="btn ghost" href="{{ url_for('hrrec.my_interviews') }}">{{ tr("My interviews") }}</a></div>
+<form class="toolbar" method="get"><select name="status" data-autosubmit aria-label="{{ tr('Status') }}"><option value="">{{ tr("All") }}</option>{% for s in statuses %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ tr(s) }}</option>{% endfor %}</select></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Requisition") }}</th><th>{{ tr("Position") }}</th><th>{{ tr("Reason") }}</th><th class="right">{{ tr("Headcount") }}</th><th class="right">{{ tr("Candidates") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a class="mono" href="{{ url_for('hrrec.requisition', rid=r.id) }}">{{ r.req_no }}</a><div class="muted small">{{ r.by_name or '' }} · {{ r.created_at[:10] }}</div></td><td>{{ r.department }} · {{ r.title }}</td><td>{{ tr(r.reason) }}</td>
+  <td class="right">{{ r.hired }} / {{ r.headcount }}</td><td class="right">{{ r.candidates }}</td><td>{{ tr(r.status) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can('hr_recruit', 'create') %}<section class="card"><h2>{{ tr("New requisition") }}</h2><form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fld span2"><label>{{ tr("Position") }}</label><select name="position_id" required>{% for p in positions %}<option value="{{ p.id }}">{{ p.department }} · {{ p.title }} ({{ tr("vacant") }} {{ vacancies[p.id]|round(1) }})</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Headcount") }}</label><input type="number" min="1" name="headcount" value="1"></div>
+  <div class="fld"><label>{{ tr("Reason") }}</label><select name="reason">{% for x in reasons %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Replacing (name)") }}</label><input name="replacing" maxlength="100"></div>
+  <div class="fld"><label>{{ tr("Needed by") }}</label><input type="date" name="needed_by"></div>
+  <div class="fld span3"><label>{{ tr("Justification") }}</label><textarea name="justification" maxlength="500" rows="2" required></textarea></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Send for approval") }}</button></div></form></section>{% endif %}
+{% endblock %}

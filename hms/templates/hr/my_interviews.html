@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("My interviews") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("My interviews") }}</h1></div>
+{% for i in rows %}<section class="card"><h2>{{ i.candidate }} · {{ i.title }}</h2><p class="small">{{ i.scheduled_at }} · {{ tr(i.mode) }}{% if i.id in done %} · ✔ {{ tr("scored") }}{% endif %}</p>
+<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ i.id }}">
+  {% for crit in criteria %}<div class="fld"><label>{{ tr(crit) }}</label><select name="c{{ loop.index0 }}" required><option value=""></option>{% for n in range(1, 6) %}<option value="{{ n }}">{{ n }}</option>{% endfor %}</select></div>{% endfor %}
+  <div class="fld"><label>{{ tr("Recommendation") }}</label><select name="recommendation">{% for r in recs %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+  <div class="fld span3"><label>{{ tr("Comment") }}</label><textarea name="comment" maxlength="500" rows="2"></textarea></div>
+  <div class="form-actions"><button class="btn small primary">{{ tr("Save scorecard") }}</button></div></form></section>
+{% else %}<p class="muted">{{ tr("No interviews for you.") }}</p>{% endfor %}
+{% endblock %}

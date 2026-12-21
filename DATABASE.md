@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 367 tables, 34 domains |
+| Size today | 373 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,17 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Recruitment (HR3)
+
+`hr_requisitions` (REQ + year + 4 digits, position, department, headcount, hired, reason Replacement / Vacant post /
+New post, replacing, justification, needed by, status Pending / Approved / Rejected / Filled / Closed – approvals kind
+`requisition`: line manager → HR → Finance), `hr_candidates` (requisition, name, contact, nationality, `is_saudi`,
+employee type, source, CV summary, stage Applied → Shortlisted → Interview → Offer → Hired / Rejected / Withdrawn,
+`employee_id` once hired), `hr_interviews` (time, mode, panel = user ids, status), `hr_interview_scores` (interview +
+interviewer UNIQUE, scores JSON per criterion 1–5, recommendation, comment), `hr_offers` (salary parts, start date,
+probation days ≤ 180, contract type, justification, status Pending / Approved / Rejected / Accepted / Declined –
+approvals kind `offer`: HR → Finance), `hr_onboarding` (candidate + item UNIQUE, reference, done by / at).
 
 #### Workforce plan and budget (HR2)
 

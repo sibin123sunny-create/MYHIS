@@ -687,6 +687,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/hr/my-team` | `hr.my_team` | signed in (line manager level of the approvals engine) | Leave requests waiting for me as line manager (approve / reject with reason), my team and who is on leave. |
 | GET, POST | `/hr/leave` | `hr.leave` | hr_leave (view; create to record; approve to decide / edit types) | Requests waiting (approved by another person), record leave for an employee, on leave now, leave types. |
 | GET, POST | `/hr/workforce/` | `hrplan.index` | hr_budget (view; create for positions / budgets; approve as Finance) | Workforce plan for a year: posts, filled, vacant, approved budget vs committed cost (salaries × 12 + employer GOSI), Saudization by department; positions; department budgets through the approvals engine (HR → Finance) (HR2). |
+| GET, POST | `/hr/recruitment/` | `hrrec.index` | hr_recruit (view; create for a requisition) | Requisitions (REQ…) by status; new requisition for a position (vacancy check, new post needs Finance) (HR3). |
+| GET, POST | `/hr/recruitment/req/<int:rid>` | `hrrec.requisition` | hr_recruit (view; approvers by the approvals engine; create for candidates / close) | Requisition: budget check, approvals (line manager → HR → Finance), candidates. |
+| GET, POST | `/hr/recruitment/candidate/<int:cid>` | `hrrec.candidate` | hr_recruit (view; create for steps; approvers for the offer) | Candidate: shortlist / not selected, interviews with panel scores, offer (range check, probation ≤ 180, HR → Finance), accepted / declined, onboarding checklist, create the employee. |
+| GET, POST | `/hr/recruitment/my-interviews` | `hrrec.my_interviews` | signed in (panel members) | Interviews I sit on; scorecard 1–5 per criterion with recommendation. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

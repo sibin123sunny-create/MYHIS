@@ -34,6 +34,7 @@
       <a href="{{ url_for('incidents.mine') }}">{{ tr("My incident reports") }}</a>
       <a href="{{ url_for('hr.my_leave') }}">{{ tr("My leave") }}</a>
       <a href="{{ url_for('hr.my_team') }}">{{ tr("My team") }}</a>
+      <a href="{{ url_for('hrrec.my_interviews') }}">{{ tr("My interviews") }}</a>
       <form method="post" action="{{ url_for('i18n.set_language') }}" class="um-lang">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.full_path }}">
         {% for code, name in LANGUAGES.items() if code != lang() %}<button class="link" name="language" value="{{ code }}" lang="{{ code }}">{{ name }}</button>{% endfor %}
