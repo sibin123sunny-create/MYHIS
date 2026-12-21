@@ -48,6 +48,9 @@ Look things up in these as needed:
   prescription print in the pharmacy, mobile-number input check.**
   The user then approved M1 (17 Dec): Obstetrics / ANC OPD – pregnancy episodes, ANC visits and the antenatal print – built the same day.
   (Until 21 Dec the standing instruction to keep building automatically was suspended.)
+  Built 20–21 Dec (see CLAUDE.md → Built so far and handoff.md 02): maternity / NICU, ICU, clinical pharmacy,
+  histopathology, microbiology, mortuary, medical records, rehabilitation, payer contracts, oncology, patient share,
+  finance front end (FA1–FA5), general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC).
   **Automatic building resumed (user, 21 Dec 00:40): "Continue building (don't stop) automatically plan next phases, check
   how existing systems are working based on Saudi Market and standards (get help online if needed)"** – keep building the
   next parts without waiting (order in `IMPLEMENTATION_PLAN.md`: BC / CS → finance front-end (receipts, discount

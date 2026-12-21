@@ -4,13 +4,27 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ---
 
-## Build status (20 Dec 2026)
+## Build status (21 Dec 2026)
 
-Overall about **52 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
-**Status** line gives its figure and main gaps). Commit `dcc5058`, 316 tests passing.
+Overall about **68 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
+**Status** line gives its figure and main gaps). Commit `9def6d1`, 355 tests (last full run 353 passed, HR group).
 
 | Section | Built |
 |---|---|
+| 1. Core Patient & Clinical Operations | ≈ 87% |
+| 2. Critical Care & Specialty Clinical Modules | ≈ 62% |
+| 3. Diagnostics, Pharmacy & Clinical Support | ≈ 78% |
+| 4. Revenue Cycle, Supply Chain & Enterprise ERP | ≈ 66% |
+| 5. Governance, Patient Engagement & Platform Core | ≈ 56% |
+
+Built on 20–21 Dec: clinical pharmacy, histopathology, microbiology, mortuary, medical records, rehabilitation, oncology,
+payer contracts and patient share, the finance front end (receipts, advances, corporate credit, reconciliation, petty
+cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6) and laboratory quality control. Not started: Dialysis, Home
+Healthcare & Telemedicine, Dietary, Biomedical & Assets, Ambulance, Patient Portal. Waiting on outside parties: ZATCA
+Fatoora onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad /
+GOSI), LIS / PACS vendor interfaces.
+
+---|---|
 | 1. Core Patient & Clinical Operations | ≈ 87% |
 | 2. Critical Care & Specialty Clinical Modules | ≈ 47% |
 | 3. Diagnostics, Pharmacy & Clinical Support | ≈ 49% |
@@ -109,7 +123,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Rehabilitation & Physiotherapy
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (21 Dec 2026):** ~75% built (RH, 20 Dec) – referral lines × sessions, insurer-approved sessions, assessments (pain, Barthel, FOIS), goals, sessions, room / therapist appointments, discharge summary; gaps: home exercise programme print, outcome dashboards.
 * **Screens:** Rehab Referral & Initial Evaluation; Goal-Oriented Treatment Plans; Session Scheduling & Attendance; Modality & Exercise Documentation (PT, OT, Speech); Functional Independence Measures (FIM).
 * **Flows:** Referral → Assessment → Plan & NPHIES pre-auth → Multi-session treatment → Progress review → Discharge.
 * **Saudi Alignment:** **CHI / NPHIES** session-based pre-authorisation & medical necessity tracking.
@@ -134,7 +148,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Laboratory (LIS)
 
-* **Status (20 Dec 2026):** ~60% built – gaps: Analyzer interface, microbiology / antibiogram, histopathology, delta checks, external labs.
+* **Status (21 Dec 2026):** ~85% built – microbiology with antibiogram (MB / MB2), histopathology / cytology (HP / HP2), quality control with Westgard rules, EQA and turnaround (LQC, 21 Dec); gaps: analyzer interface, delta checks, external reference labs.
 * **Screens:** Order Worklist; Sample Collection & Barcode Labels; Dispatch, Acceptance & Rejection Statistics; Analyzer Interface (bidirectional ASTM/HL7); Result Entry & Delta Checks; Multi-Level Authorisation (1–3 levels); Critical Value Escalation; Microbiology (cultures, antibiogram); Histopathology; External / Referral Lab Tracking.
 * **Flows:** Billed order → Collection → Dispatch → Acceptance → Testing (analyzer) → Result entry → Authorisation → EMR chart (critical alert).
 * **Saudi Alignment:** **LOINC** & **SBS V3.0** mapping (**NHIC / CHI**); **CBAHI** critical value read-back TAT; **MOH HESN** notifiable pathogen alerts.
@@ -154,7 +168,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Pharmacy & Clinical Pharmacy
 
-* **Status (20 Dec 2026):** ~50% built – gaps: Pharmacist verification queue, IV admixture / TPN, narcotics register, SFDA RSD reporting.
+* **Status (21 Dec 2026):** ~90% built – pharmacist verification, patient's own medicines, controlled drugs register, IV admixture / TPN, PCA, stewardship, ADR reports (CP1–CP5); gaps: SFDA RSD / DTTS reporting, dose-rule engine.
 * **Screens:** Outpatient Dispensing & e-Rx Queue; Inpatient Unit-Dose Dispensing & Ward Stock; IV Admixture / TPN Compounding; Clinical Pharmacist Intervention (order verification, antimicrobial stewardship, reconciliation); Narcotics & Controlled Drugs Register; Returns & Expiry Management.
 * **Flows:** EMR order → Pharmacist clinical verification → Dispense / Compound → Barcode label → Patient / Ward MAR → Returns.
 * **Saudi Alignment:** **SFDA RSD (DTTS)** 2D GS1 DataMatrix scanning & 24h API reporting; **MOH Wasfaty** & Raqeeb (controlled drugs); **CBAHI** LASA & High-Alert flags.
@@ -182,14 +196,14 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Mortuary
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (21 Dec 2026):** ~90% built (MO, 20 Dec) – deaths to register from all areas, WHO cause-of-death certificate, medico-legal hold, autopsy, fridge slots, body tags, release; gaps: Civil Affairs / Raqeem notification (national platform).
 * **Screens:** Death Notification & Certification; Body Receipt & Fridge Slot Allocation; Autopsy / Medico-Legal Hold; Police / Family Release & Clearance.
 * **Flows:** Death declared → Certification → Body transfer & fridge tag → Clearance → Release.
 * **Saudi Alignment:** **MOH Raqeem** electronic death notification & **ICD-10-AM** cause-of-death coding.
 
 ### Module – Medical Records (HIM / MRD)
 
-* **Status (20 Dec 2026):** ~10% built – gaps: Chart deficiencies, coding workbench, release of information (only retention exists).
+* **Status (21 Dec 2026):** ~75% built (MR, 20 Dec) – chart deficiencies by doctor, coding workbench with queries, release of information (PDPL 30 days), retention; gaps: paper chart tracking, record-copy fees.
 * **Screens:** Chart Deficiency & Completion Tracking; Clinical Coding Workbench (ICD-10-AM / ACHI / DRG) & Coder-to-Doctor Queries; Release of Information (ROI) & Medico-Legal Requests; Archiving, Retention & Destruction.
 * **Flows:** Discharge → Deficiency check → Clinical coding & query resolution → Final lock → ROI / Retention.
 * **Saudi Alignment:** **CHI / NPHIES** coder-query audit trail; **SDAIA PDPL** & **MOH** record retention rules.
@@ -200,14 +214,14 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – OP & IP Billing
 
-* **Status (20 Dec 2026):** ~70% built – gaps: Co-pay / deductible split, discount approvals, cashier shift close, GL posting, ZATCA Fatoora.
+* **Status (21 Dec 2026):** ~90% built – patient share (PS), line cancellation and cashier shifts (BC / CS), receipts and discount authority (FA1), advances (FA2), corporate credit (FA3), card / bank reconciliation (FA4), ledger posting (GL2); gaps: ZATCA Fatoora stamping (phase 49), yearly out-of-pocket limits.
 * **Screens:** Price Lists, Tariffs & Package Master; OP Invoicing; IP Running Account, Interim Bills, Deposits & Final Clearance; Co-pay / Deductible Splits; Discounts & Approval Workflows; Credit / Debit Notes & Refunds; Cashier Shift Reconciliation.
 * **Flows:** Charge capture → Tariff/Package calculation → Payer/Patient split → Invoice generation → Payment / Clearance → GL Posting.
 * **Saudi Alignment:** **ZATCA Phase 2 (Fatoora)** UBL 2.1 XML / PDF/A-3, cryptographic stamp, QR code, B2B Clearance, B2C 24h Reporting, and Credit/Debit Notes only (no silent edits).
 
 ### Module – Insurance & Claims (RCM)
 
-* **Status (20 Dec 2026):** ~75% built – gaps: Claim-scrubbing rules, batch submission, live CHI (built against the simulator).
+* **Status (21 Dec 2026):** ~85% built – payer contracts, eligibility, per-item prior approval, patient share on claims (PC / PS); gaps: claim-scrubbing rules, batch submission, live CHI (built against the simulator).
 * **Screens:** NPHIES Eligibility; Pre-Authorisation & Clinical Attachments; Claim Scrubbing (SBS V3.0 / ICD-10-AM rules); Batch Submission; Remittance (ERA) & Auto-Posting; Denial Management, Appeals & Resubmission; Ageing & Reconciliation.
 * **Flows:** Eligibility → Pre-auth → Service & Coding → Scrubbing → Claim submission → Remittance → Denial appeal / Reconciliation.
 * **Saudi Alignment:** **CHI / NPHIES** & **SBS V3.0** 4-layer audit control (clinical evidence, coding, chargemaster versioning, technical validation).
@@ -221,14 +235,14 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Finance & General Ledger (Accounting)
 
-* **Status (20 Dec 2026):** ~10% built – gaps: Only supplier invoices and payments exist.
+* **Status (21 Dec 2026):** ~80% built (21 Dec) – petty cash (FA5), chart of accounts, cost centres, periods, journal vouchers (GL1), automatic postings from billing / payments / stores / payroll (GL2), stock cost, bank reconciliation, close checklist (GL3), income statement, balance sheet, ZATCA VAT return boxes (GL4); gaps: fixed assets & depreciation, budgeting outside HR, cash-flow statement, zakat worksheet.
 * **Screens:** Chart of Accounts & Cost Centers; Automated Sub-Ledger Posting (Billing, Pharmacy, Inventory, Payroll); Accounts Receivable (AR) & Accounts Payable (AP); Bank Reconciliation; Fixed Assets & Depreciation; Budgeting; Financial Statements (P&L, Balance Sheet, Cash Flow); VAT Return Filing.
 * **Flows:** Operational transactions → Auto-journal entries → AP/AR settlement → Bank rec → Period close → Financial & VAT reports.
 * **Saudi Alignment:** **ZATCA** VAT return reconciliation & **SOCPA / IFRS** Saudi accounting standards.
 
 ### Module – HR, Payroll & Clinical Credentialing
 
-* **Status (20 Dec 2026):** ~15% built – gaps: Only employees and licences; no payroll, rosters, leave, WPS / GOSI.
+* **Status (21 Dec 2026):** ~85% built (21 Dec) – HR file, approvals engine, leave (HR1), positions and department budgets, Saudization (HR2), recruitment to onboarding (HR3), payroll with GOSI / WPS / loans (HR4), appraisals, probation, training / CME, discipline, letters (HR5), separation and end of service (HR6), licences; gaps: attendance / biometrics and rosters feeding payroll, Qiwa / Mudad / GOSI interfaces, monthly end-of-service provision.
 * **Screens:** Employee Master (National ID, Iqama, Passport, Contract, Bank IBAN); **Clinical Credentialing** (SCFHS licence, BLS/ACLS, delineated privileges, expiry alerts); Attendance, Biometrics & Shift Rostering (ward/ER/OT); Leave & End-of-Service Benefits (EOSB); Payroll Processing, Allowances & Deductions; Recruitment & Performance Appraisals.
 * **Flows:** Onboarding & Credentialing → Roster & Attendance → Monthly Payroll Run → Bank / WPS Transfer → Payslips & GL Posting.
 * **Saudi Alignment:** **MHRSD** compliance—**Mudad / WPS** salary file upload (before the 10th of the month, 90% compliance threshold, SAMA-licensed bank transfers only), **Qiwa** contract-salary sync, **GOSI** social insurance calculations, **Muqeem** Iqama tracking, and **CBAHI ESR HR.5 / MS.7** SCFHS licence enforcement.
@@ -259,7 +273,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Quality, Patient Safety & Infection Control
 
-* **Status (20 Dec 2026):** ~70% built – gaps: Hand hygiene, antibiogram, accreditation checklists, ADR reporting.
+* **Status (21 Dec 2026):** ~75% built – incidents, HAI, isolation, KPIs, antibiogram (MB), ADR reports (CP5), lab QC (LQC); gaps: hand hygiene audits, accreditation checklists.
 * **Screens:** Occurrence Variance Reporting (OVR – anonymous, medication errors, near misses); Root Cause Analysis (RCA) & CAPA; Sentinel Events; Infection Control Surveillance (HAI, isolation, hand hygiene, antibiogram); Accreditation Checklists & Quality KPIs.
 * **Flows:** Incident reported → Triage & Investigation → RCA & CAPA → Closure & Trend analysis.
 * **Saudi Alignment:** **CBAHI ESR** (OVR/RCA, sentinel events, IPC); **MOH HESN** & **SFDA Saudi Vigilance** (ADR reporting); **HIMSS Stage 7** outcomes governance.

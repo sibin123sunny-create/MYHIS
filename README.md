@@ -12,27 +12,35 @@ and the side menu shows that module's pages.
 
 | Module | Menus |
 |---|---|
-| **Front Office** | Dashboard, Patient Registration, Merge Records, Appointment, Encounter, Billing, Lab Reports |
-| **Emergency** | ER Board |
-| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
+| **Front Office** | Dashboard, Appointment, Patient Registration, Merge Records, Encounter, Billing, Cashier Shift, Corporate Accounts, Lab Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |
-| **Housekeeping** | Bed Cleaning |
-| **Nursing** | Vitals, Downtime View, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Blood Transfusion, Intake / Output, Verbal Orders, Patient Indent, Pre-op Checklist, Patient Assignment, Shift Handover |
-| **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
-| **Obstetrics** | Antenatal Care (pregnancy episodes, ANC visits, risk assessment, antenatal test schedule and ordering, overdue / high-risk lists) |
-| **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
-| **CSSD** | Sterile Processing, Set Requests |
-| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Donor Tests, Cross-match, Critical Results, Worklist & Reporting (Radiology, Cardiology), IVF Lab Worklist, Lab Cases, My Lab Work |
-| **Pharmacy** | Outpatient Panel, Inpatient Panel |
-| **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock, Blood Requests |
-| **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
-| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, OT Tariff, CSSD Setup, Blood Bank Setup, Diagnostics Setup, Deleted Records |
-| **Personnel** | Doctors, Employees (with practising licences) |
 | **Quality & Safety** | Incidents, Infection Control, Quality KPIs |
 | **Privacy (PDPL)** | Privacy Consents, Privacy Notice, Data Retention |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
+| **Housekeeping** | Bed Cleaning |
+| **Obstetrics** | ANC (Antenatal), Labour & Delivery, Postnatal Care |
+| **Rehabilitation** | Rehabilitation |
+| **Medical Records** | Medical Records |
+| **Mortuary** | Deaths & Mortuary |
+| **Finance** | Card & Bank Reconciliation, Petty Cash, Journal Vouchers, Trial Balance, Chart of Accounts |
+| **Human Resources** | Staff File, Leave, Workforce & Budget, Payroll, Performance & Development, Separation, Recruitment |
+| **Oncology** | Oncology |
+| **Critical Care** | ICU |
+| **Neonatal ICU** | NICU |
+| **Emergency** | ER Board |
+| **Operation Theatre** | Surgery Requests, Pre-anaesthesia Check, OT Schedule, Theatre Cases, OT Charges, OT Reports |
+| **Nursing** | Vitals, Downtime View, Early Warning, Vital Templates, Nurses Notes, My Patients, Medication Chart (MAR), Blood Transfusion, Intake / Output, Verbal Orders, Patient Indent, Pre-op Checklist, Patient Assignment, Shift Handover |
+| **EMR** | Patient List, Verbal Orders, Critical Results, Early Warning Alerts |
+| **IVF Management** | Couples, Treatment Cycles, Embryology & Cryo, Donors, Consent Forms, Packages |
+| **CSSD** | Sterile Processing, Set Requests |
+| **Blood Bank** | Donors & Screening, Blood Collection, Processing & Testing, Blood Stock, Blood Requests |
+| **Service Management** | Sample Collection, Sample Dispatch, Sample Acceptance, Sample Log, Rejection Statistics, Result Entry, Result Authorisation, Quality Control, Microbiology, Histopathology & Cytology, Donor Tests, Cross-match, Critical Results, Worklist & Reporting, Result Authorisation, Worklist & Reporting, Result Authorisation, IVF Lab Worklist, Lab Cases, My Lab Work |
+| **Pharmacy** | Outpatient Panel, Inpatient Panel, Medication Verification, Controlled Drugs, IV & TPN Compounding |
+| **Purchase & Inventory** | Purchase Requests, Quotations (RFQ), Purchase Orders, Goods Receipt (GRN), Purchase Returns, Supplier Invoices, Consignment, Supplier Payments, Stock, Stock Entry, Store Requests, Stock Transfers, Stock Adjustments, Vendor Master, Vendor Evaluation |
+| **Master** | Settings, Department, Clinics (Specialty), Encounter Types, Dental Setup, Vitals, Vital Category, Vital Templates, Templates, Order Sets, Chief Complaints, ICD-10 Codes, Code Sets, E-invoicing (ZATCA), NPHIES, Generic Master, Recommended Dose, Item Master, Dose Times, Drug Interactions, Stores & Taxes, Bed Master, Service Master, Price Lists, Payer Contracts, OT Tariff, CSSD Setup, Blood Bank Setup, Diagnostics Setup, Deleted Records |
+| **Personnel** | Doctors, Employees |
 | **User Management** | Users, Audit Trail, Backup & Recovery, Scheduled Jobs, Interfaces (HL7) |
 
 **Employees** are staff records with a type: *Doctor*, *Non MD* (social workers, dietitians,
@@ -820,4 +828,5 @@ The plan is in `IMPLEMENTATION_PLAN.md` → *Future development plan* (and the f
 
 - **Saudi readiness:** ZATCA signing and Fatoora connection (49), live CHI sandbox tests for NPHIES (51), and Yaqeen, SCFHS, Wasfaty, SeHE and Sehhaty once agreements exist.
 - **Decisions for the hospital:** VAT-inclusive or VAT-exclusive prices, ZATCA and CHI onboarding, licensed code lists, retention periods (56b), hosting in the Kingdom.
-- **Modules:** maternity / NICU (M1 antenatal care built; delivery, birth registration, postpartum and NICU remain), ICU, mortuary, oncology, dialysis, rehabilitation, dietary, home care, HR / payroll, finance / GL, patient portal, telemedicine, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.
+- **Built 20–21 Dec:** maternity and NICU, ICU, mortuary, oncology, rehabilitation, medical records, clinical pharmacy, histopathology and microbiology, payer contracts and patient share, the finance front end, the general ledger (GL1–GL4), HR & payroll (HR1–HR6) and laboratory quality control – see `vision.md` for the status of every module.
+- **Modules still to build:** dialysis, dietary, home care and telemedicine, biomedical / assets, ambulance, patient portal, SMS / WhatsApp reminders; LIS / PACS interfaces once a vendor is chosen.

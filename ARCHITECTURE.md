@@ -114,7 +114,30 @@ Registration ─▶ Encounter (OP / ER / IP) ─▶ EMR (complaints, diagnoses, 
 PR ─▶ approval ─▶ RFQ ─▶ PO ─▶ approval ─▶ GRN ─▶ approval ─▶ stock_batches + stock_moves ─▶ supplier invoice ─▶ payment
 ```
 
-### 4.3 Rules every flow follows
+### 4.3 Finance and ledger flow (FA / GL, 21 Dec)
+
+```
+Bills, payments, advances, corporate receipts, bank deposits, card settlements, petty cash, supplier invoices,
+stock moves, payroll, settlements
+        │   (never a hook inside billing: a ledger problem must not block a cashier)
+        ▼
+gl_post.sweep (Finance → Ledger postings, and the hourly worker job gl_post)
+        │   target entry per document − what is already posted = delta journal (re-run posts nothing);
+        │   changed documents only (gl_doc_state fingerprints); errors → gl_exceptions, one savepoint per document
+        ▼
+gl_journals / gl_lines ─▶ trial balance, ledger, bank reconciliation ─▶ income statement, balance sheet, VAT return
+```
+
+### 4.4 HR flow (HR1–HR6, 21 Dec)
+
+```
+Positions + department budget (HR2) ─▶ requisition ─▶ candidates ─▶ interviews ─▶ offer ─▶ onboarding (HR3)
+   ─▶ Personnel user + HR file + salary (HR1) ─▶ leave / appraisals / training (HR1, HR5) ─▶ monthly payroll + WPS (HR4)
+   ─▶ separation, clearance, end-of-service settlement (HR6)
+Every HR request goes through one approvals engine (hr.py: APPROVAL_FLOWS, line manager → HR → Finance, never your own).
+```
+
+### 4.5 Rules every flow follows
 
 - **State machines are explicit.** Each document has a `status` column with allowed transitions enforced in its
   engine (e.g. an order with work in progress blocks bill cancellation).
@@ -157,7 +180,10 @@ Rules:
 - A module file over ~1,500 lines is split into a package keeping the same blueprint names, so URLs and
   privileges don't change. Examples: `hms/ipd/` (shared helpers and blueprints in `__init__.py`, page modules `setup.py`,
   `emr.py`, `adt_views.py`, `billing.py`, `housekeeping.py`, `transfers.py`, `summary.py`) and `hms/blood_bank/`
-  (`__init__.py`, `masters.py`, `donors.py`, `collection.py`, `processing.py`, `units.py`, `lab_tests.py`, `requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`); `hms/cssd/` (`__init__.py`, `masters.py`, `process.py`, `qc.py`, `requests.py`, `loaners.py`, `quality.py`, `dashboard.py`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
+  (`__init__.py`, `masters.py`, `donors.py`, `collection.py`, `processing.py`, `units.py`, `lab_tests.py`, `requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`); `hms/cssd/` (`__init__.py`, `masters.py`, `process.py`, `qc.py`, `requests.py`, `loaners.py`, `quality.py`, `dashboard.py`). Finance files: `receipts.py`,
+  `advances.py`, `corporate.py`, `cashier.py`, `bill_cancel.py`, `reconcile.py`, `pettycash.py`, `gl.py`, `gl_post.py`, `gl_reports.py`;
+  HR files: `hr.py` (HR file, approvals engine, leave), `hr_plan.py`, `hr_recruit.py`, `hr_payroll.py`, `hr_perf.py`, `hr_exit.py`;
+  lab quality control: `lab_qc.py` (templates in `templates/lab/`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---
