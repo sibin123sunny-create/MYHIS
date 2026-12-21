@@ -390,6 +390,7 @@ station → unit / room.
 | State | Rule |
 |---|---|
 | Page load | Server-rendered pages appear complete; no skeletons needed. |
+| Tab check (per-tab sign-in, 21 Dec) | A signed-in page stays hidden for a moment until this tab's key is confirmed (`tab_guard.js`), then appears complete; a tab without a key goes to the sign-in page, which shows one info flash saying the tab signs in on its own – never the signed-in top bar or menus there. |
 | In-page fetch (search, picker, check) | Inline "Searching…" / "Checking…" text next to the control after 300ms; no full-page spinners. |
 | Button action | Button disabled with its label changed to the progressive form ("Saving…"). |
 | Empty list | Inside the card: one muted sentence saying what is missing and, if the user can act, one button. "No patients waiting. New encounter" — not an illustration. |

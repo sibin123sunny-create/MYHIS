@@ -7,7 +7,7 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 ## Build status (21 Dec 2026)
 
 Overall about **68 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
-**Status** line gives its figure and main gaps). Commit `9def6d1`, 355 tests (last full run 353 passed, HR group).
+**Status** line gives its figure and main gaps). Commit `a11dd5f`, 358 tests (last full run 357 passed + one test fixed and re-run).
 
 | Section | Built |
 |---|---|
@@ -300,6 +300,6 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Master Setup, User Management, Security & Interoperability
 
-* **Status (21 Dec 2026):** ~85% built – security audit and hardening (21 Dec: script-call tokens, cross-site refusal, rate limits, server-side sessions, upload content checks, CSV and SSRF protection); gaps: SNOMED CT, full FHIR API, SIEM export.
+* **Status (21 Dec 2026):** ~85% built – security audit and hardening (21 Dec: script-call tokens, cross-site refusal, rate limits, server-side sessions, per-tab sign-in, sign-out on browser close, upload content checks, CSV and SSRF protection); gaps: SNOMED CT, full FHIR API, SIEM export.
 * **Screens:** Facility, Department, Clinic & Bed Masters; Clinical Code Sets (ICD-10-AM, ACHI, SBS V3.0, LOINC, SNOMED CT, SDC, GTIN/GLN); Bilingual EN/AR RTL UI & Patient Documents; Role-Based Access Control (RBAC) & MFA; Immutable Audit Trail & SIEM Export; Backup, Standby & Disaster Recovery; Integration Engine (**HL7 v2, FHIR R4, DICOM, REST APIs**).
 * **Saudi Alignment:** **NCA (ECC / CCC / DCC)** KSA data residency, encryption at rest/in transit, SIEM, MFA, and DR; **NHIC / SeHE** & **NPHIES** FHIR interoperability.

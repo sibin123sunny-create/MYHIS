@@ -48,16 +48,17 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `origin/main` is the only branch, at `9def6d1` (LQC laboratory quality control). Nothing uncommitted.
+- `origin/main` is the only branch, at `a11dd5f` (per-tab sign-in). Nothing uncommitted.
 - **Built 20–21 Dec** (sections 24–64): maternity (M2–M4), NICU, rooming-in and newborn referral, adult ICU, clinical
   pharmacy (CP1–CP5), histopathology (HP, HP2), microbiology (MB, MB2), mortuary, medical records, rehabilitation, payer
   contracts / eligibility / prior approval, oncology, patient share, line cancellation and cashier shifts, the finance
-  front end (FA1–FA5), the general ledger (GL1–GL4), HR & payroll (HR1–HR6) and laboratory quality control (LQC).
+  front end (FA1–FA5), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC), and
+  security: request hardening (65), the security audit fixes (66), per-tab sign-in and sign-out on browser close (67).
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
-  quality control"). Before building, check what exists and research Saudi practice online.
-- **358 tests** (`.venv/Scripts/python -m pytest -q`, about 35 minutes, all in `tests/test_app.py`). Last full suite:
-  section 63 (HR group, 353 passed); LQC was pushed after the lab / diagnostics / app-wide set (67 passed).
+  quality control", then the security work). Before building, check what exists and research Saudi practice online.
+- **358 tests** (`.venv/Scripts/python -m pytest -q`, about 35–38 minutes, all in `tests/test_app.py`). Last full suite:
+  section 67 (357 passed + the fixed test re-run). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
 - **Backup:** `flask --app hms backup-db [--to <folder>] [--keep 14]`. **Standby server:** `dr-bundle` (main, hourly),
@@ -2896,7 +2897,7 @@ Don't start these until the user says so.
   README, DATABASE, TESTING, CLAUDE / GEMINI / AGENTS). Pushed to `main`.
 
 ### Next Steps
-- Per-tab sign-in / sign-out on browser close (user's choice pending).
+- Per-tab sign-in / sign-out on browser close – built in section 67.
 
 ## 67 · Session Handover — 2026-12-21 (Claude Code → next agent): per-tab sign-in and sign-out on browser close
 
@@ -2934,4 +2935,13 @@ Don't start these until the user says so.
 ### Key Decisions & Constraints
 - Client-side display guard + server-side refusal of writes / script calls; GET pages are sent before the check
   (documented limit). Chrome / Edge "Continue where you left off" restores session cookies (README note).
+
+### Next Steps (section 67)
+- Ask the user to confirm that a print page opened in a new tab keeps the sign-in (the browser pane opens such links
+  in the same tab, so it wasn't verified live); if it asks for a password, look at `rel="opener"` in `common.js`.
+- Environment note (not part of the HIS): the user asked to install ruflo; the `ruflo-core` Claude Code plugin is
+  installed at user scope and **disabled**. Its hooks run `npx ruflo@latest` on every Bash / edit and answer
+  `{"permission":"allow"}` before them, so an agent must not enable it; the user enables it with
+  `claude plugin enable ruflo-core@ruflo` if wanted. Nothing from ruflo is in this repository.
+- Then the next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal.
 
