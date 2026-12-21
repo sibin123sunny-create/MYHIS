@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~38 min, 367 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~42 min, 367 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1109,7 +1109,7 @@ The module list further down is the full target roadmap; this section records wh
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 68 % built on 21 Dec): still to build – dialysis, dietary, home healthcare / telemedicine, biomedical & assets, ambulance, patient portal.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 68 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, ambulance, patient portal.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

@@ -48,7 +48,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- `origin/main` is the only branch, at the Dialysis D1–D3 commit (section 72; before it `35e235b` HD fixes, `559ca4b`
+- `origin/main` is the only branch, at `d0d931e` (Dialysis D1–D3, section 72; before it `35e235b` HD fixes, `559ca4b`
   dietary fixes). Nothing uncommitted.
 - **Built 20–21 Dec** (sections 24–64): maternity (M2–M4), NICU, rooming-in and newborn referral, adult ICU, clinical
   pharmacy (CP1–CP5), histopathology (HP, HP2), microbiology (MB, MB2), mortuary, medical records, rehabilitation, payer
@@ -154,7 +154,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (366 tests)
+tests/test_app.py     every test (367 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)

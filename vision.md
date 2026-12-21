@@ -7,7 +7,7 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 ## Build status (21 Dec 2026)
 
 Overall about **68 %** of this catalogue is built (estimate: share of each module's listed screens that exist; each module's
-**Status** line gives its figure and main gaps). Commit `a11dd5f`, 358 tests (last full run 357 passed + one test fixed and re-run).
+**Status** line gives its figure and main gaps). Commit `d0d931e`, 367 tests (last full run 367 passed, 21 Dec).
 
 | Section | Built |
 |---|---|

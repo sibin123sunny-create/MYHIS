@@ -1,7 +1,7 @@
 # Ḥayāh – test strategy
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (367 tests, about 38 minutes; keep it passing). Since 20 Dec
+Run everything with `.venv/Scripts/python -m pytest -q` (367 tests, about 42 minutes; keep it passing). Since 20 Dec
 (user: "Use the faster option from next part") each part runs the changed module's tests plus the app-wide checks
 (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push, and the full suite runs once before a group of parts is pushed or once a
 day – the app-wide checks are in the subset because a module-only subset once missed a failure in another module.
