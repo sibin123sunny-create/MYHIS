@@ -384,7 +384,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -789,6 +789,8 @@ SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboa
 SELF_CHECKED_ENDPOINTS = {
     "hrperf.letter": "hr_perf.letter: an issued letter of your own, or hr_perf view",
     "infection.isolate": "infection.may_isolate(): infection_control isolate, emr_patients consult or nursing_triage create",
+    "dietmeal.meals": "dietary.requester_role(): emr_patients consult (doctor) or nursing_triage create (nurse)",
+    "dietmeal.nurse_diet": "nursing_triage create (the nurse writes a doctor's diet order; the dietitian accepts it)",
     "infection.end_isolation": "infection.may_isolate(): infection_control isolate, emr_patients consult or nursing_triage create",
     "critical.escalate": "supervisor(): critical-value supervise action",
     "diag.file": "send_file → may_see(result): section staff, doctors once authorised",

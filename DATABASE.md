@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 391 tables, 34 domains |
+| Size today | 406 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5911,6 +5911,28 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Dietary & Nutrition (DIET, 21 Dec)
+
+`diet_types` (code, name / Arabic, category Regular / Texture / Therapeutic / NPO / Fluid / Enteral, default kcal,
+active; 14 seeded). `diet_orders` (admission, diet snapshot, consistency, fluid limit, kcal, restrictions, allergy note,
+`exclusions` = allergen groups left out, `source` Doctor / Dietitian (protocol) / Nurse (doctor's order), `doctor_id`
+responsible doctor, Active / Stopped). `diet_order_requests` (a nurse's order for a named doctor waiting for the
+dietitian, or a dietitian's change of an existing diet waiting for the doctor; Pending → Accepted / Rejected /
+Confirmed (EMR or phone with read-back) / Declined / Cancelled; the order it started). `nutrition_screens`
+(NRS-2002: initial answers, `nrs_status` / `nrs_severity` 0–3, `age_point`, total `score`, at risk stored as
+`risk_level` High; `next_due` weekly re-screen; dietitian assessment and plan). `diet_trays` (one per admission and
+meal, allergens and exclusions copied, status, intake %). `meal_requests` (extra food for the patient – diet and
+exclusions copied – or companion meals with name and chargeable flag; requested by a doctor or nurse; Requested →
+Prepared → Delivered / Cancelled). `nutrition_consults` (outpatient referral → counselling: measurements, assessment,
+diet advice, goals, follow-up). `admission_requests.diet_*` = the admission-orders diet started by ADT.
+
+#### Dialysis (HD, 21 Dec)
+
+`dialysis_chairs` (zone General / Hep B / Hep C / HIV isolation), `dialysis_patients` (enrolment, serology, dry
+weight, prescription defaults), `dialysis_access` (fistula / graft / catheter, status), `dialysis_sessions`
+(chair, shift, pre / post values, Kt/V, URR, status), `dialysis_obs` (intra-dialysis flowsheet), `dialysis_water_qc`
+(RO water tests, Pass / Fail).
 
 #### Laboratory quality control (LQC)
 

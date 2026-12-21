@@ -219,7 +219,11 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   Security rules (21 Dec): every new script call sends `hmsHeaders()` (`static/api.js`: CSRF token + tab key) or it
   gets 403; POST forms get the `_tab` key from common.js (per-tab sign-in, `static/tab_guard.js`); uploads only
   through `uploads.check` / `uploads.send`; CSV exports through `security.csv_writer`; sessions are registered in
-  `user_sessions` (sign-out ends them). Tests use `HisClient` (set in the `app` fixture).
+  `user_sessions` (sign-out ends them). Tests use `HisClient` (set in the `app` fixture; tests that build their own
+  app set `test_client_class = HisClient`).
+  Dietary rules (21 Dec, user): the doctor orders the diet (EMR, starts at once); a nurse writes a named doctor's
+  order that waits for the dietitian; a dietitian's change of an existing diet needs the doctor's confirmation (EMR,
+  or phone + read-back); food-allergy groups must be excluded; extra and companion meals by doctor or nurse.
   Built 20–21 Dec (see CLAUDE.md → Built so far and handoff.md 02): maternity / NICU, ICU, clinical pharmacy,
   histopathology, microbiology, mortuary, medical records, rehabilitation, payer contracts, oncology, patient share,
   finance front end (FA1–FA5), general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control (LQC).
@@ -239,7 +243,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (358 tests, about 35 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (365 tests, about 38 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.

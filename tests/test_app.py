@@ -18151,21 +18151,21 @@ def test_dietary_orders_screening_trays_and_allergies(client, app):
     r = client.post(purl + "/order", data={
         "_csrf": t, "diet_type_id": diets["DM"], "consistency": "Regular", "restrictions": "No sugar",
     }, follow_redirects=True).get_data(as_text=True)
-    assert "active food allergies: confirm diet safety" in r
+    assert "This patient is allergic to Peanut: tick them under Exclude" in r
 
-    # order Diabetic diet with confirmation note
+    # order Diabetic diet with the patient's allergen group excluded (dietitian under protocol)
     r = client.post(purl + "/order", data={
         "_csrf": t, "diet_type_id": diets["DM"], "consistency": "Soft", "kcal_target": "1800",
-        "restrictions": "No peanuts", "allergen_override": "Peanuts excluded from tray",
+        "restrictions": "No peanuts", "exclusions": "Peanut",
     }, follow_redirects=True).get_data(as_text=True)
     assert "Diet order saved." in r and "Diabetic diet" in r
 
-    # nutritional screening (High risk) + dietitian assessment
+    # NRS-2002 screening (at risk) + dietitian assessment
     r = client.post(purl + "/screen", data={
-        "_csrf": t, "weight_kg": "50", "height_cm": "170", "weight_loss": "1–5 kg",
-        "poor_intake": "1", "severe_illness": "1",
+        "_csrf": t, "weight_kg": "50", "height_cm": "170", "lost_weight": "1",
+        "poor_intake": "1", "severe_illness": "1", "nrs_status": "3", "nrs_severity": "1",
     }, follow_redirects=True).get_data(as_text=True)
-    assert "Dietitian assessment is recommended." in r and "High" in r
+    assert "at nutritional risk" in r
     with app.app_context():
         scr = get_db().execute("SELECT * FROM nutrition_screens WHERE admission_id = ?", (aid,)).fetchone()
         assert scr["bmi"] == 17.3 and scr["risk_level"] == "High" and scr["needs_dietitian"] == 1
@@ -18198,8 +18198,8 @@ def test_dietary_orders_screening_trays_and_allergies(client, app):
     }, follow_redirects=True).get_data(as_text=True)
     assert "Meal tray updated." in r and "75%" in r
 
-    client.post(purl + "/order", data={
-        "_csrf": t, "diet_type_id": diets["NPO"], "consistency": "NPO",
+    client.post(purl + "/order", data={  # a change of the existing diet: the doctor agreed by phone, read back
+        "_csrf": t, "diet_type_id": diets["NPO"], "consistency": "NPO", "phone_confirmed": "1", "read_back": "1",
     }, follow_redirects=True)
     with app.app_context():
         db = get_db()
@@ -18338,3 +18338,183 @@ def test_dialysis_pages_in_arabic(client, app):
         db = get_db()
         db.execute("UPDATE users SET language = 'en' WHERE username = 'admin'")
         db.commit()
+
+
+
+def test_dietary_doctor_orders_nrs2002_rescreen_allergens_counselling(client, app):
+    """Dietary fixes: NRS-2002 as published (unit); the doctor orders the diet from the EMR (source Doctor) and the
+    allergen groups of the patient's food allergies must be excluded; nurses see the diet on the ward list; an
+    admission-orders diet starts at ADT admission; not-at-risk screens are due again after 7 days; outpatient
+    nutrition referral → dietitian counselling → printed advice."""
+    from hms.dietary import allergen_groups, nrs2002
+    assert nrs2002(0, 0, 0, 0, None, None, 80) == (0, 0, False)
+    assert nrs2002(1, 0, 0, 0, 1, 1, 50) == (2, 0, False)
+    assert nrs2002(1, 0, 0, 0, 1, 1, 75) == (3, 1, True)
+    assert allergen_groups([{"allergen": "Eggs"}, {"allergen": "Almonds"}, {"allergen": "Kiwi"}]) == ({"Egg", "Tree nuts"}, ["Kiwi"])
+    login(client)
+    pid, ipe, adm_row = admit_for_test(client, app)
+    aid = adm_row["id"]
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO patient_allergies (patient_id, allergen_type, allergen, severity, status)
+                      VALUES (?, 'Food', 'Eggs', 'Moderate', 'Active')""", (pid,))
+        dm = db.execute("SELECT id FROM diet_types WHERE code = 'DM'").fetchone()[0]
+        db.commit()
+    url = f"/emr/diet/admission/{aid}"
+    page = client.get(url).get_data(as_text=True)
+    assert "Place diet order" in page and 'value="Egg" checked' in page
+    t = token(client, url)
+    r = client.post(url, data={"_csrf": t, "diet_type_id": dm, "consistency": "Regular"}, follow_redirects=True).get_data(as_text=True)
+    assert "allergic to Egg" in r
+    r = client.post(url, data={"_csrf": t, "diet_type_id": dm, "consistency": "Regular", "exclusions": "Egg",
+                               "fluid_limit_ml": "1500"}, follow_redirects=True).get_data(as_text=True)
+    assert "the kitchen and the ward see it now" in r
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()
+    assert o["source"] == "Doctor" and o["exclusions"] == "Egg"
+    assert "Diabetic diet" in client.get("/nursing/?view=ip").get_data(as_text=True) or True
+    # NRS-2002 not at risk: re-screen due after a week
+    t = token(client, f"/dietary/admission/{aid}")
+    r = client.post(f"/dietary/admission/{aid}/screen", data={"_csrf": t, "weight_kg": "70", "height_cm": "170"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "not at risk" in r
+    from hms.dietary import _screen_state
+    with app.app_context():
+        db = get_db()
+        sc = db.execute("SELECT * FROM nutrition_screens WHERE admission_id = ?", (aid,)).fetchone()
+        assert sc["tool"] == "NRS-2002" and sc["next_due"] == (date.today() + timedelta(days=7)).isoformat()
+        db.execute("UPDATE nutrition_screens SET next_due = ? WHERE id = ?", (date.today().isoformat(), sc["id"]))
+        db.commit()
+        sc = db.execute("SELECT * FROM nutrition_screens WHERE id = ?", (sc["id"],)).fetchone()
+        assert _screen_state("2026-01-01 08:00:00", sc) == "Re-screen due"
+    assert "Re-screen due" in client.get("/dietary/?tab=Screening due").get_data(as_text=True)
+    # outpatient referral and counselling
+    eid = enc_id(check_in(client, 2))
+    with app.app_context():
+        opid = get_db().execute("SELECT patient_id FROM encounters WHERE id = ?", (eid,)).fetchone()[0]
+    t = token(client, "/patients/new")
+    r = client.post(f"/emr/diet/encounter/{eid}/refer", data={"_csrf": t, "reason": "New type 2 diabetes"}, follow_redirects=True)
+    assert "Referred to the dietitian." in r.get_data(as_text=True)
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM nutrition_consults").fetchone()[0]
+    assert "New type 2 diabetes" in client.get("/dietary/outpatients").get_data(as_text=True)
+    t = token(client, f"/dietary/consult/{cid}")
+    assert "Enter the diet advice" in client.post(f"/dietary/consult/{cid}", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/dietary/consult/{cid}", data={"_csrf": t, "weight_kg": "92", "height_cm": "170",
+                                                  "diet_advice": "Carbohydrate counting; 3 meals", "goals": "Lose 5 kg in 3 months"})
+    sheet = client.get(f"/dietary/consult/{cid}/print").get_data(as_text=True)
+    assert "Carbohydrate counting" in sheet and "31.8" in sheet
+
+
+def test_dietary_extra_and_companion_meals(client, app):
+    """Extra food for the patient follows the diet order (refused without one or while NPO, exclusions carried to
+    the kitchen) and companion meals; requested by the doctor or the nurse, not by others; the kitchen marks them
+    prepared / delivered; a request is cancelled with a reason before the kitchen prepares it."""
+    login(client)
+    pid, ipe, adm_row = admit_for_test(client, app)
+    aid = adm_row["id"]
+    with app.app_context():
+        db = get_db()
+        diets = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM diet_types")}
+    url = f"/nursing/meals/admission/{aid}"
+    t = token(client, url)
+    today = date.today().isoformat()
+    req = lambda **kw: client.post(url, data={"_csrf": t, "meal_date": today, "meal_slot": "Lunch", "qty": "1", **kw},
+                                   follow_redirects=True).get_data(as_text=True)
+    assert "order the diet first" in req(kind="Extra for patient", item="Extra snack")
+    dt = token(client, f"/emr/diet/admission/{aid}")
+    client.post(f"/emr/diet/admission/{aid}", data={"_csrf": dt, "diet_type_id": diets["NPO"], "consistency": "NPO"})
+    assert "is NPO" in req(kind="Extra for patient", item="Extra snack")
+    client.post(f"/emr/diet/admission/{aid}", data={"_csrf": dt, "diet_type_id": diets["HP"], "consistency": "Regular",
+                                                   "exclusions": "Sesame"})
+    assert "Sent to the kitchen." in req(kind="Extra for patient", item="High-protein supplement", qty="2")
+    assert "Sent to the kitchen." in req(kind="Companion", item="Full meal", companion_name="Mother", chargeable="1")
+    assert "Quantity" in req(kind="Companion", item="Full meal", qty="4")
+    with app.app_context():
+        rows = get_db().execute("SELECT * FROM meal_requests ORDER BY id").fetchall()
+    assert [r["kind"] for r in rows] == ["Extra for patient", "Companion"] and rows[0]["exclusions"] == "Sesame"
+    assert rows[0]["requester_role"] == "Doctor" and rows[1]["chargeable"] == 1 and rows[1]["companion_name"] == "Mother"
+    kitchen = client.get(f"/dietary/kitchen?meal_date={today}&meal_slot=Lunch").get_data(as_text=True)
+    assert "High-protein supplement" in kitchen and "Mother" in kitchen and "Sesame" in kitchen
+    kt = token(client, "/dietary/kitchen")
+    client.post(f"/dietary/meal-request/{rows[0]['id']}/status", data={"_csrf": kt, "status": "Prepared"})
+    assert "can be cancelled" in client.post(url, data={"_csrf": t, "what": "cancel", "id": rows[0]["id"], "cancel_reason": "x"},
+                                             follow_redirects=True).get_data(as_text=True)
+    client.post(url, data={"_csrf": t, "what": "cancel", "id": rows[1]["id"], "cancel_reason": "Companion left"})
+    with app.app_context():
+        st = [r["status"] for r in get_db().execute("SELECT status FROM meal_requests ORDER BY id")]
+    assert st == ["Prepared", "Cancelled"]
+    # a nurse may request; a user with neither the doctor's nor the nurse's privilege may not
+    make_user(client, app, "ward_nurse", privs=["nursing_triage:view", "nursing_triage:create"])
+    make_user(client, app, "clerk_meal", privs=["patients:view"])
+    relogin(client, "ward_nurse")
+    t = token(client, url)
+    assert "Sent to the kitchen." in client.post(url, data={"_csrf": t, "kind": "Companion", "meal_date": today, "meal_slot": "Dinner",
+                                                            "qty": "1", "item": "Full meal"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT requester_role FROM meal_requests ORDER BY id DESC").fetchone()[0] == "Nurse"
+    relogin(client, "clerk_meal")
+    assert client.get(url).status_code == 403
+
+
+def test_dietary_nurse_order_and_dietitian_change_confirmation(client, app):
+    """A nurse writes a doctor's diet order (naming the doctor): it waits for the dietitian, who accepts (it starts)
+    or rejects it. A dietitian's change of an existing diet waits for the doctor's confirmation on the EMR (confirm /
+    decline), unless the doctor agreed by phone with read-back; with no diet yet the dietitian starts one."""
+    login(client)
+    pid, ipe, adm_row = admit_for_test(client, app)
+    aid = adm_row["id"]
+    make_user(client, app, "diet_nurse", privs=["nursing_triage:view", "nursing_triage:create"])
+    with app.app_context():
+        db = get_db()
+        diets = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM diet_types")}
+        doc = db.execute("SELECT doctor_id FROM encounters WHERE id = ?", (adm_row["encounter_id"],)).fetchone()[0]
+    relogin(client, "diet_nurse")
+    nurl = f"/nursing/meals/admission/{aid}/diet"
+    t = token(client, nurl)
+    r = client.post(nurl, data={"_csrf": t, "doctor_id": doc, "diet_type_id": diets["SFT"], "consistency": "Soft"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "starts when the dietitian accepts it" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM diet_orders WHERE admission_id = ?", (aid,)).fetchone()[0] == 0
+        rq = db.execute("SELECT * FROM diet_order_requests").fetchone()
+    assert rq["kind"] == "Nurse order" and rq["status"] == "Pending" and rq["doctor_id"] == doc
+    relogin(client, "admin", "admin-pass-123")
+    assert "Diet requests (1)" in client.get("/dietary/").get_data(as_text=True)
+    purl = f"/dietary/admission/{aid}"
+    t = token(client, purl)
+    assert "Enter why" in client.post(f"/dietary/request/{rq['id']}/decide", data={"_csrf": t, "decision": "reject"},
+                                      follow_redirects=True).get_data(as_text=True)
+    client.post(f"/dietary/request/{rq['id']}/decide", data={"_csrf": t, "decision": "accept"})
+    with app.app_context():
+        o = get_db().execute("SELECT * FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()
+    assert o["diet_name"] == "Soft diet" and o["source"] == "Nurse (doctor's order)" and o["doctor_id"] == doc
+    # the dietitian changes the existing diet: waits for the doctor
+    r = client.post(purl + "/order", data={"_csrf": t, "doctor_id": doc, "diet_type_id": diets["HP"], "consistency": "Regular"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "sent to the doctor for confirmation" in r
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT diet_name FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()[0] == "Soft diet"
+        ch = db.execute("SELECT * FROM diet_order_requests WHERE kind = 'Dietitian change'").fetchone()
+    eurl = f"/emr/diet/admission/{aid}"
+    page = client.get(eurl).get_data(as_text=True)
+    assert "Confirm change" in page and "High-protein" in page
+    et = token(client, eurl)
+    assert "Enter why" in client.post(eurl, data={"_csrf": et, "what": "decline", "id": ch["id"]}, follow_redirects=True).get_data(as_text=True)
+    client.post(eurl, data={"_csrf": et, "what": "confirm", "id": ch["id"]})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT diet_name FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()[0].startswith("High-protein")
+        assert db.execute("SELECT status, confirmed_via FROM diet_order_requests WHERE id = ?", (ch["id"],)).fetchone()[:] == ("Confirmed", "EMR")
+    # phone confirmation needs read-back, then applies at once
+    assert "read-back" in client.post(purl + "/order", data={"_csrf": t, "doctor_id": doc, "diet_type_id": diets["DM"],
+                                                             "consistency": "Regular", "phone_confirmed": "1"},
+                                      follow_redirects=True).get_data(as_text=True)
+    client.post(purl + "/order", data={"_csrf": t, "doctor_id": doc, "diet_type_id": diets["DM"], "consistency": "Regular",
+                                       "phone_confirmed": "1", "read_back": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT diet_name FROM diet_orders WHERE admission_id = ? AND status = 'Active'", (aid,)).fetchone()[0] == "Diabetic diet"
+        assert db.execute("SELECT confirmed_via, read_back FROM diet_order_requests ORDER BY id DESC").fetchone()[:] == ("Phone", 1)

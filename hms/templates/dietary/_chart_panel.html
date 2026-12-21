@@ -1,0 +1,15 @@
+{# EMR chart: the inpatient's diet (link to the diet order) or, on an outpatient / ER visit, the nutrition referral #}
+{% if e and e.status != 'Cancelled' %}
+{% if admission %}{% set dd = diet_of(admission.id) %}
+<div class="ip-bar">
+  <span>🍽️ {{ tr("Diet") }}: {% if dd %}<strong>{{ dd.diet_name }}</strong> · {{ tr(dd.consistency) }}{% if dd.fluid_limit_ml %} · {{ dd.fluid_limit_ml }} mL{% endif %}{% if dd.exclusions %} · <span class="badge allergy">{{ tr("Excluded") }}: {{ dd.exclusions }}</span>{% endif %}{% else %}<span class="badge note-pending">{{ tr("No diet order") }}</span>{% endif %}</span>
+  <a class="btn small{{ ' primary' if not dd and can_write }}" href="{{ url_for('dietdoc.order', aid=admission.id) }}">{{ tr("Diet order") }}</a>
+  {% if can_write %}<a class="btn small ghost" href="{{ url_for('dietmeal.meals', aid=admission.id) }}">{{ tr("Extra / companion meals") }}</a>{% endif %}
+</div>
+{% elif can_write %}{% set ncs = nutrition_consults_of(e.id) %}
+<div class="ip-bar">
+  <span>🍽️ {{ tr("Nutrition") }}{% for nc in ncs %} · {{ tr(nc.status) }}: {{ nc.reason }}{% endfor %}</span>
+  {% if not (ncs and ncs[0].status == 'Referred') %}<form method="post" action="{{ url_for('dietdoc.refer', eid=e.id) }}" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input name="reason" maxlength="300" required placeholder="{{ tr('Reason (e.g. new diabetes, weight management)') }}" aria-label="{{ tr('Reason for referral') }}"><button class="btn small">{{ tr("Refer to dietitian") }}</button></form>{% endif %}
+</div>
+{% endif %}{% endif %}

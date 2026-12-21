@@ -189,7 +189,7 @@ Ambulance, Patient Portal. Waiting on outside parties: ZATCA Fatoora onboarding,
 
 ### Module – Dietary & Kitchen
 
-* **Status (21 Dec 2026):** ~90% built – diet types master, inpatient diet orders with food-allergy safety confirmation, 24-hour nutritional screening (BMI, risk score, dietitian assessment & care plan), idempotent meal tray generation with allergen snapshots and Code 128 barcode tray cards, kitchen production sheet (screen & print), and bedside tray delivery / intake % tracking; gaps: outpatient nutrition clinics, automated nutritionist-to-billing charge posting.
+* **Status (21 Dec 2026):** ~85% built – doctor / nurse / dietitian diet orders with confirmation rules, NRS-2002 screening with weekly re-screen, allergen-group exclusions, kitchen trays and production sheet, extra and companion meals, outpatient nutrition counselling; gaps: menu planning / recipes, billing of companion meals, food-service stock.
 * **Screens:** Diet Orders (linked to EMR/allergies); Nutritional Screening & Dietitian Assessment; Meal Tray Cards (barcode/allergen warnings); Kitchen Production Sheet; Tray Delivery & Intake Tracking.
 * **Flows:** Admission → Diet order → Dietitian review → Kitchen production → Bedside tray delivery → Intake chart.
 * **Saudi Alignment:** **CBAHI** nutritional screening within 24h of admission & therapeutic diet safety.

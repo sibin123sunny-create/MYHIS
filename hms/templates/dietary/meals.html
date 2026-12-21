@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Extra / companion meals") }} · {{ adm.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Extra / companion meals") }}</h1>
+  <p class="muted">{{ adm.patient_name }} · <span class="mono">{{ adm.mrn }}</span>{% if adm.bed_no %} · {{ adm.ward }} {{ adm.bed_no }}{% endif %}
+  · {{ tr("Diet") }}: {% if order %}<strong>{{ order.diet_name }}</strong> ({{ tr(order.consistency) }}){% if order.exclusions %} · <span class="badge allergy">{{ tr("Excluded") }}: {{ order.exclusions }}</span>{% endif %}{% else %}{{ tr("No diet order") }}{% endif %}</p></div>
+  <div class="actions">{% if can('nursing_triage', 'create') %}<a class="btn ghost" href="{{ url_for('dietmeal.nurse_diet', aid=adm.id) }}">{{ tr("Diet order for a doctor") }}</a>{% endif %}
+  {% if can('emr_patients', 'view') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=adm.patient_id, eid=adm.encounter_id) }}">{{ tr("← Chart") }}</a>{% endif %}</div></div>
+{% if foods %}<div class="flash error" role="alert"><strong>{{ tr("Food allergy") }}:</strong> {% for f in foods %}{{ f.allergen }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+{% if adm.status in ('Admitted', 'Discharge advised') %}
+<section class="card"><h2>{{ tr("Request from the kitchen") }}</h2>
+<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fld"><label>{{ tr("For") }}</label><select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Date") }}</label><input type="date" name="meal_date" value="{{ today }}" min="{{ today }}" required></div>
+  <div class="fld"><label>{{ tr("Meal") }}</label><select name="meal_slot">{% for s in slots %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Quantity") }}</label><input type="number" name="qty" min="1" max="5" value="1"></div>
+  <div class="fld span2"><label>{{ tr("What") }}<b class="star">*</b></label><input name="item" maxlength="200" required placeholder="{{ tr('e.g. extra snack, full meal, high-protein supplement') }}"></div>
+  <div class="fld"><label>{{ tr("Companion name") }}</label><input name="companion_name" maxlength="100"></div>
+  <div class="fld"><label class="check"><input type="checkbox" name="chargeable" value="1"> {{ tr("Companion meal is chargeable") }}</label></div>
+  <div class="fld span4"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+  <p class="small muted span4">{{ tr("Extra food for the patient follows the diet order (not while NPO; the excluded allergens go to the kitchen). Companion name and charge apply to companion meals only.") }}</p>
+  <div class="form-actions"><button class="btn primary">{{ tr("Send to the kitchen") }}</button></div></form></section>
+{% endif %}
+<section class="card"><h2>{{ tr("Requests") }}</h2><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Meal") }}</th><th>{{ tr("For") }}</th><th>{{ tr("What") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+  <tbody>{% for m in rows %}<tr class="{{ 'muted' if m.status == 'Cancelled' }}"><td class="nowrap">{{ m.meal_date|nice_date }} · {{ tr(m.meal_slot) }}</td>
+    <td>{{ tr(m.kind) }} × {{ m.qty }}{% if m.companion_name %} · {{ m.companion_name }}{% endif %}{% if m.chargeable %} · {{ tr("Chargeable") }}{% endif %}</td>
+    <td>{{ m.item }}{% if m.note %}<div class="small muted">{{ m.note }}</div>{% endif %}</td>
+    <td>{{ tr(m.status) }}<div class="small muted">{{ tr(m.requester_role) }} · {{ m.requested_by_name or '' }}</div>{% if m.cancel_reason %}<div class="small muted">{{ m.cancel_reason }}</div>{% endif %}</td>
+    <td>{% if m.status == 'Requested' %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cancel"><input type="hidden" name="id" value="{{ m.id }}">
+      <input name="cancel_reason" maxlength="300" required placeholder="{{ tr('Reason to cancel') }}" aria-label="{{ tr('Reason to cancel') }}"><button class="btn small">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

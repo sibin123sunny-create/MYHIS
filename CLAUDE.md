@@ -95,7 +95,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~35 min, 358 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~38 min, 365 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -172,7 +172,18 @@ The module list further down is the full target roadmap; this section records wh
   BCG / hepatitis B ticks); list of mothers delivered in the last 49 days; print `print_record`. The baby's wristband
   / admission (NICU) – see Neonatal ICU.
 - **Dialysis & Nephrology (HD, 21 Dec):** `dialysis.py` (blueprint `dialysis` /dialysis, module *Dialysis & Nephrology*, menu `dialysis` view / create / edit / print, granted by hand): seeded 6 haemodialysis chairs (`dialysis_chairs`: 4 General, Hep B & Hep C isolation), dialysis enrolment (`dialysis_patients`), vascular access history (`dialysis_access`), chair scheduling (`dialysis_sessions`) enforcing **CBAHI serology isolation** (hard block) and no double-booking, pre-dialysis (auto target UF from dry weight), hourly intra-dialysis flowsheet (`dialysis_obs`) with computed BP/HR/VP/TMP alerts, post-dialysis Kt/V (flags < 1.2) / URR % & printable run sheet, RO water-quality QC log (`dialysis_water_qc`, auto Pass/Fail vs AAMI/CBAHI limits); `dialysis_patients`, `dialysis_access`, `dialysis_sessions` in `merge.MOVE`.
-- **Dietary & Nutrition (DIET, 21 Dec):** `dietary.py` (blueprint `dietary` /dietary, module *Dietary & Nutrition*, menu `dietary` view / create / edit / print, granted by hand): seeded master of 14 therapeutic/regular/texture/fluid/NPO/enteral diet types (`diet_types`), inpatient diet orders (`diet_orders`, one Active per admission; food-allergy safety confirmation required for non-NPO diets; switching to NPO cancels today's Planned trays), 24-hour nutritional screening (`nutrition_screens`: BMI, MST/NRS score, Low/Moderate/High risk, auto dietitian referral, assessment & care plan), idempotent kitchen production sheet (`diet_trays`) with food-allergy snapshots, printable kitchen sheet and bilingual meal tray card (Code 128 barcode + allergy warning), bedside delivery and intake % tracking; `diet_orders`, `nutrition_screens`, `diet_trays` in `merge.MOVE`.
+- **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
+  create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
+  14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor
+  (`diet_order_requests` → the dietitian accepts / rejects), by the **dietitian** under protocol (a change of an existing
+  diet waits for the doctor's confirmation on the EMR, or applies at once with phone confirmation + read-back); the
+  admission-orders diet (`admission_requests.diet_*`) starts at ADT admission (`apply_request_diet`); food allergies are
+  matched to `ALLERGEN_GROUPS` (`allergen_groups`) and every matched group must be in the order's `exclusions` (others
+  need the allergy note); NRS-2002 screening as published (`nrs2002`, ≥ 3 at risk stored as High, not at risk →
+  `next_due` + 7 days, board state *Re-screen due*); kitchen trays with allergens / exclusions, tray card, production
+  sheet, intake %; extra food (follows the diet, not while NPO) and companion meals (`meal_requests`, doctor or nurse);
+  outpatient nutrition counselling (`nutrition_consults`: EMR referral → dietitian → printed advice); nurses see the diet
+  on the ward list (`diet_of`). Errors: `_refuse(errors, back)` flashes all, refuses with the first.
 - **Laboratory quality control (LQC, 21 Dec):** `lab_qc.py` (blueprint `labqc` /service/lab/qc, menu `lab_qc` view /
   create / approve in Service Management → Laboratory, granted by hand; templates in `templates/lab/`): control lots
   (approve), QC runs (create) → `westgard(current, history)` / `run_status`, corrective action required before the next

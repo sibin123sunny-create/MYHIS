@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Diet order") }} · {{ adm.patient_name }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>{{ tr("Diet order") }}</h1>
+    <p class="muted">{{ adm.patient_name }} · <span class="mono">{{ adm.mrn }}</span>{% if adm.bed_no %} · {{ adm.ward }} {{ adm.bed_no }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('emr.chart', pid=adm.patient_id, eid=adm.encounter_id) }}">{{ tr("← Chart") }}</a>
+</div>
+{% if foods %}<div class="flash error" role="alert"><strong>{{ tr("Food allergy") }}:</strong>
+  {% for f in foods %}{{ f.allergen }} ({{ tr(f.severity) }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<section class="card">
+  <h2>{{ tr("Active diet order") }}</h2>
+  {% if order %}
+  <p><strong>{{ order.diet_name }}</strong> · {{ tr(order.consistency) }}{% if order.fluid_limit_ml %} · {{ tr("fluid limit") }} {{ order.fluid_limit_ml }} mL{% endif %}{% if order.exclusions %} · <span class="badge allergy">{{ tr("Excluded") }}: {{ order.exclusions }}</span>{% endif %}
+    <span class="small muted">· {{ tr(order.source or 'Doctor') }} · {{ order.ordered_by_name or '' }} {{ order.started_at|nice_date }}</span></p>
+  {% if can_write %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="stop">
+    <input name="stop_reason" maxlength="300" required placeholder="{{ tr('Reason for stopping') }}" aria-label="{{ tr('Reason for stopping') }}"><button class="btn small danger" data-confirm="{{ tr('Stop this diet order?') }}">{{ tr("Stop diet order") }}</button></form>{% endif %}
+  {% else %}<p class="muted">{{ tr("No active diet order for this admission.") }}</p>{% endif %}
+  <p class="small">{{ tr("Nutritional screening") }}: {{ tr(screen_state) }}{% if latest %} · {{ tr(risk_label(latest)) }}{% endif %}</p>
+</section>
+{% if requests %}<section class="card"><h2>{{ tr("Waiting diet requests") }}</h2>
+{% for r in requests %}<div class="card-row small"><strong>{{ tr(r.kind) }}</strong>: {{ r.diet_name }} · {{ tr(r.consistency) }}{% if r.exclusions %} · {{ tr("Excluded") }}: {{ r.exclusions }}{% endif %}{% if r.fluid_limit_ml %} · {{ r.fluid_limit_ml }} mL{% endif %}
+  <span class="muted">· {{ r.requested_by_name or '' }} {{ r.requested_at|nice_date }} {{ r.requested_at[11:16]|time12 }}{% if r.doctor_name %} · {{ tr("Doctor") }}: {{ r.doctor_name }}{% endif %}</span>
+  {% if r.kind == 'Dietitian change' and can_write %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ r.id }}">
+    <input name="note" maxlength="300" placeholder="{{ tr('Reason (required to decline)') }}" aria-label="{{ tr('Note') }}"><button class="btn small primary" name="what" value="confirm">{{ tr("Confirm change") }}</button><button class="btn small" name="what" value="decline">{{ tr("Decline") }}</button></form>
+  {% elif r.kind == 'Nurse order' %}<span class="badge note-pending">{{ tr("Waiting for the dietitian") }}</span>{% endif %}</div>
+{% endfor %}</section>{% endif %}
+{% if can_write and adm.status in ('Admitted', 'Discharge advised') %}
+<section class="card"><h2>{{ tr("Change diet order") if order else tr("Place diet order") }}</h2>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% include "dietary/_order_fields.html" %}
+    <div class="form-actions"><button class="btn primary">{{ tr("Save diet order") }}</button></div></form></section>
+{% endif %}
+{% endblock %}

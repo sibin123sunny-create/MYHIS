@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Diet order for a doctor") }} · {{ adm.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Diet order for a doctor") }}</h1>
+  <p class="muted">{{ adm.patient_name }} · <span class="mono">{{ adm.mrn }}</span>{% if adm.bed_no %} · {{ adm.ward }} {{ adm.bed_no }}{% endif %}
+  · {{ tr("Current diet") }}: {% if order %}<strong>{{ order.diet_name }}</strong> ({{ tr(order.consistency) }}){% else %}{{ tr("No diet order") }}{% endif %}</p></div>
+  <a class="btn ghost" href="{{ url_for('dietmeal.meals', aid=adm.id) }}">{{ tr("Extra / companion meals") }}</a></div>
+{% if foods %}<div class="flash error" role="alert"><strong>{{ tr("Food allergy") }}:</strong> {% for f in foods %}{{ f.allergen }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+{% if requests %}<section class="card"><h2>{{ tr("Waiting diet requests") }}</h2>
+{% for r in requests %}<div class="card-row small"><strong>{{ tr(r.kind) }}</strong>: {{ r.diet_name }} · {{ tr(r.consistency) }}{% if r.exclusions %} · {{ tr("Excluded") }}: {{ r.exclusions }}{% endif %}{% if r.fluid_limit_ml %} · {{ r.fluid_limit_ml }} mL{% endif %}
+  <span class="muted">· {{ r.requested_by_name or '' }} {{ r.requested_at|nice_date }} {{ r.requested_at[11:16]|time12 }}{% if r.doctor_name %} · {{ tr("Doctor") }}: {{ r.doctor_name }}{% endif %}</span>
+  {% if r.kind == 'Nurse order' %}<span class="badge note-pending">{{ tr("Waiting for the dietitian") }}</span>
+  <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="cancel"><input type="hidden" name="id" value="{{ r.id }}"><button class="btn small ghost">{{ tr("Withdraw") }}</button></form>{% endif %}</div>
+{% endfor %}</section>{% endif %}
+{% if adm.status in ('Admitted', 'Discharge advised') %}
+<section class="card"><h2>{{ tr("Write the doctor's diet order") }}</h2>
+  <p class="small muted">{{ tr("The diet ordered by the admitting or another doctor. It goes to the dietitian and starts when the dietitian accepts it.") }}</p>
+  <form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><label>{{ tr("Ordering doctor") }}<b class="star">*</b></label>
+      <select name="doctor_id">{% for d in doctors %}<option value="{{ d.id }}" {{ 'selected' if d.id == default_doctor }}>{{ d.name }}</option>{% endfor %}</select></div>
+    {% include "dietary/_order_fields.html" %}
+    <div class="form-actions"><button class="btn primary">{{ tr("Send to the dietitian") }}</button></div></form></section>
+{% endif %}
+{% endblock %}

@@ -183,7 +183,8 @@ Rules:
   (`__init__.py`, `masters.py`, `donors.py`, `collection.py`, `processing.py`, `units.py`, `lab_tests.py`, `requests.py`, `patient_lab.py`, `issue.py`, `transfusion.py`); `hms/cssd/` (`__init__.py`, `masters.py`, `process.py`, `qc.py`, `requests.py`, `loaners.py`, `quality.py`, `dashboard.py`). Finance files: `receipts.py`,
   `advances.py`, `corporate.py`, `cashier.py`, `bill_cancel.py`, `reconcile.py`, `pettycash.py`, `gl.py`, `gl_post.py`, `gl_reports.py`;
   HR files: `hr.py` (HR file, approvals engine, leave), `hr_plan.py`, `hr_recruit.py`, `hr_payroll.py`, `hr_perf.py`, `hr_exit.py`;
-  lab quality control: `lab_qc.py` (templates in `templates/lab/`). `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
+  lab quality control: `lab_qc.py` (templates in `templates/lab/`); dietary: `dietary.py` (blueprints `dietary`, `dietdoc`
+  for doctors in the EMR, `dietmeal` for nurses / doctors: extra and companion meals, nurse diet orders); dialysis: `dialysis.py`. `test_route_catalogue_in_api_md_matches_the_app` guards the URL map.
 - Everything that varies per installation lives in `instance/` or environment variables, never in the package.
 
 ---

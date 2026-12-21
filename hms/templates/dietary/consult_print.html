@@ -1,0 +1,13 @@
+{% extends "print_base.html" %}
+{% set patient_print = true %}
+{% block title %}{{ bi("Diet advice") }}{% endblock %}
+{% block subtitle %}{{ bi("Diet advice") }}{% endblock %}
+{% block sheet %}
+<h1>{{ bi("Diet advice") }}</h1>
+<p>{{ c.patient_name }} · <span class="mono">{{ c.mrn }}</span> · {{ c.counselled_at|nice_date }}</p>
+{% if c.weight_kg or c.height_cm %}<p>{{ bi("Weight") }}: {{ c.weight_kg or '—' }} kg · {{ bi("Height") }}: {{ c.height_cm or '—' }} cm{% if c.bmi %} · BMI {{ c.bmi }}{% endif %}</p>{% endif %}
+<section><h2>{{ bi("Diet advice") }}</h2><p style="white-space: pre-line">{{ c.diet_advice }}</p></section>
+{% if c.goals %}<section><h2>{{ bi("Goals") }}</h2><p style="white-space: pre-line">{{ c.goals }}</p></section>{% endif %}
+{% if c.follow_up_date %}<p>{{ bi("Follow-up date") }}: {{ c.follow_up_date|nice_date }}</p>{% endif %}
+<p class="small">{{ bi("Dietitian") }}: {{ c.counselled_by_name or '' }}</p>
+{% endblock %}

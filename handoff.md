@@ -57,7 +57,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **358 tests** (`.venv/Scripts/python -m pytest -q`, about 35–38 minutes, all in `tests/test_app.py`). Last full suite:
+- **365 tests** (`.venv/Scripts/python -m pytest -q`, about 38 minutes, all in `tests/test_app.py`). Last full suite:
   section 67 (357 passed + the fixed test re-run). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -153,7 +153,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (358 tests)
+tests/test_app.py     every test (365 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -2996,3 +2996,54 @@ Don't start these until the user says so.
 1. Verify `i18n-missing` (0) and targeted pytest pass, then commit and push.
 2. Next unbuilt `vision.md` modules: Biomedical & Assets / FMS, Ambulance, Home Healthcare & Telemedicine, Patient Portal.
 
+
+## 70 · Session Handover — 2026-12-21 (Claude Code → next agent): DIET fixes – orders, NRS-2002, allergens, meals
+
+### Session Metadata
+- **Date:** 2026-12-21. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base commit:** `270a616` (dialysis as
+  built by Antigravity, committed unchanged after review).
+
+### Session History & Objective
+- Another agent (Antigravity, sections 68–69) built Dietary & Nutrition (`b153507`) and Dialysis (left uncommitted).
+  User: review both → "fix them" (dietary findings 1–6) → "extra food order to kitchen and food order for bystander,
+  by provider or nurse" → "nurse can order diet (requested by admitting provider or any other provider) will go to
+  dietitian; dietitian should take confirmation before changing the existing diet" → "finish Dietary first then
+  Dialysis". A one-time scheduled task `his-resume-dietary-dialysis` restarts at 14:01 on 21 Dec if a session stopped.
+
+### What Changed
+- `hms/dietary.py`: `check_diet_order` / `save_diet_order` / `place_diet_order`, `_refuse`, `allergen_groups`
+  (`ALLERGEN_GROUPS`, word match with plurals, Arabic), `nrs2002`, `risk_label`, `_screen_state` (Re-screen due),
+  `store_request` / `apply_request` / `pending_requests`, `decide_request`, NRS-2002 `screen`, dietitian `order_diet`
+  (first diet starts; change → request or phone + read-back), blueprint `dietdoc` (`order`, `request_diet`, `refer`),
+  `apply_request_diet` (called in `ipd/adt_views.py` admit), outpatient `outpatients` / `consult` / `consult_print`,
+  blueprint `dietmeal` (`meals`, `nurse_diet`), `meal_request_status`, `diet_of` / `nutrition_consults_of` helpers.
+- Schema: `nutrition_consults`, `meal_requests`, `diet_order_requests`; EXTRA_COLUMNS on `diet_orders`,
+  `diet_trays`, `nutrition_screens`, `admission_requests`. `merge.MOVE` +3. Menus: `dietdoc` on `emr_patients`,
+  `dietmeal.*` in SELF_CHECKED_ENDPOINTS; `__init__` registers `dietary.doc`, `dietary.meals_bp`.
+- Templates: `dietary/_order_fields.html`, `emr_order.html`, `_chart_panel.html` (EMR chart), `outpatients.html`,
+  `consult.html`, `consult_print.html`, `meals.html`, `nurse_diet.html`; edits to `patient.html`, `index.html`
+  (tab *Diet requests*), `kitchen.html` / `kitchen_print.html` (extra and companion meals), `emr/chart.html`,
+  `ip/nursing_list.html` (diet line, links), `ip/request_orders.html` (diet on admission); `ipd/emr.py` passes it.
+- Tests: existing dietary test updated (allergen exclusion, NRS-2002, phone confirmation for the NPO change); new
+  `test_dietary_doctor_orders_nrs2002_rescreen_allergens_counselling`, `test_dietary_extra_and_companion_meals`,
+  `test_dietary_nurse_order_and_dietitian_change_confirmation`. Arabic (143 texts). Docs: API, DATABASE (406 tables,
+  dietary and dialysis tables described), TESTING, ARCHITECTURE, CLAUDE (one dietary entry – it was listed twice),
+  GEMINI / AGENTS, IMPLEMENTATION_PLAN, vision, daily log.
+
+### Errors Encountered & Root Cause Analysis
+- `no such column: name` – `doctors` has `full_name` → queries fixed.
+- Print sheet empty – `print_base.html` uses `{% block sheet %}`, not `content` → template fixed.
+- A test created a user while signed in as the nurse (no user-management right) → users created first.
+- The other agent's earlier merge-coverage failure (dialysis tables) was already fixed in its uncommitted work.
+
+### Key Decisions & Constraints
+- `nutrition_screens.risk_level` keeps its CHECK list: NRS-2002 at risk is stored as High, shown via `risk_label`.
+- `diet_orders.status` keeps Active / Stopped: waiting orders live in `diet_order_requests`.
+- Companion meals: a chargeable flag only (no bill line yet).
+
+### Current System State
+- **Checks: 76 passed (8 min)** – dietary, nursing, EMR, admission, ADT and the app-wide set. Pushed to `main`.
+
+### Next Steps
+- Dialysis improvements (agreed with the user): billing per session, serology currency, patient double-booking, Kt/V /
+  URR calculation, water action levels and QC due, nephrologist prescription and EPO / iron.

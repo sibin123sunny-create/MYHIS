@@ -81,7 +81,12 @@ def request_orders(rid):
     lk = lookups()
     p = db.execute("SELECT * FROM patients WHERE id = ?", (r["patient_id"],)).fetchone()
     placed = request_orders_of(db, rid, "Placed") + request_orders_of(db, rid, "Not placed")
-    return render_template("ip/request_orders.html", r=r, p=p, orders=request_orders_of(db, rid), placed=placed,
+    from ..dietary import ALLERGEN_GROUPS, CONSISTENCIES, _food_allergies, allergen_groups
+    diet = {"types": db.execute("SELECT * FROM diet_types WHERE active = 1 ORDER BY category, name").fetchall(),
+            "consistencies": CONSISTENCIES, "group_names": list(ALLERGEN_GROUPS),
+            "groups": allergen_groups(_food_allergies(db, r["patient_id"]))[0],
+            "current": db.execute("SELECT * FROM diet_types WHERE id = ?", (r["diet_type_id"],)).fetchone() if r["diet_type_id"] else None}
+    return render_template("ip/request_orders.html", r=r, p=p, orders=request_orders_of(db, rid), placed=placed, diet=diet,
                            editable=r["status"] == "Requested" and can("emr_patients", "consult"),
                            order_categories=categories_list(db, active_only=True), priorities=ORDER_PRIORITIES,
                            routes=lk["med_route"], frequencies=lk["med_frequency"])

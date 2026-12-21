@@ -8,12 +8,13 @@
   </div>
   <div class="actions">
     <a class="btn primary" href="{{ url_for('dietary.kitchen') }}">{{ tr("Kitchen production") }}</a>
+    <a class="btn ghost" href="{{ url_for('dietary.outpatients') }}">{{ tr("Outpatient counselling") }}</a>
     <a class="btn ghost" href="{{ url_for('dietary.setup') }}">{{ tr("Diet types") }}</a>
   </div>
 </div>
 
 <nav class="tabs">
-  {% for key in ['All', 'Screening due', 'No diet order', 'High risk', 'NPO', 'Food allergy'] %}
+  {% for key in ['All', 'Screening due', 'No diet order', 'High risk', 'NPO', 'Food allergy', 'Diet requests'] %}
     <a href="{{ url_for('dietary.index', tab=key, q=q or None) }}" class="{{ 'on' if tab == key }}">{{ tr(key) }} ({{ counts[key] }})</a>
   {% endfor %}
 </nav>
@@ -62,8 +63,10 @@
         </td>
         <td>
           {% if r.screen_state == 'Completed' %}
-            <span class="badge {{ 'allergy' if r.screen.risk_level == 'High' else ('note-pending' if r.screen.risk_level == 'Moderate' else 'paid') }}">{{ tr(r.screen.risk_level) }} ({{ r.screen.score }})</span>
+            <span class="badge {{ 'allergy' if r.screen.risk_level == 'High' else ('note-pending' if r.screen.risk_level == 'Moderate' else 'paid') }}">{{ tr(risk_label(r.screen)) }} ({{ r.screen.score }})</span>
             {% if r.screen.needs_dietitian and not r.screen.assessed_at %}<div class="small muted">{{ tr("Dietitian review due") }}</div>{% endif %}
+          {% elif r.screen_state == 'Re-screen due' %}
+            <span class="badge note-pending">{{ tr("Re-screen due") }}</span>
           {% elif r.screen_state == 'Overdue' %}
             <span class="badge allergy">{{ tr("Overdue") }}</span>
           {% else %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Outpatient counselling") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Outpatient counselling") }}</h1><p class="muted">{{ tr("Nutrition referrals from outpatient and ER visits.") }}</p></div>
+  <a class="btn ghost" href="{{ url_for('dietary.index') }}">{{ tr("← Dietary & Nutrition") }}</a></div>
+<nav class="tabs">{% for st in statuses %}<a href="{{ url_for('dietary.outpatients', tab=st) }}" class="{{ 'on' if tab == st }}">{{ tr(st) }} ({{ counts[st] }})</a>{% endfor %}</nav>
+<div class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Referred") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+  <tbody>{% for c in rows %}<tr><td><a href="{{ url_for('dietary.consult', cid=c.id) }}">{{ c.patient_name }}</a> <span class="mono small">{{ c.mrn }}</span></td>
+    <td>{{ c.encounter_no }} · {{ c.doctor_name or '' }}</td><td>{{ c.reason }}</td><td class="nowrap">{{ c.referred_at|nice_date }} {{ c.referred_at[11:16]|time12 }}</td><td>{{ tr(c.status) }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

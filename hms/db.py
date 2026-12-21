@@ -377,6 +377,22 @@ EXTRA_COLUMNS = [
     ("cssd_packs", "ack_by", "INTEGER REFERENCES users(id)"),
     ("cssd_sets", "vendor_id", "INTEGER REFERENCES vendors(id)"),                 # 59c-3: a vendor's loaner set
     ("compliance_settings", "require_cssd_licence", "INTEGER NOT NULL DEFAULT 0"),  # 59d: CSSD release needs a licence
+    # Dietary fixes (21 Dec): who ordered the diet, allergen groups excluded, NRS-2002 screening, admission-order diet
+    ("diet_orders", "source", "TEXT"),            # Doctor | Dietitian (protocol)
+    ("diet_orders", "doctor_id", "INTEGER REFERENCES doctors(id)"),  # responsible doctor
+    ("diet_orders", "exclusions", "TEXT"),        # allergen groups excluded, comma-separated
+    ("diet_trays", "exclusions", "TEXT"),
+    ("nutrition_screens", "tool", "TEXT"),        # NRS-2002 (older rows: the first in-house score)
+    ("nutrition_screens", "bmi_under_20", "INTEGER"),
+    ("nutrition_screens", "lost_weight", "INTEGER"),
+    ("nutrition_screens", "nrs_status", "INTEGER"),    # impaired nutritional status 0-3
+    ("nutrition_screens", "nrs_severity", "INTEGER"),  # severity of disease 0-3
+    ("nutrition_screens", "age_point", "INTEGER"),     # 1 when 70 or older
+    ("nutrition_screens", "next_due", "TEXT"),         # re-screen date (not at risk: 7 days)
+    ("admission_requests", "diet_type_id", "INTEGER REFERENCES diet_types(id)"),
+    ("admission_requests", "diet_consistency", "TEXT"),
+    ("admission_requests", "diet_exclusions", "TEXT"),
+    ("admission_requests", "diet_note", "TEXT"),
 ]
 
 

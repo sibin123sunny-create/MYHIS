@@ -181,6 +181,10 @@ def admit():
                 note = after_admission(db, aid, pid, d["insurance_id"], d["admission_type"], g.user["id"])
                 if note:
                     flash(note, "info")
+            from ..dietary import apply_request_diet
+            diet_note = apply_request_diet(db, aid, rid, g.user["id"])  # the diet from the admission orders
+            if diet_note:
+                flash(diet_note, "info")
             audit("create", "admission", aid)
             hl7_emit(db, "A01", admission_id=aid)
             db.commit()

@@ -1,0 +1,30 @@
+{# Diet order fields shared by the dietitian (protocol) and the doctor (EMR) forms. Needs diet_types, consistencies,
+   allergen_group_names, patient_groups, unmatched_allergies, foods. #}
+<div class="fgrid">
+  <div class="fld span2">
+    <label>{{ tr("Diet type") }}<b class="star">*</b></label>
+    <select name="diet_type_id" required>
+      <option value=""></option>
+      {% for dt in diet_types %}<option value="{{ dt.id }}">{{ dt.name }} ({{ dt.code }} · {{ tr(dt.category) }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="fld">
+    <label>{{ tr("Consistency") }}</label>
+    <select name="consistency">{% for c in consistencies %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select>
+  </div>
+  <div class="fld"><label>{{ tr("Calorie target (kcal)") }}</label><input type="number" name="kcal_target" min="0" max="6000"></div>
+  <div class="fld"><label>{{ tr("Fluid limit (mL/day)") }}</label><input type="number" name="fluid_limit_ml" min="0" max="5000"></div>
+  <div class="fld span2"><label>{{ tr("Dietary restrictions") }}</label><input name="restrictions" maxlength="300" placeholder="{{ tr('e.g. no nuts, lactose-free, low salt') }}"></div>
+  <div class="fld span4">
+    <label>{{ tr("Exclude (allergen groups)") }}{% if patient_groups %}<b class="star">*</b>{% endif %}</label>
+    <div class="inline-row">{% for grp in allergen_group_names %}<label class="check small"><input type="checkbox" name="exclusions" value="{{ grp }}" {{ 'checked' if grp in patient_groups }}> {{ tr(grp) }}</label>{% endfor %}</div>
+    {% if patient_groups %}<p class="small muted">{{ tr("Ticked from the patient's food allergies: they must stay excluded.") }}</p>{% endif %}
+  </div>
+  {% if unmatched_allergies %}
+  <div class="fld span4">
+    <label>{{ tr("Allergy safety confirmation") }}<b class="star">*</b></label>
+    <input name="allergen_override" maxlength="300" placeholder="{{ tr('How these allergies are kept out:') }} {{ unmatched_allergies|join(', ') }}">
+  </div>
+  {% endif %}
+  <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
+</div>

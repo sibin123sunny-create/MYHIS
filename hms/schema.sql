@@ -6138,3 +6138,89 @@ CREATE TABLE IF NOT EXISTS dialysis_water_qc (
     tested_by        INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_water_qc_tested_at ON dialysis_water_qc(tested_at);
+
+-- Dietary: outpatient nutrition counselling (a doctor refers an OP visit; the dietitian records the counselling)
+CREATE TABLE IF NOT EXISTS nutrition_consults (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id    INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    reason          TEXT    NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'Referred' CHECK (status IN ('Referred', 'Completed', 'Cancelled')),
+    referred_by     INTEGER REFERENCES users(id),
+    referred_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    weight_kg       REAL,
+    height_cm       REAL,
+    bmi             REAL,
+    assessment      TEXT,
+    diet_advice     TEXT,
+    goals           TEXT,
+    follow_up_date  TEXT,
+    counselled_by   INTEGER REFERENCES users(id),
+    counselled_at   TEXT,
+    cancel_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_nutrition_consults_encounter_id ON nutrition_consults(encounter_id);
+CREATE INDEX IF NOT EXISTS ix_nutrition_consults_patient_id ON nutrition_consults(patient_id);
+
+-- Dietary: extra food for the patient and companion (bystander) meals, requested by the doctor or the nurse
+CREATE TABLE IF NOT EXISTS meal_requests (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id    INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id      INTEGER NOT NULL REFERENCES patients(id),
+    kind            TEXT    NOT NULL CHECK (kind IN ('Extra for patient', 'Companion')),
+    meal_date       TEXT    NOT NULL,
+    meal_slot       TEXT    NOT NULL CHECK (meal_slot IN ('Breakfast', 'Lunch', 'Dinner', 'Snack')),
+    qty             INTEGER NOT NULL DEFAULT 1,
+    item            TEXT    NOT NULL,
+    companion_name  TEXT,
+    chargeable      INTEGER NOT NULL DEFAULT 0,
+    diet_name       TEXT,
+    exclusions      TEXT,
+    allergens       TEXT,
+    note            TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Requested'
+                    CHECK (status IN ('Requested', 'Prepared', 'Delivered', 'Cancelled')),
+    requested_by    INTEGER REFERENCES users(id),
+    requester_role  TEXT    NOT NULL,
+    requested_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_by      INTEGER REFERENCES users(id),
+    updated_at      TEXT,
+    cancel_reason   TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_meal_requests_admission_id ON meal_requests(admission_id);
+CREATE INDEX IF NOT EXISTS ix_meal_requests_patient_id ON meal_requests(patient_id);
+CREATE INDEX IF NOT EXISTS ix_meal_requests_meal ON meal_requests(meal_date, meal_slot);
+
+-- Dietary: a nurse's diet order (for a named doctor) waits for the dietitian; a dietitian's change of an existing diet
+-- waits for the doctor's confirmation (EMR, or by phone with read-back)
+CREATE TABLE IF NOT EXISTS diet_order_requests (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    admission_id      INTEGER NOT NULL REFERENCES admissions(id),
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    kind              TEXT    NOT NULL CHECK (kind IN ('Nurse order', 'Dietitian change')),
+    status            TEXT    NOT NULL DEFAULT 'Pending'
+                      CHECK (status IN ('Pending', 'Accepted', 'Rejected', 'Confirmed', 'Declined', 'Cancelled')),
+    diet_type_id      INTEGER NOT NULL REFERENCES diet_types(id),
+    diet_name         TEXT    NOT NULL,
+    default_kcal      INTEGER,
+    consistency       TEXT    NOT NULL,
+    kcal_target       INTEGER,
+    fluid_limit_ml    INTEGER,
+    restrictions      TEXT,
+    notes             TEXT,
+    allergen_override TEXT,
+    exclusions        TEXT,
+    source            TEXT    NOT NULL,
+    doctor_id         INTEGER REFERENCES doctors(id),
+    npo               INTEGER NOT NULL DEFAULT 0,
+    requested_by      INTEGER REFERENCES users(id),
+    requested_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    decided_by        INTEGER REFERENCES users(id),
+    decided_at        TEXT,
+    decision_note     TEXT,
+    confirmed_via     TEXT,
+    read_back         INTEGER NOT NULL DEFAULT 0,
+    order_id          INTEGER REFERENCES diet_orders(id)
+);
+CREATE INDEX IF NOT EXISTS ix_diet_order_requests_admission_id ON diet_order_requests(admission_id);
+CREATE INDEX IF NOT EXISTS ix_diet_order_requests_patient_id ON diet_order_requests(patient_id);

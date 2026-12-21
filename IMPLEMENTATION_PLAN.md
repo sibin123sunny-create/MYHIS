@@ -1784,6 +1784,20 @@ Aligned with **CBAHI** inpatient nutritional screening (within 24 hours of admis
 - **Safety rules:** Active `Food` allergies from `allergies.patient_allergies()` are shown as a non-dismissible banner on the patient dietary chart, required to be confirmed in `allergen_override` when placing non-NPO diet orders, snapshotted onto generated meal trays, and highlighted on printable kitchen production sheets and Code 128 barcode tray cards. Switching an active diet to `NPO` auto-cancels today's `Planned` trays.
 - **Tests:** `test_dietary_orders_screening_trays_and_allergies`, `test_dietary_pages_in_arabic` in `tests/test_app.py`.
 
+
+**DIET fixes (21 Dec, user: review findings "fix them", then "extra food order to kitchen and food order for
+bystander, by provider or nurse", "nurse can order diet (requested by admitting provider or any other provider) will
+go to dietitian; dietitian should take confirmation before changing the existing diet"):** checked against CBAHI
+(diet is a physician order; nutrition screening within 24 h), ESPEN (NRS-2002 for hospital inpatients, re-screen
+weekly when not at risk), the verbal-order practice already in the HIS (nurse records the doctor's order, then it is
+verified) and SFDA / Codex major allergens. Built: doctor diet orders on the EMR chart and in admission orders (started
+by ADT); nurse diet orders for a named doctor → dietitian accepts / rejects; dietitian changes of an existing diet →
+doctor confirms on the EMR or by phone with read-back (a first diet under protocol starts at once, naming the
+responsible doctor); NRS-2002 replacing the in-house score (old rows kept); allergen-group matching with required
+exclusions carried to trays; ward list shows the diet; outpatient nutrition counselling with a printed advice sheet;
+extra food (follows the diet, not while NPO) and companion meals (name, chargeable flag) by doctor or nurse on the
+kitchen sheet. Not built: charging companion meals to the bill (flag only), diet orders for outpatients / day cases,
+menu planning and recipes.
 ## SEC — Security hardening and audit (21 Dec, user: "API calls hidden?", "run a full security check … think like a hacker … ransomware")
 
 Checked against OWASP ASVS 4.0.3 (3.1.1 no session token in URLs, 3.3.1 sign-out invalidates, 3.4 cookie flags), the

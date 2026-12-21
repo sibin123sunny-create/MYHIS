@@ -369,6 +369,9 @@ def variable_texts():
                 | set(_pc.SHARE_TYPES) | set(_bc.STATUSES) | set(_corp.STATEMENT_STATUSES) | set(_rec.DEPOSIT_STATUSES) | set(_pcash.CATEGORIES) | set(_gl.TYPES) | set(_glp.SOURCES) | set(_glr.VAT_BOXES) | set(_hr.ID_TYPES) | set(_hr.CONTRACT_TYPES) | set(_hr.STATUSES) | set(_hr.LEAVE_STATUSES) | set(_hr.GENDERS) | {x[1] for x in _hr.SEED_LEAVE_TYPES} | {'ID / Iqama', 'Passport', 'Contract', 'Probation', 'Waiting'} | set(_hr.APPROVAL_ROLES) | set(_hrp.BUDGET_STATUSES) | set(_hrr.REQ_STATUSES) | set(_hpay.RUN_STATUSES) | set(_hperf.COMPETENCIES) | set(_hexit.KINDS) | set(_lqc.LEVELS) | set(_lqc.RUN_STATUSES) | set(_lqc.EQA_OUTCOMES) | set(_lqc.RULE_TEXT.values())
                 | set(_diet.CATEGORIES) | set(_diet.CONSISTENCIES) | set(_diet.MEAL_SLOTS) | set(_diet.TRAY_STATUSES)
                 | set(_diet.ORDER_STATUSES) | set(_diet.WEIGHT_LOSS) | set(_diet.RISK_LEVELS) | set(_diet.SCREEN_STATES)
+                | set(_diet.ORDER_SOURCES) | set(_diet.CONSULT_STATUSES) | set(_diet.ALLERGEN_GROUPS) | set(_diet.MEAL_KINDS)
+                | set(_diet.MEAL_REQUEST_STATUSES) | set(_diet.REQUEST_KINDS) | set(_diet.REQUEST_STATUSES) | {'Diet requests'} | {t for _v, t in _diet.NRS_STATUS} | {t for _v, t in _diet.NRS_SEVERITY}
+                | {'At nutritional risk (NRS-2002 ≥ 3)', 'Not at risk', 'Doctor', 'Nurse'}
                 | {"All", "Screening due", "No diet order", "High risk", "NPO", "Food allergy"}
                 | set(_hd.ZONES) | set(_hd.SEROLOGY) | set(_hd.PATIENT_STATUSES) | set(_hd.ACCESS_KINDS)
                 | set(_hd.ACCESS_STATUSES) | set(_hd.ACCESS_CHECKS) | set(_hd.SHIFTS) | set(_hd.SESSION_STATUSES)

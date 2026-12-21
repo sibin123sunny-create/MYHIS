@@ -954,6 +954,16 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/dietary/kitchen/print` | `dietary.kitchen_print` | dietary | Printable kitchen production sheet (print, audited). |
 | GET | `/dietary/tray/<int:tid>/card` | `dietary.tray_card` | dietary | Printable bilingual meal tray card with Code 128 barcode and food-allergy warning (print, audited). |
 | GET,POST | `/dietary/setup` | `dietary.setup` | dietary | Diet types master: add, edit, activate / deactivate (`edit` on POST). |
+| POST | `/dietary/request/<int:rid>/decide` | `dietary.decide_request` | dietary (edit) | The dietitian accepts (starts) or rejects (reason) a nurse's diet order. |
+| GET | `/dietary/outpatients` | `dietary.outpatients` | dietary (view) | Outpatient nutrition counselling: referrals by status. |
+| GET, POST | `/dietary/consult/<int:cid>` | `dietary.consult` | dietary (view; create to record / cancel) | Counselling: weight / height / BMI, assessment, diet advice, goals, follow-up. |
+| GET | `/dietary/consult/<int:cid>/print` | `dietary.consult_print` | dietary (print) | Bilingual diet advice sheet (audited). |
+| POST | `/dietary/meal-request/<int:rid>/status` | `dietary.meal_request_status` | dietary (edit) | The kitchen marks an extra / companion meal Prepared or Delivered. |
+| GET, POST | `/emr/diet/admission/<int:aid>` | `dietdoc.order` | emr_patients (view; consult to order / stop / confirm) | The doctor's diet order (starts at once, allergen groups must be excluded); confirm / decline a dietitian's change. |
+| POST | `/emr/diet/request/<int:rid>` | `dietdoc.request_diet` | emr_patients (consult) | Admission orders: the diet to start at admission (applied by ADT). |
+| POST | `/emr/diet/encounter/<int:eid>/refer` | `dietdoc.refer` | emr_patients (consult) | Refer an outpatient / ER visit to the dietitian. |
+| GET, POST | `/nursing/meals/admission/<int:aid>` | `dietmeal.meals` | doctor (emr_patients consult) or nurse (nursing_triage create) | Extra food for the patient (follows the diet, not while NPO) and companion meals; cancel before the kitchen prepares. |
+| GET, POST | `/nursing/meals/admission/<int:aid>/diet` | `dietmeal.nurse_diet` | nursing_triage (create) | The nurse writes a named doctor's diet order; it waits for the dietitian. |
 
 #### Housekeeping
 

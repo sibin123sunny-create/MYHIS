@@ -37,6 +37,17 @@
   {% endif %}
 </section>
 
+<section class="card" id="diet"><h2>{{ tr("Diet on admission") }}</h2>
+  {% if diet.current %}<p><strong>{{ diet.current.name }}</strong> · {{ tr(r.diet_consistency or 'Regular') }}{% if r.diet_exclusions %} · <span class="badge allergy">{{ tr("Excluded") }}: {{ r.diet_exclusions }}</span>{% endif %}{% if r.diet_note %} · {{ r.diet_note }}{% endif %}</p>
+  {% else %}<p class="muted small">{{ tr("No diet chosen: the ward starts it after admission.") }}</p>{% endif %}
+  {% if editable %}<form method="post" action="{{ url_for('dietdoc.request_diet', rid=r.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld span2"><label>{{ tr("Diet type") }}</label><select name="diet_type_id" required><option value=""></option>{% for dt in diet.types %}<option value="{{ dt.id }}" {{ 'selected' if dt.id == r.diet_type_id }}>{{ dt.name }} ({{ tr(dt.category) }})</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Consistency") }}</label><select name="consistency">{% for c in diet.consistencies %}<option value="{{ c }}" {{ 'selected' if c == r.diet_consistency }}>{{ tr(c) }}</option>{% endfor %}</select></div>
+    <div class="fld span4"><label>{{ tr("Exclude (allergen groups)") }}</label><div class="inline-row">{% for grp in diet.group_names %}<label class="check small"><input type="checkbox" name="exclusions" value="{{ grp }}" {{ 'checked' if grp in diet.groups or (r.diet_exclusions and grp in r.diet_exclusions) }}> {{ tr(grp) }}</label>{% endfor %}</div></div>
+    <div class="fld span4"><label>{{ tr("Notes") }}</label><input name="diet_note" maxlength="300" value="{{ r.diet_note or '' }}"></div>
+    <div class="form-actions"><button class="btn small primary">{{ tr("Save diet") }}</button></div></form>
+  {% if diet.current %}<form method="post" action="{{ url_for('dietdoc.request_diet', rid=r.id) }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="clear"><button class="btn small ghost">{{ tr("Remove diet") }}</button></form>{% endif %}{% endif %}
+</section>
 {% if editable %}
 <div class="two-col">
 <section class="card order-panel" data-url="{{ url_for('orders.services_json') }}">
