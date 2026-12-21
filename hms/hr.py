@@ -40,7 +40,7 @@ APPROVAL_ROLES = ["Line manager", "HR", "Finance", "Medical director"]
 # role → (menu, action) whose holders decide that level ("Line manager" = the employee's manager in the HR file)
 ROLE_PRIVILEGE = {"HR": ("hr_leave", "approve"), "Finance": ("hr_budget", "approve"), "Medical director": ("hr_recruit", "approve")}
 # request kind → approval levels in order (a Line manager level is skipped when the employee has none)
-APPROVAL_FLOWS = {"leave": ["Line manager", "HR"]}
+APPROVAL_FLOWS = {"leave": ["Line manager", "HR"], "budget": ["HR", "Finance"]}
 
 
 # ---------------- approvals engine (reused by recruitment, offers, payroll, separation) ----------------
@@ -221,6 +221,7 @@ def staff(uid):
             d["department_id"] = f.get("department_id", type=int) or None
             d["cost_centre_id"] = f.get("cost_centre_id", type=int) or None
             d["manager_id"] = f.get("manager_id", type=int) or None
+            d["position_id"] = f.get("position_id", type=int) or None
             d["status"] = d["status"] or "Active"
             problems = []
             if not d["join_date"]:
@@ -244,6 +245,14 @@ def staff(uid):
                 problems.append("A fixed-term contract needs its end date.")
             if d["status"] not in STATUSES:
                 problems.append("Choose the status.")
+            if d["position_id"]:
+                pos = db.execute("SELECT department_id FROM hr_positions WHERE id = ? AND active = 1", (d["position_id"],)).fetchone()
+                if pos is None:
+                    problems.append("Choose an open position.")
+                elif d["department_id"] and pos["department_id"] != d["department_id"]:
+                    problems.append("The position belongs to another department.")
+                elif not d["department_id"]:
+                    d["department_id"] = pos["department_id"]
             if d["manager_id"] == uid:
                 problems.append("An employee can't be their own line manager.")
             if d["probation_end"] and d["join_date"] and d["probation_end"] > (date.fromisoformat(d["join_date"]) + timedelta(days=180)).isoformat():
@@ -295,6 +304,8 @@ def staff(uid):
                            departments=db.execute("SELECT * FROM departments ORDER BY name").fetchall(),
                            centres=db.execute("SELECT * FROM gl_cost_centres WHERE active = 1 ORDER BY code").fetchall(),
                            id_types=ID_TYPES, contract_types=CONTRACT_TYPES, statuses=STATUSES, genders=GENDERS,
+                           positions=db.execute("""SELECT p.id, p.title, p.grade, d.name AS department FROM hr_positions p
+                                                   JOIN departments d ON d.id = p.department_id WHERE p.active = 1 ORDER BY d.name, p.title""").fetchall(),
                            managers=db.execute("SELECT id, full_name FROM users WHERE active = 1 AND user_type IS NOT NULL AND id != ? ORDER BY full_name",
                                                (uid,)).fetchall(),
                            today_iso=date.today().isoformat())

@@ -1796,7 +1796,7 @@ Saudis on Qiwa contracts, a Saudi below SAR 4,000 counts half. Full module, in p
   reusable approvals engine (`hr_approvals`: kind, record, level, role Line manager / HR / Finance / Medical director,
   status) – leave goes to the line manager (*My team*) then HR; leave types (Labour Law defaults, editable), self-service
   *My leave*, annual balance 21 / 30 days, adjustments; documents / contracts / probation ending within 60 days.
-- **HR2 Workforce plan and budget**: positions per department (job title, grade, budgeted FTE, Saudi-required flag,
+- **HR2 Workforce plan and budget (built 21 Dec)**: positions per department (job title, grade, budgeted FTE, Saudi-required flag,
   monthly cost), department salary budget per year, budget vs actual (salaries in force, then payroll), vacancies;
   Nitaqat view (Saudi ratio with the half-count rule) by department.
 - **HR3 Recruitment**: requisition for a vacant / new position (approvals: line manager → HR → Finance budget check),

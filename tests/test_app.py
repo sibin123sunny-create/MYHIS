@@ -17566,3 +17566,48 @@ def test_hr1_staff_file_salary_leave_two_level_approval(client, app):
         assert b["taken"] == 5
     relogin(client, "emp1")
     assert "Line manager" in client.get("/hr/my-leave").get_data(as_text=True)
+
+
+def test_hr2_positions_budget_approvals_nitaqat(client, app):
+    """HR2: positions per department, an employee placed on a position fills it; the department budget goes HR → Finance
+    (not by its author); committed cost (salary × 12 + employer GOSI) is compared with the approved budget; a Saudi
+    under SAR 4,000 counts half."""
+    login(client)
+    make_user(client, app, "hrmgr", privs=["hr_budget:view", "hr_budget:create", "hr_leave:approve", "hr_leave:view"])
+    make_user(client, app, "fin1", privs=["hr_budget:view", "hr_budget:approve"])
+    make_user(client, app, "nurse9", privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        dept = db.execute("SELECT id FROM departments LIMIT 1").fetchone()[0]
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+        db.execute("UPDATE users SET user_type = 'Nurse' WHERE id = ?", (ids["nurse9"],))
+        db.commit()
+    year = date.today().year
+    relogin(client, "hrmgr")
+    t = token(client, "/hr/workforce/")
+    post = lambda **kw: client.post("/hr/workforce/", data={"_csrf": t, "year": year, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Position added." in post(what="position", department_id=dept, title="Staff nurse", fte="2", min_salary="3000", max_salary="8000")
+    with app.app_context():
+        pos = get_db().execute("SELECT id FROM hr_positions").fetchone()[0]
+    assert "Budget sent for approval" in post(what="budget", department_id=dept, amount="40000")
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM hr_budgets").fetchone()[0]
+    assert "waiting for another approver" in post(what="approve", id=bid)  # its author can't approve the HR level
+    # the employee on the position: Saudi, 3,000 basic + 500 housing
+    relogin(client, "admin", "admin-pass-123")
+    url = f"/hr/staff/{ids['nurse9']}"
+    t = token(client, url)
+    client.post(url, data={"_csrf": t, "what": "profile", "is_saudi": "1", "id_type": "National ID", "id_number": "1034567890",
+                           "join_date": f"{year}-01-01", "status": "Active", "position_id": pos})
+    client.post(url, data={"_csrf": t, "what": "salary", "effective_from": f"{year}-01-01", "basic": "3000", "housing": "500"})
+    t = token(client, "/hr/workforce/")
+    assert "goes to the next approver" in post(what="approve", id=bid)
+    relogin(client, "fin1")
+    t = token(client, "/hr/workforce/")
+    assert "Budget approved." in post(what="approve", id=bid)
+    with app.app_context():
+        from hms.hr_plan import department_figures
+        f = [x for x in department_figures(get_db(), year) if x["d"]["id"] == dept][0]
+    assert f["filled"] == 1 and f["vacant"] == 1
+    assert f["cost"] == round((3500 + 3500 * 0.1175) * 12, 2)  # Saudi, legacy track
+    assert f["saudi"] == 0.5 and f["over"] is True

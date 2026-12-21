@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 365 tables, 34 domains |
+| Size today | 367 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5904,6 +5904,12 @@ Incubating → Preliminary → Final), `received_*`, `plated_at`, `gram_stain`, 
 `reported` – shown to clinicians; UNIQUE (isolate, antibiotic)). The antibiogram is computed (first final significant
 isolate per patient per organism, CLSI M39).
 
+
+#### Workforce plan and budget (HR2)
+
+`hr_positions` (department, title, grade, budgeted headcount `fte`, salary range, monthly cost, Saudi required, active);
+`hr_profiles.position_id` (the post held). `hr_budgets` (department + year UNIQUE, yearly salary budget, status Draft /
+Pending / Approved / Rejected – approvals engine kind `budget`, HR then Finance).
 
 #### Human resources – staff file, approvals, leave (HR1)
 

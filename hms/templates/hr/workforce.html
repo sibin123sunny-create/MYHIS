@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Workforce & Budget") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Workforce & Budget") }} {{ year }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<form class="toolbar" method="get"><input type="number" name="year" value="{{ year }}" aria-label="{{ tr('Year') }}"><button class="btn small">{{ tr("Show") }}</button></form>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Department") }}</th><th class="right">{{ tr("Posts") }}</th><th class="right">{{ tr("Filled") }}</th><th class="right">{{ tr("Vacant") }}</th>
+  <th class="right">{{ tr("Approved budget") }}</th><th class="right">{{ tr("Committed yearly cost") }}</th><th class="right">{{ tr("Saudization") }}</th></tr></thead>
+<tbody>{% for x in figs %}<tr><td>{{ x.d.name }}</td><td class="right">{{ x.posts|round(1) }}</td><td class="right">{{ x.filled }}</td><td class="right">{{ x.vacant|round(1) }}</td>
+  <td class="right">{% if x.budget %}{{ '%.2f'|format(x.budget.amount) }} <span class="muted small">{{ tr(x.budget.status) }}</span>{% endif %}</td>
+  <td class="right">{{ '%.2f'|format(x.cost) }}{% if x.over %} <span class="badge allergy">{{ tr("Over budget") }}</span>{% endif %}</td><td class="right">{{ x.saudi_pct }} %</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No positions or staff yet.") }}</td></tr>{% endfor %}
+<tr class="strong"><td>{{ tr("Total") }}</td><td class="right">{{ totals.posts|round(1) }}</td><td class="right">{{ totals.filled|int }}</td><td class="right">{{ totals.vacant|round(1) }}</td><td class="right">{{ '%.2f'|format(totals.budget) }}</td><td class="right">{{ '%.2f'|format(totals.cost) }}</td><td class="right">{{ totals.saudi_pct }} %</td></tr>
+</tbody></table></div>
+<p class="muted small">{{ tr("Committed cost = salaries in force × 12 plus the employer's GOSI. Saudization counts a Saudi earning below SAR 4,000 as half (Nitaqat); the binding figure is Qiwa's.") }}</p></div>
+<section class="card"><h2>{{ tr("Department budgets") }}</h2>
+{% for b in budgets %}<div class="inline-row small">{{ b.department }} · {{ '%.2f'|format(b.amount) }} · {{ tr(b.status) }}{% if b.note %} · {{ b.note }}{% endif %}
+  {% for a in trails[b.id] %}<span class="muted"> · {{ tr(a.role) }}: {{ tr(a.status) }}</span>{% endfor %}
+  {% if can_decide[b.id] %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="what" value="approve"><input type="hidden" name="id" value="{{ b.id }}"><button class="btn small primary">{{ tr("Approve") }}</button></form>
+  <form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="what" value="reject"><input type="hidden" name="id" value="{{ b.id }}"><input name="note" maxlength="300" placeholder="{{ tr('Reason to reject') }}" aria-label="{{ tr('Reason to reject') }}"><button class="btn small">{{ tr("Reject") }}</button></form>{% endif %}</div>
+{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if can('hr_budget', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="what" value="budget">
+  <select name="department_id" aria-label="{{ tr('Department') }}">{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>
+  <input type="number" step="0.01" min="1" name="amount" required placeholder="{{ tr('Yearly salary budget') }}" aria-label="{{ tr('Yearly salary budget') }}"><input name="note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}"><button class="btn small">{{ tr("Send for approval") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Positions") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Department") }}</th><th>{{ tr("Position") }}</th><th>{{ tr("Grade") }}</th><th class="right">{{ tr("Posts") }}</th><th class="right">{{ tr("Filled") }}</th><th>{{ tr("Salary range") }}</th><th></th></tr></thead>
+<tbody>{% for p in positions %}<tr><td>{{ p.department }}</td><td>{{ p.title }}{% if p.saudi_required %} <span class="badge">{{ tr("Saudi") }}</span>{% endif %}</td><td>{{ p.grade or '' }}</td><td class="right">{{ p.fte|round(1) }}</td><td class="right">{{ p.filled }}</td>
+  <td>{% if p.min_salary is not none %}{{ '%.0f'|format(p.min_salary) }} – {{ '%.0f'|format(p.max_salary or p.min_salary) }}{% endif %}</td>
+  <td>{% if can('hr_budget', 'create') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="what" value="position_off"><input type="hidden" name="id" value="{{ p.id }}"><button class="btn small ghost">{{ tr("Close") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('hr_budget', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><input type="hidden" name="what" value="position">
+  <select name="department_id" aria-label="{{ tr('Department') }}">{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select>
+  <input name="title" maxlength="100" required placeholder="{{ tr('Job title') }}" aria-label="{{ tr('Job title') }}"><input name="grade" maxlength="20" placeholder="{{ tr('Grade') }}" aria-label="{{ tr('Grade') }}">
+  <input type="number" step="0.5" min="0.5" name="fte" value="1" aria-label="{{ tr('Posts') }}"><input type="number" step="0.01" min="0" name="min_salary" placeholder="{{ tr('Salary from') }}" aria-label="{{ tr('Salary from') }}">
+  <input type="number" step="0.01" min="0" name="max_salary" placeholder="{{ tr('Salary to') }}" aria-label="{{ tr('Salary to') }}"><label class="check small"><input type="checkbox" name="saudi_required" value="1"> {{ tr("Saudi required") }}</label><button class="btn small">{{ tr("Add position") }}</button></form>{% endif %}</section>
+{% endblock %}

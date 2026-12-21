@@ -686,6 +686,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/hr/my-leave` | `hr.my_leave` | signed in | Own leave requests (type, dates, overlap and balance checks), cancel a pending one, annual balance. |
 | GET, POST | `/hr/my-team` | `hr.my_team` | signed in (line manager level of the approvals engine) | Leave requests waiting for me as line manager (approve / reject with reason), my team and who is on leave. |
 | GET, POST | `/hr/leave` | `hr.leave` | hr_leave (view; create to record; approve to decide / edit types) | Requests waiting (approved by another person), record leave for an employee, on leave now, leave types. |
+| GET, POST | `/hr/workforce/` | `hrplan.index` | hr_budget (view; create for positions / budgets; approve as Finance) | Workforce plan for a year: posts, filled, vacant, approved budget vs committed cost (salaries × 12 + employer GOSI), Saudization by department; positions; department budgets through the approvals engine (HR → Finance) (HR2). |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

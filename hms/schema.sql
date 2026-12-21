@@ -5551,3 +5551,29 @@ CREATE TABLE IF NOT EXISTS hr_approvals (
 );
 CREATE INDEX IF NOT EXISTS ix_hr_approvals_ref ON hr_approvals(kind, ref_id);
 CREATE INDEX IF NOT EXISTS ix_hr_approvals_approver_id ON hr_approvals(approver_id);
+
+-- HR2 workforce plan: positions per department and yearly salary budgets
+CREATE TABLE IF NOT EXISTS hr_positions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    department_id   INTEGER NOT NULL REFERENCES departments(id),
+    title           TEXT    NOT NULL,
+    grade           TEXT,
+    fte             REAL    NOT NULL DEFAULT 1,
+    min_salary      REAL,
+    max_salary      REAL,
+    monthly_cost    REAL,
+    saudi_required  INTEGER NOT NULL DEFAULT 0,
+    active          INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS ix_hr_positions_department_id ON hr_positions(department_id);
+CREATE TABLE IF NOT EXISTS hr_budgets (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    department_id  INTEGER NOT NULL REFERENCES departments(id),
+    year           INTEGER NOT NULL,
+    amount         REAL    NOT NULL,
+    note           TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Draft',
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by     INTEGER REFERENCES users(id),
+    UNIQUE (department_id, year)
+);

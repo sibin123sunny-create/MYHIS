@@ -258,6 +258,8 @@ MODULES = {
              "actions": ["view", "edit"]},
             {"key": "hr_leave", "label": "Leave", "endpoint": "hr.leave", "endpoints": ["hr.leave"],
              "actions": ["view", "create", "approve"]},
+            {"key": "hr_budget", "label": "Workforce & Budget", "endpoint": "hrplan.index", "blueprints": ["hrplan"],
+             "actions": ["view", "create", "approve"]},
         ],
     },
     "oncology": {
