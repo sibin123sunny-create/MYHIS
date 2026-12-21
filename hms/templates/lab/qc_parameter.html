@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Quality Control") }} · {{ p.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ p.name }}</h1><p class="muted">{{ p.test }}{% if p.unit %} · {{ p.unit }}{% endif %}</p></div><a class="btn ghost" href="{{ url_for('labqc.index') }}">{{ tr("← Quality Control") }}</a></div>
+{% if active and can('lab_qc', 'create') %}<section class="card"><h2>{{ tr("New QC run") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="run">
+  {% for m in active %}<label class="small">{{ tr(m.level) }} ({{ m.lot_no }}) <input type="number" step="any" name="m{{ m.id }}" required></label>{% endfor %}
+  <input name="analyser" maxlength="60" placeholder="{{ tr('Analyser') }}" aria-label="{{ tr('Analyser') }}"><button class="btn primary small">{{ tr("Record run") }}</button></form></section>{% endif %}
+{% for c in charts %}<section class="card"><h2>{{ tr(c.m.level) }} · {{ tr("lot") }} {{ c.m.lot_no }}</h2>
+  <p class="small">{{ tr("Target") }} {{ c.m.mean }} ± {{ c.m.sd }}{% if c.m.expiry %} · {{ tr("expires") }} {{ c.m.expiry }}{% endif %} · n {{ c.n }}{% if c.obs_mean is not none %} · {{ tr("observed mean") }} {{ c.obs_mean }}{% endif %}{% if c.cv is not none %} · CV {{ c.cv }} %{% endif %}</p>
+  {{ c.svg|safe }}</section>{% endfor %}
+<section class="card"><h2>{{ tr("QC runs") }}</h2>
+{% for r in runs %}<div class="small">{{ r.run_at[:16] }} · <strong>{{ tr(r.status) }}</strong>{% if r.rules %} · {{ r.rules }}{% endif %}{% for v in vals.get(r.id, []) %} · {{ tr(v.level) }} {{ v.value }} (z {{ '%+.2f'|format(v.z) }}){% endfor %} · {{ r.full_name or '' }}{% if r.analyser %} · {{ r.analyser }}{% endif %}
+  {% if r.corrective_action %}<p class="muted">{{ tr("Corrective action") }}: {{ r.corrective_action }}</p>{% elif r.status == 'Rejected' and can('lab_qc', 'create') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="corrective"><input type="hidden" name="id" value="{{ r.id }}"><input name="note" maxlength="500" required class="grow" placeholder="{{ tr('Corrective action (e.g. recalibrated, new reagent lot)') }}" aria-label="{{ tr('Corrective action') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</div>
+{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+<p class="muted small">{% for k, t in rule_text.items() %}{{ tr(t) }}{% if not loop.last %} · {% endif %}{% endfor %}</p></section>
+<section class="card"><h2>{{ tr("Control lots") }}</h2>
+{% for m in mats %}<p class="small">{{ tr(m.level) }} · {{ m.lot_no }}{% if m.manufacturer %} · {{ m.manufacturer }}{% endif %} · {{ m.mean }} ± {{ m.sd }}{% if m.expiry %} · {{ m.expiry }}{% endif %} · {{ tr("Active") if m.active else tr("Retired") }}</p>{% else %}<p class="muted small">{{ tr("None.") }}</p>{% endfor %}
+{% if can('lab_qc', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="material">
+  <select name="level" aria-label="{{ tr('Level') }}">{% for l in levels %}<option value="{{ l }}">{{ tr(l) }}</option>{% endfor %}</select><input name="lot_no" maxlength="40" required placeholder="{{ tr('Lot') }}" aria-label="{{ tr('Lot') }}">
+  <input name="manufacturer" maxlength="80" placeholder="{{ tr('Manufacturer') }}" aria-label="{{ tr('Manufacturer') }}"><label class="small">{{ tr("Expiry") }} <input type="date" name="expiry"></label>
+  <input type="number" step="any" name="mean" required placeholder="{{ tr('Target mean') }}" aria-label="{{ tr('Target mean') }}"><input type="number" step="any" min="0" name="sd" required placeholder="SD" aria-label="SD"><button class="btn small">{{ tr("Add lot") }}</button></form>{% endif %}</section>
+{% endblock %}

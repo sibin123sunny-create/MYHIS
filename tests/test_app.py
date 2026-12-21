@@ -17889,3 +17889,73 @@ def test_hr6_resignation_clearance_end_of_service_settlement(client, app):
         assert db.execute("SELECT status FROM hr_profiles WHERE user_id = ?", (uid,)).fetchone()[0] == "Terminated"
         assert db.execute("SELECT 1 FROM gl_journals WHERE source = 'settlement'").fetchone()
         assert round(db.execute("SELECT COALESCE(SUM(debit - credit), 0) FROM gl_lines").fetchone()[0], 2) == 0
+
+
+def test_lqc_westgard_rules_unit():
+    """LQC: Westgard multirules on z-scores."""
+    from hms.lab_qc import run_status, westgard
+    assert run_status(westgard([0.5, -0.3], {1: [0.5], 2: [-0.3]})) == "Accepted"
+    assert westgard([2.3, 0.1], {1: [2.3], 2: [0.1]}) == {"1-2s"}
+    assert run_status(westgard([2.3, 0.1], {1: [2.3], 2: [0.1]})) == "Warning"
+    assert "1-3s" in westgard([3.2, 0], {1: [3.2], 2: [0]})
+    assert "R-4s" in westgard([2.1, -2.2], {1: [2.1], 2: [-2.2]})
+    assert "2-2s" in westgard([2.1, 2.4], {1: [2.1], 2: [2.4]})          # across levels in the run
+    assert "2-2s" in westgard([2.2], {1: [0.3, 2.1, 2.2]})                 # same level, consecutive runs
+    assert "4-1s" in westgard([1.2], {1: [1.1, 1.3, 1.5, 1.2]})
+    assert "4-1s" in westgard([1.2, 1.4], {1: [1.1, 1.2], 2: [1.3, 1.4]})  # two levels × two runs
+    assert "10x" in westgard([0.4], {1: [0.2, 0.5, 0.1, 0.3, 0.6, 0.2, 0.4, 0.1, 0.3, 0.4]})
+
+
+def test_lqc_qc_runs_gate_authorisation_eqa_turnaround(client, app):
+    """LQC: control lots for Potassium; a result can't be authorised without QC, nor after a rejected run (1-3s);
+    corrective action before a new run; an accepted run releases it; the LJ chart, EQA outcome and TAT report."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE diag_settings SET auth_levels = 1 WHERE section = 'Laboratory'")
+        db.commit()
+        k = db.execute("""SELECT p.* FROM lab_parameters p JOIN services s ON s.id = p.service_id
+                          WHERE s.code = 'L007' AND p.name = 'Potassium'""").fetchone()
+    purl = f"/service/lab/qc/parameter/{k['id']}"
+    t = token(client, purl)
+    post = lambda url, **kw: client.post(url, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "Control lot saved" in post(purl, what="material", level="Level 1", lot_no="L1-001", mean="3.5", sd="0.1")
+    post(purl, what="material", level="Level 2", lot_no="L2-001", mean="6.0", sd="0.15")
+    eid, pid, orders = order_and_bill(client, app, ["L007"])
+    rft = orders["L007"]
+    bill_orders(client, pid, [rft])
+    client.post("/lab/collection", data={"_csrf": t, "order_id": rft["id"]})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM lab_samples ORDER BY id DESC").fetchone()[0]
+        params = {p["name"]: p["id"] for p in get_db().execute("SELECT id, name FROM lab_parameters WHERE service_id = ?", (rft["service_id"],))}
+    client.post("/lab/dispatch", data={"_csrf": t, "sample_id": sid})
+    client.post("/lab/acceptance", data={"_csrf": t, "sample_id": sid})
+    client.post(f"/lab/result/{rft['id']}", data={"_csrf": t, f"v_{params['Potassium']}": "4.2", f"v_{params['Sodium']}": "140",
+                                                  f"v_{params['Creatinine']}": "1", "action": "submit"})
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM diag_results WHERE order_id = ?", (rft["id"],)).fetchone()[0]
+    aurl = f"/lab/authorise/{rid}"
+    assert "No QC run of Potassium" in post(aurl, action="authorise")
+    m = {}
+    with app.app_context():
+        for r in get_db().execute("SELECT id, level FROM lab_qc_materials"):
+            m[r["level"]] = r["id"]
+    assert "QC rejected (1-3s)" in post(purl, what="run", **{f"m{m['Level 1']}": "3.85", f"m{m['Level 2']}": "6.02"})
+    assert "was rejected" in post(aurl, action="authorise")
+    assert "Record the corrective action" in post(purl, what="run", **{f"m{m['Level 1']}": "3.52", f"m{m['Level 2']}": "6.05"})
+    with app.app_context():
+        run1 = get_db().execute("SELECT id FROM lab_qc_runs").fetchone()[0]
+    assert "run QC again" in post(purl, what="corrective", id=run1, note="Recalibrated the analyser")
+    assert "QC accepted." in post(purl, what="run", **{f"m{m['Level 1']}": "3.52", f"m{m['Level 2']}": "6.05"})
+    page = client.get(purl).get_data(as_text=True)
+    assert "<svg" in page and "Recalibrated the analyser" in page
+    post(aurl, action="authorise")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM diag_results WHERE id = ?", (rid,)).fetchone()[0] == "Authorised"
+    assert "Accepted" in client.get("/service/lab/qc/").get_data(as_text=True)
+    eurl = "/service/lab/qc/eqa"
+    assert "Unacceptable" in post(eurl, scheme="CAP", event="2026-A", parameter_id=k["id"], result="4.9", target="4.2", sd="0.2")
+    assert "Acceptable" in post(eurl, scheme="CAP", event="2026-B", parameter_id=k["id"], result="4.3", target="4.2", sd="0.2")
+    assert "50.0 %" in client.get(eurl).get_data(as_text=True)
+    tat = client.get("/service/lab/qc/turnaround").get_data(as_text=True)
+    assert "Electrolytes" in tat or "L007" in tat or "Within target" in tat

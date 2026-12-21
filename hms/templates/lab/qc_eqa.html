@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("External quality assessment") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("External quality assessment") }}</h1></div>
+<p class="toolbar small"><a href="{{ url_for('labqc.index') }}">{{ tr("Internal QC") }}</a> · <a href="{{ url_for('labqc.eqa') }}">{{ tr("External quality assessment") }}</a> · <a href="{{ url_for('labqc.turnaround') }}">{{ tr("Turnaround time") }}</a></p>
+
+{% if rate is not none %}<p>{{ tr("Acceptable results") }}: <strong>{{ rate }} %</strong></p>{% endif %}
+{% if can('lab_qc', 'create') %}<section class="card"><h2>{{ tr("Record an EQA result") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input name="scheme" maxlength="60" required placeholder="{{ tr('Scheme (e.g. CAP, RIQAS)') }}" aria-label="{{ tr('Scheme') }}"><input name="event" maxlength="40" required placeholder="{{ tr('Event / cycle') }}" aria-label="{{ tr('Event') }}">
+  <input name="sample_id" maxlength="40" placeholder="{{ tr('Sample') }}" aria-label="{{ tr('Sample') }}"><select name="parameter_id" aria-label="{{ tr('Parameter') }}">{% for p in params %}<option value="{{ p.id }}">{{ p.test }} · {{ p.name }}</option>{% endfor %}</select>
+  <input type="number" step="any" name="result" required placeholder="{{ tr('Our result') }}" aria-label="{{ tr('Our result') }}"><input type="number" step="any" name="target" required placeholder="{{ tr('Target') }}" aria-label="{{ tr('Target') }}">
+  <input type="number" step="any" min="0" name="sd" placeholder="SD" aria-label="SD"><input type="number" step="any" name="low" placeholder="{{ tr('Range from') }}" aria-label="{{ tr('Range from') }}"><input type="number" step="any" name="high" placeholder="{{ tr('Range to') }}" aria-label="{{ tr('Range to') }}"><button class="btn small">{{ tr("Record") }}</button></form></section>{% endif %}
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Scheme") }}</th><th>{{ tr("Parameter") }}</th><th class="right">{{ tr("Our result") }}</th><th class="right">{{ tr("Target") }}</th><th class="right">SDI</th><th>{{ tr("Outcome") }}</th></tr></thead>
+<tbody>{% for e in rows %}<tr><td>{{ e.scheme }} · {{ e.event }}{% if e.sample_id %} · {{ e.sample_id }}{% endif %}</td><td>{{ e.test }} · {{ e.parameter }}</td><td class="right">{{ e.result }}</td><td class="right">{{ e.target }}</td><td class="right">{{ e.sdi if e.sdi is not none else '' }}</td>
+  <td>{{ tr(e.outcome) }}{% if e.investigation %} · {{ e.investigation }}{% elif e.outcome == 'Unacceptable' and can('lab_qc', 'approve') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="investigate"><input type="hidden" name="id" value="{{ e.id }}"><input name="note" maxlength="500" required placeholder="{{ tr('Investigation and corrective action') }}" aria-label="{{ tr('Investigation') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

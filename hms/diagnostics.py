@@ -438,6 +438,22 @@ def authorise_list(section):
                            st=st, show=show, q=q, day=day, mine=mine, level_name=level_name)
 
 
+def _qc_blocked(db, r, values):
+    """LQC gate: a lab result can't be signed while a parameter's QC failed or wasn't run (QC supervisors may override
+    with a reason). Returns True when blocked (message flashed)."""
+    from .lab_qc import qc_problem
+    from .modules import can as _can
+    why = qc_problem(db, [v["parameter_id"] for v in values])
+    if not why:
+        return False
+    reason = (request.form.get("qc_override") or "").strip()[:300]
+    if reason and _can("lab_qc", "approve"):
+        audit("qc_override", "diag_result", r["id"], reason)
+        return False
+    flash(why + (" A QC supervisor can override with a reason." if not _can("lab_qc", "approve") else " Enter the override reason to sign anyway."), "error")
+    return True
+
+
 def authorise_result(section, rid):
     db = get_db()
     r = get_result(db, rid, section)
@@ -448,6 +464,8 @@ def authorise_result(section, rid):
         action = request.form.get("action")
         if not ok:
             flash(why, "error")
+        elif action != "return" and section == "Laboratory" and _qc_blocked(db, r, values):
+            pass  # flashed by _qc_blocked
         elif action == "return":
             reason = request.form.get("reason", "").strip()[:300]
             if not reason:

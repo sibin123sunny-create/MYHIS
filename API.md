@@ -703,6 +703,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET, POST | `/hr/separation/` | `hrexit.index` | hr_exit (view; create to start) | Separations; new one (notice check Art. 75, end of probation within probation) (HR6). |
 | POST | `/hr/separation/resign` | `hrexit.resign` | signed in | Hand in my own resignation (from My HR). |
 | GET, POST | `/hr/separation/<int:sid>` | `hrexit.view` | hr_exit (view; approvers by the engine; create for clearance / interview / settlement; hr_payroll approve to approve / pay the settlement) | Approvals line manager → HR, clearance checklist, exit interview, end-of-service award (Art. 84 / 85) and final settlement; paid → employee deactivated. |
+| GET, POST | `/service/lab/qc/` | `labqc.index` | lab_qc (view; approve for settings) | QC status per parameter with control lots (now / last run), settings: QC validity hours, STAT / routine TAT targets (LQC). |
+| GET, POST | `/service/lab/qc/parameter/<int:pid>` | `labqc.parameter` | lab_qc (view; create for runs / corrective action; approve for control lots) | Control lots per level, QC run with Westgard rules, Levey-Jennings chart per level, runs and corrective actions. |
+| GET, POST | `/service/lab/qc/eqa` | `labqc.eqa` | lab_qc (view; create to record; approve to investigate) | External quality assessment results (SDI or range → acceptable / unacceptable), investigation, acceptable rate. |
+| GET | `/service/lab/qc/turnaround` | `labqc.turnaround` | lab_qc (view) | Lab turnaround per test: accepted → authorised median, 90th percentile, % within the STAT / routine target. |
 | GET | `/encounters/` | `encounters.index` | encounters | Index |
 | GET | `/encounters/<int:eid>` | `encounters.view` | encounters | View |
 | POST | `/encounters/<int:eid>/cancel` | `encounters.cancel_view` | encounters | Cancel view |

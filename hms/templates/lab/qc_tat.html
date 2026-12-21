@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Turnaround time") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Turnaround time") }}</h1><button class="btn ghost" data-print>{{ tr("Print") }}</button></div>
+<p class="toolbar small"><a href="{{ url_for('labqc.index') }}">{{ tr("Internal QC") }}</a> · <a href="{{ url_for('labqc.eqa') }}">{{ tr("External quality assessment") }}</a> · <a href="{{ url_for('labqc.turnaround') }}">{{ tr("Turnaround time") }}</a></p>
+
+<form class="toolbar" method="get"><label class="small">{{ tr("From") }} <input type="date" name="from" value="{{ frm }}"></label><label class="small">{{ tr("To") }} <input type="date" name="to" value="{{ to }}"></label><button class="btn small">{{ tr("Show") }}</button></form>
+<p class="muted small">{{ tr("Sample accepted → result authorised. Targets: STAT %(s)s minutes, routine %(r)s minutes.", s=st.stat_minutes, r=st.routine_minutes) }}</p>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Test") }}</th><th class="right">{{ tr("Results") }}</th><th class="right">{{ tr("Median (min)") }}</th><th class="right">{{ tr("90th percentile (min)") }}</th><th class="right">{{ tr("Within target") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ r.test }}</td><td class="right">{{ r.n }}</td><td class="right">{{ r.median }}</td><td class="right">{{ r.p90 }}</td><td class="right">{{ r.within }} %</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No authorised results in the period.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

@@ -1768,6 +1768,18 @@ push closes the group).
   whichever is later), cranial ultrasound (born < 32 weeks: days 3–7 and again at 36 weeks corrected), hearing before
   discharge – with the result recorded; a NICU discharge summary print.
 
+## LQC — Laboratory quality control (21 Dec, user: "lab quality control" – built)
+
+Checked: CLSI C24 / Westgard multirules (1-2s warning; 1-3s, 2-2s, R-4s, 4-1s, 10x reject), CBAHI / CAP require daily
+internal QC before patient results are released, documented corrective action, participation in external quality
+assessment (proficiency testing) with investigation of unacceptable results, and turnaround monitoring. Built in one
+part: control lots per parameter and level, QC runs judged by the rules, Levey-Jennings chart, corrective action
+before a new run; **gate** in `diagnostics.authorise_result` (Laboratory): a parameter with active lots needs an
+accepted / warning run within the validity (24 h) – a QC supervisor overrides with a reason (audited); parameters
+without lots are not checked (fail open); EQA results with SDI / range outcome and investigation; turnaround report
+(sample accepted → authorised: median, 90th percentile, % within STAT / routine targets). Not built: analyser
+interface (QC values typed), Sigma metrics, peer-group comparison.
+
 ## HR — Human resources and payroll (21 Dec, user: "Continue with HR and payroll (personnel module already available Check before build)")
 
 Checked first: Personnel → Employees are `users` rows (type, employee number, designation, phone, email) with

@@ -30,6 +30,7 @@
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
         <h3>{{ tr("Sign level") }} {{ r.level_done + 1 }}: {{ level_name(st, r.level_done + 1) }}</h3>
         <label>{{ tr("Remark") }} <input name="remark" maxlength="300" placeholder="{{ tr('Optional') }}"></label>
+        {% if r.section == 'Laboratory' and can('lab_qc', 'approve') %}<label>{{ tr("QC override reason (only if QC failed or wasn't run)") }} <input name="qc_override" maxlength="300"></label>{% endif %}
         <div class="form-actions"><button class="btn primary" name="action" value="authorise">{{ tr('Authorise (final)') if r.level_done + 1 >= r.levels_required else 'Authorise level ' ~ (r.level_done + 1) }}</button></div>
       </form>
       <details class="cancel-box">

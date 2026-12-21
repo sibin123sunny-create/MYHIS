@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Quality Control") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Quality Control") }}</h1></div>
+<p class="toolbar small"><a href="{{ url_for('labqc.index') }}">{{ tr("Internal QC") }}</a> · <a href="{{ url_for('labqc.eqa') }}">{{ tr("External quality assessment") }}</a> · <a href="{{ url_for('labqc.turnaround') }}">{{ tr("Turnaround time") }}</a></p>
+<p class="muted small">{{ tr("Results of a parameter with control lots can be authorised only after an accepted QC run within %(h)s hours (Westgard rules).", h=st.validity_hours) }}</p>
+<div class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Parameter") }}</th><th class="right">{{ tr("Control levels") }}</th><th>{{ tr("QC now") }}</th><th>{{ tr("Last run") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td>{{ r.test }}</td><td><a href="{{ url_for('labqc.parameter', pid=r.id) }}">{{ r.name }}</a></td><td class="right">{{ r.lots }}</td>
+  <td>{% if r.today == 'Rejected' %}<span class="badge allergy">{{ tr("Rejected") }}</span>{% elif r.today %}{{ tr(r.today) }}{% else %}<span class="badge allergy">{{ tr("Not run") }}</span>{% endif %}</td><td>{{ (r.last_run or '')[:16] }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No control lots yet: open a parameter below to add them.") }}</td></tr>{% endfor %}</tbody></table></div></div>
+<section class="card"><h2>{{ tr("Set up QC for a parameter") }}</h2>
+  <p class="small">{% for p in params %}<a href="{{ url_for('labqc.parameter', pid=p.id) }}">{{ p.test }} · {{ p.name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p></section>
+{% if can('lab_qc', 'approve') %}<section class="card"><h2>{{ tr("Settings") }}</h2><form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <label class="small">{{ tr("QC valid for (hours)") }} <input type="number" min="1" name="validity_hours" value="{{ st.validity_hours }}"></label>
+  <label class="small">{{ tr("STAT target (minutes)") }} <input type="number" min="1" name="stat_minutes" value="{{ st.stat_minutes }}"></label>
+  <label class="small">{{ tr("Routine target (minutes)") }} <input type="number" min="1" name="routine_minutes" value="{{ st.routine_minutes }}"></label><button class="btn small">{{ tr("Save") }}</button></form></section>{% endif %}
+{% endblock %}

@@ -443,6 +443,8 @@ MODULES = {
              "endpoints": ["lab.results", "lab.entry", "lab.reject_accepted"], "actions": ["view", "create"]},
             {"key": "lab_authorise", "label": "Result Authorisation", "group": "Laboratory", "endpoint": "lab.authorise",
              "endpoints": ["lab.authorise", "lab.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+            {"key": "lab_qc", "label": "Quality Control", "group": "Laboratory", "endpoint": "labqc.index", "blueprints": ["labqc"],
+             "actions": ["view", "create", "approve"]},
             {"key": "microbiology", "label": "Microbiology", "group": "Laboratory", "endpoint": "micro.index",
              "blueprints": ["micro"], "actions": ["view", "create", "authorise", "print"]},
             {"key": "histopathology", "label": "Histopathology & Cytology", "group": "Laboratory",

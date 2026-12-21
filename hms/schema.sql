@@ -5845,3 +5845,64 @@ CREATE TABLE IF NOT EXISTS hr_settlements (
     approved_by       INTEGER REFERENCES users(id)
 );
 CREATE INDEX IF NOT EXISTS ix_hr_settlements_separation_id ON hr_settlements(separation_id);
+
+-- LQC laboratory quality control: control lots, QC runs and values, external quality assessment, settings
+CREATE TABLE IF NOT EXISTS lab_qc_materials (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    parameter_id  INTEGER NOT NULL REFERENCES lab_parameters(id),
+    level         TEXT    NOT NULL,
+    lot_no        TEXT    NOT NULL,
+    manufacturer  TEXT,
+    expiry        TEXT,
+    mean          REAL    NOT NULL,
+    sd            REAL    NOT NULL,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_lab_qc_materials_parameter_id ON lab_qc_materials(parameter_id);
+CREATE TABLE IF NOT EXISTS lab_qc_runs (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    parameter_id       INTEGER NOT NULL REFERENCES lab_parameters(id),
+    run_at             TEXT    NOT NULL,
+    analyser           TEXT,
+    status             TEXT    NOT NULL,
+    rules              TEXT,
+    corrective_action  TEXT,
+    performed_by       INTEGER REFERENCES users(id),
+    reviewed_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_lab_qc_runs_parameter ON lab_qc_runs(parameter_id, run_at);
+CREATE TABLE IF NOT EXISTS lab_qc_values (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id       INTEGER NOT NULL REFERENCES lab_qc_runs(id),
+    material_id  INTEGER NOT NULL REFERENCES lab_qc_materials(id),
+    value        REAL    NOT NULL,
+    z            REAL    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_lab_qc_values_run_id ON lab_qc_values(run_id);
+CREATE INDEX IF NOT EXISTS ix_lab_qc_values_material_id ON lab_qc_values(material_id);
+CREATE TABLE IF NOT EXISTS lab_eqa (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    scheme           TEXT    NOT NULL,
+    event            TEXT    NOT NULL,
+    sample_id        TEXT,
+    parameter_id     INTEGER NOT NULL REFERENCES lab_parameters(id),
+    result           REAL    NOT NULL,
+    target           REAL    NOT NULL,
+    sd               REAL,
+    low              REAL,
+    high             REAL,
+    sdi              REAL,
+    outcome          TEXT    NOT NULL,
+    investigation    TEXT,
+    investigated_by  INTEGER REFERENCES users(id),
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by       INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS lab_qc_settings (
+    id               INTEGER PRIMARY KEY CHECK (id = 1),
+    validity_hours   INTEGER,
+    stat_minutes     INTEGER,
+    routine_minutes  INTEGER
+);
