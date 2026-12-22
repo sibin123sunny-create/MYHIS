@@ -3704,3 +3704,13 @@ Don't start these until the user says so.
 - **Full suite: 401 passed, 1 failed (48 min 22 s)** – the failure was a date boundary: the run crossed midnight
   and the new review test used the module-level `TOMORROW` (computed at import). The test now computes the date
   itself; it and the related telemedicine test pass. Pushed to `main`.
+
+## 86 · Session Handover — 2026-12-23 (Claude Code): TM-3 / HHC-4 phase plan for OpenCode
+
+- **Base:** `bd93c0e`. Docs only – no code changed, no tests needed.
+- **User:** "Plan them phase by phase update them to claude.md so opencode can develop them".
+- **Plan:** `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4* (six parts with numbered rules, built after the NHIC
+  Governing Rules of Telehealth, the MOH home-healthcare access rules and the CBAHI home-care standards);
+  brief and review rules in `CLAUDE.md` (*Next for OpenCode*), pointers in `AGENTS.md` / `GEMINI.md`.
+- **Next step:** OpenCode builds **TM-3a** only, writes its section here and stops; Claude Code reviews, fixes,
+  runs the full suite and pushes.

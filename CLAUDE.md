@@ -211,6 +211,29 @@ The module list further down is the full target roadmap; this section records wh
   (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
   AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
   → *AMB – Full Ambulance & Fleet module*.
+- **Next for OpenCode (plan 23 Dec, user: "Plan them phase by phase … so opencode can develop them"): TM-3
+  remote-monitoring follow-up and HHC-4 home-care routing.** Full rules in `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4*.
+  Build in order, **one part per hand-over**:
+  - **TM-3a** RPM enrolment: consent before monitoring; one Active per patient and condition; doctor-only
+    (`emr_patients:consult`) thresholds with low < high and critical outside them; Ended needs a reason; the patient
+    may withdraw any time.
+  - **TM-3b** readings judged against the patient's thresholds → `tm_rpm_alerts` Warning / Critical queue
+    (`/telemedicine/alerts`); a repeat reading updates the open alert; acknowledge needs the action, close the
+    outcome; overdue Critical 60 min / Warning 24 h; header badge for the doctor.
+  - **TM-3c** follow-up: *Booked visit* books a telemedicine appointment (payment still gates the link); EMR panel
+    *Remote monitoring*; *No readings* list; trend print.
+  - **HHC-4a** route planner: `route_order`, move up / down, route sheet print, no two visits at one time per
+    clinician, distance > 50 km needs a reason.
+  - **HHC-4b** check-out + GPS + duration, visit-bag checklist (`hc_bag_items`), Missed needs a reason.
+  - **HHC-4c** home medication reconciliation: the nurse lists, the doctor decides and prescribes from the visit; the
+    first visit needs it.
+  Built already (extend, don't rebuild): `tm_monitor_readings`, `telemedicine.add_reading`, `homecare.route`,
+  `homecare.visit_prescribe`.
+  **Rules for OpenCode (from the 22 Dec review):** one test per numbered rule, not only the happy path; reuse the
+  existing engines (appointments, billing, EMR prescribing, `audit`, NEWS2) – never write bills or prescriptions
+  directly; doctor acts need `emr_patients:consult`; never put secrets in `flash()`; outside URLs through
+  `nphies.endpoint_problem`; Arabic, `API.md`, `DATABASE.md`, `merge.MOVE`; tests compute their own dates; temp
+  files on D:; don't commit – write the handover section and stop for Claude Code's review.
 - **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
   NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
   `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from

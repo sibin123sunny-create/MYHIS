@@ -3007,7 +3007,8 @@ medication reconciliation) and PDPL covers remote consent and video consults. Th
   - **Cash:** the courier (or team) records the collection against the invoice (Cash / Card / Transfer) with the
     normal cashier-shift rule, and the patient gets the receipt. The insurer part follows the existing claim flow.
 - **HHC-4 Routing and e-Prescription.** A day route list per clinician, GPS typed at check-in (no device
-  dependency), and the prescription from the visit reusing the EMR prescription engine.
+  dependency), and the prescription from the visit reusing the EMR prescription engine. **Phase plan (23 Dec):
+  HHC-4a / 4b / 4c below.**
 
 **Telemedicine (TM).**
 - **TM-1 Sessions.** Menu `telemedicine` (*Telemedicine*, view / create / edit / print). Booked session for a patient
@@ -3025,7 +3026,7 @@ medication reconciliation) and PDPL covers remote consent and video consults. Th
   - **EMR entry:** the session is the normal EMR visit (the same encounter). The doctor documents, orders and
     prescribes in the EMR; the telemedicine page keeps the logistics, the consent and a summary print.
 - **TM-3 Remote monitoring and follow-up.** Readings from home devices with alert thresholds and a follow-up
-  queue, linked to the patient chart.
+  queue, linked to the patient chart. **Phase plan (23 Dec): TM-3a / 3b / 3c below.**
 
 **Rules.** Consent is required before care or a consultation starts; a discharged enrolment stops further visits
 and closes the plan; vital signs are scored with the existing NEWS2 engine and a raised risk is shown as an alert
@@ -3081,6 +3082,102 @@ and closes the plan; vital signs are scored with the existing NEWS2 engine and a
 prints it), access (anonymous → login, no privilege → 403) and Arabic pages for both modules.
 
 ---
+
+## TM-3 / HHC-4 – Remote monitoring follow-up and home-care routing (plan 23 Dec, Claude Code; for OpenCode to build)
+
+**Why.** The Saudi *Governing Rules of Telehealth* (NHIC / Saudi Health Council) class remote patient monitoring (RPM)
+as a telehealth activity: informed consent recorded before it (3.1.17), the patient may stop at any time without a
+reason (3.1.18), every activity goes in the medical record with the clinician, date / time and what was decided
+(3.3.1), and devices follow SFDA rules (3.1.5). MOH home healthcare: hospital referral naming the service, first
+visit within a week, patients within about 50 km / 30 minutes of the hospital, a caregiver at home. The CBAHI
+home-care standards audit the visit record, the visit bag and home medication management.
+
+**Built already (extend, don't rebuild):** `tm_monitor_readings` + `telemedicine.add_reading` with fixed thresholds
+(`MONITOR_PARAMETERS`), listed on the session; `homecare.route` (day list per clinician with address and check-in
+GPS – `hc_visits.checkin_lat / lng`, `checkout_lat / lng` columns exist); `homecare.visit_prescribe` (EMR engine,
+doctor-only and override reasons kept since the 22 Dec review).
+
+**Way of working (user, 22 Dec):** OpenCode builds **one part at a time** in this order – TM-3a → TM-3b → TM-3c →
+HHC-4a → HHC-4b → HHC-4c – writes one test per numbered rule, runs the module tests + the app-wide checks, writes
+its `handoff.md` section and stops without committing. Claude Code reviews against this plan, fixes, runs the full
+suite, commits and pushes; then the next part starts.
+
+### TM-3a Remote-monitoring enrolment (consent, programme, thresholds)
+- **What:** `tm_rpm_enrolments` (patient, ordering doctor, condition, start / end date, status Active / Paused /
+  Ended, end reason, consent_by, consent_method, consent_at, `expected_every_hours` default 24, device note,
+  created / updated who / when) and `tm_rpm_thresholds` (enrolment, parameter from `MONITOR_PARAMETERS`, low, high,
+  critical_low, critical_high). Started from the telemedicine session or the EMR chart; thresholds default from
+  `MONITOR_PARAMETERS`. Pages inside the `telemedicine` menu (no new menu).
+- **Rules:**
+  1. Enrolment needs the RPM consent (who gave it, method) – refused without it.
+  2. One Active enrolment per patient and condition.
+  3. Only a doctor (`emr_patients:consult`) enrols or changes thresholds; each change audited old → new.
+  4. low < high, and critical_low ≤ low, high ≤ critical_high when given – refused otherwise.
+  5. *Ended* needs a reason; *Patient withdrew* is allowed at any time; Ended / Paused accept no readings.
+
+### TM-3b Readings against the patient's thresholds and the alert queue
+- **What:** readings (existing `add_reading` and a form on the enrolment page) are judged against the enrolment's
+  thresholds; `tm_rpm_alerts` (reading, enrolment, level Warning / Critical, latest value, count, status Open →
+  Acknowledged → Closed, action, note, acknowledged / closed who / when, outcome). Page *Monitoring alerts*
+  (`/telemedicine/alerts`): Open first, Critical first, oldest first, minutes waiting, filter by doctor.
+- **Rules:**
+  1. Outside low / high → Warning; outside critical → Critical; inside → no alert.
+  2. A reading for an Ended or Paused enrolment is refused.
+  3. Another out-of-range reading of the same parameter while its alert is Open updates that alert (latest value,
+     count, level raised to Critical if needed) – no second alert.
+  4. Acknowledge needs the action (Called patient / Advised / Medication changed / Booked visit / Sent to ER / Other
+     with a note); Close needs the outcome.
+  5. Overdue: Critical not acknowledged within 60 minutes, Warning within 24 hours (constants, shown red); a header
+     badge for the doctor's own overdue alerts (like `critical_alerts`).
+  6. Every alert action calls `audit()`.
+
+### TM-3c Follow-up and the chart link
+- **What:** acknowledging with *Booked visit* books a telemedicine appointment through the existing booking path
+  (no payment at booking; payment still gates the meeting link) and links it on the alert; *Sent to ER* records the
+  advice only. EMR chart panel *Remote monitoring* (Jinja helper, one query per request): active enrolment, last
+  reading per parameter, open alerts. Trend print per enrolment (readings + alerts, bilingual header, audited).
+- **Rules:**
+  1. The follow-up appointment is with the enrolment's doctor unless another is chosen.
+  2. The chart panel shows only for patients with an enrolment, and an open Critical alert is always visible on it.
+  3. An Active enrolment with no reading for `expected_every_hours` is listed under *No readings* on the alerts page.
+- **Out of scope:** device integration (Bluetooth / vendor APIs) – readings are typed in.
+
+### HHC-4a Route planning
+- **What:** `homecare.route` becomes a planner: per clinician and day, visits in `hc_visits.route_order` with *Move
+  up / Move down*, and a printable route sheet (patient, National Address, phone, kind, planned time, notes;
+  bilingual header, audited). `hc_enrolments.zone` (dropdown list `hc_zone`) and `distance_km` (typed).
+- **Rules:**
+  1. Only Scheduled / In progress visits are on the route; Missed / Cancelled are listed under it.
+  2. Reordering needs `homecare:edit` and moves only within that clinician's day.
+  3. A clinician can't have two visits at the same planned time – refused at scheduling.
+  4. `distance_km` > 50 (MOH coverage radius) needs a reason on the enrolment.
+
+### HHC-4b Check-out, duration and the visit bag
+- **What:** check-out time + typed GPS with the visit duration shown; visit-bag checklist per visit kind (master
+  `hc_bag_items`: item, kind, active, seeded; ticks in `hc_visit_bag`: visit, item, OK / Missing, note) at check-in;
+  *Missed* needs a reason (Patient not home / Refused / Hospitalised / Staff unavailable / Other).
+- **Rules:**
+  1. Check-out only after check-in; *Completed* needs a check-out.
+  2. GPS validated (lat −90…90, lng −180…180), never required.
+  3. A *Missing* bag item needs a note; the visit still goes ahead (warning shown on the visit).
+  4. *Missed* without a reason is refused.
+
+### HHC-4c Home medication reconciliation
+- **What:** `hc_med_reconciliation` (visit, medicine text / generic, dose, frequency, source, action Continue / Stop
+  / Change / New, `medication_id`, by / at; `hc_visits.no_home_meds`, `meds_reviewed_by / at`). The nurse lists the
+  home medicines; the doctor decides each line and prescribes from the visit (existing `visit_prescribe`); the visit
+  print shows the reconciled list and new prescriptions.
+- **Rules:**
+  1. Nurses (`homecare:edit`) record lines; only a doctor (`emr_patients:consult`) sets Stop / Change / New and marks
+     the reconciliation reviewed.
+  2. A *New* or *Change* line needs its prescription from the visit (`medication_id`) before *Reviewed*.
+  3. Allergy / interaction override reasons from `visit_prescribe` are stored (a test proves it).
+  4. The first visit of an enrolment can't be *Completed* without a reconciliation or *No home medicines* ticked.
+
+**Every part also needs:** Arabic for each new text (`flask --app hms i18n-missing` prints 0), routes in `API.md`,
+tables in `schema.sql` + `DATABASE.md` (new columns via `EXTRA_COLUMNS`), `merge.MOVE` for every `patient_id`
+column, `audit()` on writes, CSRF on forms, no inline JS, local times, tests that compute their own dates, and a
+dated `handoff.md` section listing files changed, tests run and anything left open.
 
 ## NPHIES-first and compliance upgrades for HHC / TM (22 Dec 2026, user)
 

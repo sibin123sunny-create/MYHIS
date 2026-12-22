@@ -146,3 +146,9 @@ overwrite each other.
 1. Run `git status` and `git log -1` to see where things stand.
 2. Read `handoff.md` again.
 3. When you stop, update `handoff.md` (sections 02 and 06) so the next tool or session can continue.
+
+## Next for OpenCode (plan 23 Dec)
+
+Build TM-3a → TM-3b → TM-3c → HHC-4a → HHC-4b → HHC-4c, one part per hand-over, from
+`IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4* (one test per numbered rule). The brief and the review rules are in
+`CLAUDE.md` (*Next for OpenCode*). Don't commit: write the `handoff.md` section and stop for Claude Code's review.

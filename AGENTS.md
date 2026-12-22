@@ -297,3 +297,9 @@ Keep documents factual: describe what the code does; mark planned items as futur
   signing.
 - Before committing: tests pass, documents updated, `git status` shows only intended files.
 - Destructive operations (deleting files, dropping data, mass edits) need the user's explicit go-ahead.
+
+## Next for OpenCode (plan 23 Dec)
+
+Build TM-3a → TM-3b → TM-3c → HHC-4a → HHC-4b → HHC-4c, one part per hand-over, from
+`IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4* (one test per numbered rule). The brief and the review rules are in
+`CLAUDE.md` (*Next for OpenCode*). Don't commit: write the `handoff.md` section and stop for Claude Code's review.

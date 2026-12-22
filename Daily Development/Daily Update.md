@@ -5103,3 +5103,7 @@ No development commits on 12 and 13 Dec.
 - **Track B and the Home care / Telemedicine close-out (22 Dec):** duplicate-patient candidates, undo merge, authority role / secondment date, LOINC on services and claim items, SNOMED on diagnoses, AR-DRG on claims, consultation / bed price lists, insurer address, recovery codes, dental lab invoice to Payables and PACS links; plus the two separate Home Healthcare and Telemedicine modules (HHC-1..4, TM-1..3), P1 split invoicing and pharmacy delivery, P2 payment links / Fatoora log / Nafath seam / RSD queue / National Address. Full suite: 395 passed, 2 failed (LOINC join), both fixed and re-run green. `i18n-missing` 0.
 
 - **Review of OpenCode (22 Dec night):** 8 ambulance gaps against the plan fixed (IFCT acceptance / consent, diversion, risk-score level, isolation, controlled-drug witness, insurer holds, self-pay trips, ER ambulance handover) and 8 issues in its other work (home-visit prescribing, telemedicine payment / consent gates, payment links, Fatoora checks, Nafath note, SFDA return events, recovery codes out of the cookie).
+
+## 23 Dec 2026
+
+- Planned TM-3 (remote-monitoring follow-up) and HHC-4 (home-care routing) as six small parts with numbered rules, for OpenCode to build one at a time and Claude Code to review.
