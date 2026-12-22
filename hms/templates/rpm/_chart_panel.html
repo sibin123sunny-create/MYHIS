@@ -1,0 +1,10 @@
+{# EMR chart: remote monitoring (TM-3) – shown only for a patient with monitoring in use or an alert not closed #}
+{% set rp = rpm_panel(p.id) if p else none %}
+{% if rp %}
+<div class="ip-bar{{ ' req' if rp.alerts|selectattr('level', 'equalto', 'Critical')|list else '' }}">
+  <span>📡 {{ tr("Remote monitoring") }}</span>
+  {% for en in rp.enrolments %}<a class="btn small" href="{{ url_for('rpm.enrolment', eid=en.id) }}">{{ en.condition }} · {{ tr(en.status) }}</a>{% endfor %}
+  {% for r in rp.latest %}<span class="small">{{ tr(r.parameter) }} {{ '%g'|format(r.value) }} <span class="muted">({{ r.read_at[:16] }})</span></span>{% endfor %}
+  {% for a in rp.alerts %}<a class="badge {{ 's-cancelled' if a.level == 'Critical' else 's-pending' }}" href="{{ url_for('rpm.alert', aid=a.id) }}">{{ tr(a.level) }}: {{ tr(a.parameter) }} {{ '%g'|format(a.latest_value) }}{% if a.id in rp.overdue %} · {{ tr("Overdue") }}{% endif %}</a>{% endfor %}
+</div>
+{% endif %}

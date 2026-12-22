@@ -3108,6 +3108,12 @@ prints it), access (anonymous → login, no privilege → 403) and Arabic pages 
 
 ## TM-3 / HHC-4 – Remote monitoring follow-up and home-care routing (plan 23 Dec, Claude Code; for OpenCode to build)
 
+**Built 23 Dec by Claude Code** (user: "Develop TM-3", then HHC-4): every numbered rule below has a test. Changes
+from the text: the alert queue lives at `/telemedicine/monitoring/alerts` (the module's pages are under
+`/telemedicine/monitoring`, file `hms/rpm.py`); *Complete* records the check-out when none was recorded before
+(the separate *Leaving the patient* step keeps its own time and pin); the home medicines show on the visit page and
+the care-plan print (there is no separate visit print). Not built: device integration (readings are typed).
+
 **Why.** The Saudi *Governing Rules of Telehealth* (NHIC / Saudi Health Council) class remote patient monitoring (RPM)
 as a telehealth activity: informed consent recorded before it (3.1.17), the patient may stop at any time without a
 reason (3.1.18), every activity goes in the medical record with the clinician, date / time and what was decided

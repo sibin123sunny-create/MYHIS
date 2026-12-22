@@ -289,6 +289,7 @@ LOOKUP_CATEGORIES = {
                                                  "Needle-stick / staff injury", "Sterilization / CSSD", "Other"]),
     "report_type": ("Clinical report type", ["Laboratory", "Radiology", "Cardiology (ECG / Echo)", "Pathology",
                                              "Discharge summary", "Other"]),
+    "hc_zone": ("Home care zone", ["North", "South", "East", "West", "Central"]),
 }
 
 FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}

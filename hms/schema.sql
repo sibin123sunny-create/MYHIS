@@ -6969,3 +6969,102 @@ CREATE TABLE IF NOT EXISTS er_ems_handovers (
 );
 CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_encounter_id ON er_ems_handovers(encounter_id);
 CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_patient_id ON er_ems_handovers(patient_id);
+
+-- TM-3: remote patient monitoring. Enrolment with the patient's consent (Governing Rules of Telehealth 3.1.17),
+-- per-patient limits set by the doctor, and the alert queue (Warning / Critical, Open → Acknowledged → Closed).
+CREATE TABLE IF NOT EXISTS tm_rpm_enrolments (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrol_no             TEXT    NOT NULL UNIQUE,                  -- RPM2026000001
+    patient_id           INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id            INTEGER REFERENCES doctors(id),
+    condition            TEXT    NOT NULL,
+    start_date           TEXT    NOT NULL,
+    end_date             TEXT,
+    status               TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Paused', 'Ended')),
+    end_reason           TEXT,
+    end_note             TEXT,
+    consent_by           TEXT    NOT NULL,
+    consent_method       TEXT    NOT NULL,
+    consent_at           TEXT    NOT NULL,
+    expected_every_hours INTEGER NOT NULL DEFAULT 24,
+    device_note          TEXT,
+    session_id           INTEGER REFERENCES tm_sessions(id),
+    created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by           INTEGER REFERENCES users(id),
+    updated_at           TEXT,
+    updated_by           INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_tm_rpm_enrolments_patient ON tm_rpm_enrolments(patient_id, status);
+CREATE TABLE IF NOT EXISTS tm_rpm_thresholds (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrolment_id  INTEGER NOT NULL REFERENCES tm_rpm_enrolments(id),
+    parameter     TEXT    NOT NULL,
+    low           REAL,
+    high          REAL,
+    critical_low  REAL,
+    critical_high REAL,
+    UNIQUE (enrolment_id, parameter)
+);
+CREATE TABLE IF NOT EXISTS tm_rpm_alerts (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrolment_id     INTEGER NOT NULL REFERENCES tm_rpm_enrolments(id),
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    parameter        TEXT    NOT NULL,
+    level            TEXT    NOT NULL CHECK (level IN ('Warning', 'Critical')),
+    reason           TEXT,
+    first_value      REAL,
+    latest_value     REAL,
+    first_reading_id INTEGER REFERENCES tm_monitor_readings(id),
+    reading_id       INTEGER REFERENCES tm_monitor_readings(id),
+    readings_count   INTEGER NOT NULL DEFAULT 1,
+    status           TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Acknowledged', 'Closed')),
+    raised_at        TEXT    NOT NULL,
+    updated_at       TEXT,
+    action           TEXT,
+    action_note      TEXT,
+    appointment_id   INTEGER REFERENCES appointments(id),
+    acknowledged_by  INTEGER REFERENCES users(id),
+    acknowledged_at  TEXT,
+    outcome          TEXT,
+    closed_by        INTEGER REFERENCES users(id),
+    closed_at        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_tm_rpm_alerts_enrolment ON tm_rpm_alerts(enrolment_id, status);
+CREATE INDEX IF NOT EXISTS ix_tm_rpm_alerts_patient ON tm_rpm_alerts(patient_id, status);
+
+-- HHC-4: the visit-bag checklist (master + ticks at check-in) and the home medication reconciliation.
+CREATE TABLE IF NOT EXISTS hc_bag_items (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    item    TEXT    NOT NULL,
+    kind    TEXT,                                                -- visit kind, NULL = every kind
+    sort    INTEGER NOT NULL DEFAULT 0,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS hc_visit_bag (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id    INTEGER NOT NULL REFERENCES hc_visits(id),
+    item_id     INTEGER REFERENCES hc_bag_items(id),
+    item        TEXT    NOT NULL,                                -- copied at check-in
+    state       TEXT    NOT NULL CHECK (state IN ('OK', 'Missing')),
+    note        TEXT,
+    checked_by  INTEGER REFERENCES users(id),
+    checked_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_hc_visit_bag_visit ON hc_visit_bag(visit_id);
+CREATE TABLE IF NOT EXISTS hc_med_reconciliation (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    visit_id      INTEGER NOT NULL REFERENCES hc_visits(id),
+    enrolment_id  INTEGER NOT NULL REFERENCES hc_enrolments(id),
+    medicine      TEXT    NOT NULL,
+    dose          TEXT,
+    frequency     TEXT,
+    source        TEXT    NOT NULL,
+    action        TEXT    CHECK (action IN ('Continue', 'Stop', 'Change', 'New')),  -- the doctor's decision
+    decision_note TEXT,
+    medication_id INTEGER REFERENCES medications(id),            -- the prescription from the visit (Change / New)
+    recorded_by   INTEGER REFERENCES users(id),
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    decided_by    INTEGER REFERENCES users(id),
+    decided_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_hc_med_reconciliation_visit ON hc_med_reconciliation(visit_id);

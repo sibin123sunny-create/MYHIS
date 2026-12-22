@@ -1,0 +1,33 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Remote monitoring") }} {{ e.enrol_no }}{% endblock %}
+{% block subtitle %}{{ e.enrol_no }} · {{ e.patient_name }}{% endblock %}
+{% block sheet %}
+<div class="head"><h1>{{ bi("Remote monitoring record") }}</h1></div>
+<section>
+  <dl class="kv bi">
+    <dt>{{ bi("Patient") }}</dt><dd>{{ e.patient_name }} ({{ e.mrn or '–' }})</dd>
+    <dt>{{ bi("Condition") }}</dt><dd>{{ e.condition }}</dd>
+    <dt>{{ bi("Doctor") }}</dt><dd>{{ e.doctor_name or '–' }}</dd>
+    <dt>{{ bi("Consent") }}</dt><dd>{{ e.consent_by }} · {{ e.consent_at[:16] }}</dd>
+    <dt>{{ bi("Status") }}</dt><dd>{{ bi(e.status) }}{% if e.end_reason %} – {{ bi(e.end_reason) }}{% endif %}</dd>
+  </dl>
+</section>
+<section>
+  <h2>{{ bi("Limits for this patient") }}</h2>
+  <table><thead><tr><th>{{ bi("Reading") }}</th><th>{{ bi("Critical low") }}</th><th>{{ bi("Low") }}</th><th>{{ bi("High") }}</th><th>{{ bi("Critical high") }}</th></tr></thead>
+  <tbody>{% for name, t in thresholds.items() %}<tr><td>{{ name }}</td>
+    {% for k in ('critical_low', 'low', 'high', 'critical_high') %}<td>{{ '%g'|format(t[k]) if t[k] is not none else '–' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+</section>
+<section>
+  <h2>{{ bi("Readings") }}</h2>
+  <table><thead><tr><th>{{ bi("Reading") }}</th><th>{{ bi("When") }}</th><th>{{ bi("Value") }}</th><th>{{ bi("Alert") }}</th></tr></thead>
+  <tbody>{% for r in readings %}<tr><td>{{ r.parameter }}</td><td>{{ r.read_at[:16] }}</td><td>{{ '%g'|format(r.value) }}</td><td>{{ r.alert_reason or '' }}</td></tr>
+  {% else %}<tr><td colspan="4">{{ bi("No readings yet.") }}</td></tr>{% endfor %}</tbody></table>
+</section>
+<section>
+  <h2>{{ bi("Alerts") }}</h2>
+  <table><thead><tr><th>{{ bi("Raised") }}</th><th>{{ bi("Reading") }}</th><th>{{ bi("Level") }}</th><th>{{ bi("Action taken") }}</th><th>{{ bi("Outcome") }}</th></tr></thead>
+  <tbody>{% for a in alerts %}<tr><td>{{ a.raised_at[:16] }}</td><td>{{ a.parameter }}</td><td>{{ bi(a.level) }}</td><td>{{ a.action or '–' }}</td><td>{{ a.outcome or '–' }}</td></tr>
+  {% else %}<tr><td colspan="5">{{ bi("No alerts.") }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endblock %}

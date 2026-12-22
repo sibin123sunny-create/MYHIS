@@ -348,7 +348,7 @@ MODULES = {
         "icon": "🎥",
         "menu": [
             {"key": "telemedicine", "label": "Telemedicine", "endpoint": "telemedicine.index",
-             "blueprints": ["telemedicine"], "actions": ["view", "create", "edit", "print"]},
+             "blueprints": ["telemedicine", "rpm"], "actions": ["view", "create", "edit", "print"]},
         ],
     },
     "ot": {

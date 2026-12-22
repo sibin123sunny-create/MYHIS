@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Monitoring alert") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr(a.level) }} · {{ tr(a.parameter) }} {{ status_badge(a.status) }}</h1>
+    <p class="muted">{{ a.patient_name }} <span class="mono">· {{ a.mrn or '' }}</span> · {{ a.condition }} · <a href="{{ url_for('rpm.enrolment', eid=a.enrolment_id) }}">{{ a.enrol_no }}</a></p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('rpm.alerts') }}">{{ tr("Back to the alerts") }}</a></div>
+</div>
+<section class="card">
+  <dl class="kv">
+    <dt>{{ tr("Reason") }}</dt><dd>{{ msg(a.reason or '') }}</dd>
+    <dt>{{ tr("Raised") }}</dt><dd>{{ a.raised_at[:16] }} · {{ tr("Minutes waiting") }}: {{ waiting }}{% if overdue %} <span class="badge s-cancelled">{{ tr("Overdue") }}</span>{% endif %}</dd>
+    <dt>{{ tr("Readings") }}</dt><dd>{% for r in readings %}{{ '%g'|format(r.value) }} <span class="small muted">({{ r.read_at[11:16] }})</span>{% if not loop.last %}, {% endif %}{% endfor %}</dd>
+    {% if a.acknowledged_at %}<dt>{{ tr("Acknowledged") }}</dt><dd>{{ a.acknowledged_at[:16] }} · {{ a.ack_name or '' }} · {{ tr(a.action) }}{% if a.action_note %}: {{ a.action_note }}{% endif %}</dd>{% endif %}
+    {% if appt %}<dt>{{ tr("Follow-up appointment") }}</dt><dd><a href="{{ url_for('appointments.view', aid=appt.id) }}">{{ appt.appt_date }} {{ appt.appt_time }}</a> · {{ tr("Telemedicine") }}</dd>{% endif %}
+    {% if a.closed_at %}<dt>{{ tr("Closed") }}</dt><dd>{{ a.closed_at[:16] }} · {{ a.closed_name or '' }} · {{ a.outcome }}</dd>{% endif %}
+  </dl>
+</section>
+{% if can('telemedicine', 'edit') and a.status == 'Open' %}
+<section class="card">
+  <h2>{{ tr("Acknowledge") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="step" value="acknowledge">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Action taken") }}<b class="star">*</b></label>
+        <select name="action" required><option value="">{{ tr("Choose") }}</option>
+          {% for x in actions %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="action_note" maxlength="500"></div>
+    </div>
+    <p class="small muted">{{ tr("For 'Booked visit', choose the follow-up below: a telemedicine appointment is booked (payment is taken at check-in as usual).") }}</p>
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Follow-up doctor") }}</label>
+        <select name="follow_doctor_id">{% for d in doctors %}<option value="{{ d.id }}" {% if d.id == a.doctor_id %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Date") }}</label><input type="date" name="follow_date" value="{{ tomorrow }}"></div>
+      <div class="fld"><label>{{ tr("Time") }}</label><input type="time" name="follow_time"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Acknowledge") }}</button></div>
+  </form>
+</section>
+{% elif can('telemedicine', 'edit') and a.status == 'Acknowledged' %}
+<section class="card">
+  <h2>{{ tr("Close the alert") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="step" value="close">
+    <div class="fld"><label>{{ tr("Outcome") }}<b class="star">*</b></label><input name="outcome" maxlength="500" required></div>
+    <div class="form-actions"><button class="btn">{{ tr("Close") }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

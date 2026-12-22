@@ -50,4 +50,15 @@
     </tbody>
   </table>
 </section>
+{% if meds %}
+<section>
+  <h2>{{ bi("Home medicines") }}</h2>
+  <table>
+    <thead><tr><th>{{ bi("Medicine") }}</th><th>{{ bi("Dose") }}</th><th>{{ bi("Frequency") }}</th><th>{{ bi("Decision") }}</th><th>{{ bi("Prescription") }}</th></tr></thead>
+    <tbody>{% for m in meds %}
+      <tr><td>{{ m.medicine }}</td><td>{{ m.dose or '–' }}</td><td>{{ m.frequency or '–' }}</td><td>{{ bi(m.action) if m.action else '–' }}</td><td>{{ m.rx_drug or '–' }}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% endif %}
 {% endblock %}

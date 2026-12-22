@@ -1,0 +1,21 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Route sheet") }} {{ day }}{% endblock %}
+{% block subtitle %}{{ day }}{% endblock %}
+{% block sheet %}
+<div class="head"><h1>{{ bi("Home care route sheet") }} · {{ day }}</h1></div>
+{% for name, visits in routes.items() %}
+<section>
+  <h2>{{ name }}</h2>
+  <table>
+    <thead><tr><th>#</th><th>{{ bi("Time") }}</th><th>{{ bi("Patient") }}</th><th>{{ bi("Kind") }}</th><th>{{ bi("Address") }}</th><th>{{ bi("Zone") }}</th><th>{{ bi("Phone") }}</th><th>{{ bi("Note") }}</th></tr></thead>
+    <tbody>{% for v in visits %}
+      <tr><td>{{ loop.index }}</td><td>{{ v.scheduled_at[11:16] }}</td><td>{{ v.patient_name }} ({{ v.mrn or '–' }})</td><td>{{ bi(v.kind) }}</td>
+        <td>{{ v.address or '–' }}{% if v.national_address %} · {{ v.national_address }}{% endif %}</td><td>{{ v.zone or '–' }}</td>
+        <td>{{ v.enrol_phone or v.patient_phone or '–' }}</td><td></td></tr>
+    {% endfor %}</tbody>
+  </table>
+</section>
+{% else %}
+<p>{{ bi("No visits on this day.") }}</p>
+{% endfor %}
+{% endblock %}

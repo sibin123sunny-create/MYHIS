@@ -27,6 +27,8 @@
   {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="{{ tr("Admission requests from the ER that ADT hasn't acknowledged") }}">🚑 {{ tr("ER admissions to acknowledge: %(n)s", n=er_ack) }}</a>{% endif %}
   {% set ews_n, ews_url = ews_header() %}
   {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="{{ tr("Early warning alerts (NEWS2 / sepsis screen) to acknowledge") }}">⚠ {{ tr("Early warnings: %(n)s", n=ews_n) }}</a>{% endif %}
+  {% set rpm_n, rpm_url = rpm_header() %}
+  {% if rpm_n %}<a class="crit-alert overdue" href="{{ rpm_url }}" title="{{ tr("Remote monitoring alerts not acknowledged in time") }}">📡 {{ tr("Monitoring alerts overdue: %(n)s", n=rpm_n) }}</a>{% endif %}
   {% set crit_n, crit_url, crit_over, crit_over_url = critical_header() %}
   {% if crit_n or crit_over %}<span class="crit-alerts">
     {% if crit_over %}<a class="crit-alert overdue" href="{{ crit_over_url }}" title="{{ tr("Critical results not acknowledged in time") }}">⏰ {{ tr("Overdue: %(n)s", n=crit_over) }}</a>{% endif %}

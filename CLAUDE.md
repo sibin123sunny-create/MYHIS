@@ -126,7 +126,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~48 min, 402 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~48 min, 406 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -234,29 +234,36 @@ The module list further down is the full target roadmap; this section records wh
   (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
   AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
   → *AMB – Full Ambulance & Fleet module*.
-- **Next for OpenCode (plan 23 Dec, user: "Plan them phase by phase … so opencode can develop them"): TM-3
-  remote-monitoring follow-up and HHC-4 home-care routing.** Full rules in `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4*.
-  Build in order, **one part per hand-over**:
-  - **TM-3a** RPM enrolment: consent before monitoring; one Active per patient and condition; doctor-only
-    (`emr_patients:consult`) thresholds with low < high and critical outside them; Ended needs a reason; the patient
-    may withdraw any time.
-  - **TM-3b** readings judged against the patient's thresholds → `tm_rpm_alerts` Warning / Critical queue
-    (`/telemedicine/alerts`); a repeat reading updates the open alert; acknowledge needs the action, close the
-    outcome; overdue Critical 60 min / Warning 24 h; header badge for the doctor.
-  - **TM-3c** follow-up: *Booked visit* books a telemedicine appointment (payment still gates the link); EMR panel
-    *Remote monitoring*; *No readings* list; trend print.
-  - **HHC-4a** route planner: `route_order`, move up / down, route sheet print, no two visits at one time per
-    clinician, distance > 50 km needs a reason.
-  - **HHC-4b** check-out + GPS + duration, visit-bag checklist (`hc_bag_items`), Missed needs a reason.
-  - **HHC-4c** home medication reconciliation: the nurse lists, the doctor decides and prescribes from the visit; the
-    first visit needs it.
-  Built already (extend, don't rebuild): `tm_monitor_readings`, `telemedicine.add_reading`, `homecare.route`,
-  `homecare.visit_prescribe`.
-  **Rules for OpenCode (from the 22 Dec review):** one test per numbered rule, not only the happy path; reuse the
-  existing engines (appointments, billing, EMR prescribing, `audit`, NEWS2) – never write bills or prescriptions
-  directly; doctor acts need `emr_patients:consult`; never put secrets in `flash()`; outside URLs through
-  `nphies.endpoint_problem`; Arabic, `API.md`, `DATABASE.md`, `merge.MOVE`; tests compute their own dates; temp
-  files on D:; don't commit – write the handover section and stop for Claude Code's review.
+- **Remote monitoring (TM-3) and home-care routing (HHC-4), 23 Dec – built by Claude Code** (user: "Develop TM-3",
+  then "Develop Home-care routing (HHC-4) after TM-3"), rules in `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4*:
+  - **TM-3** `rpm.py` (blueprint `rpm` /telemedicine/monitoring on menu `telemedicine`): `tm_rpm_enrolments` (consent
+    by / method required, one Active / Paused per patient and condition, `expected_every_hours`), `tm_rpm_thresholds`
+    (per-patient low / high / critical, defaults `rpm.DEFAULT_THRESHOLDS`, doctor-only – `emr_patients:consult` –,
+    `threshold_problem`, audited old → new), Pause / Resume / End (reason; *Patient withdrew*), `record_reading` (Active
+    only) → `tm_rpm_alerts` Warning / Critical (a repeat reading while Open updates the alert, level only raised);
+    `/telemedicine/monitoring/alerts` (Critical first, minutes waiting, overdue Critical 60 min / Warning 24 h,
+    *No readings* list); acknowledge needs the action (*Booked visit* books a telemedicine appointment through
+    `appointments.free_slots` + `licence_problem`; payment still gates the link), close needs the outcome; header badge
+    `rpm_header()` (the signed-in doctor's overdue alerts); EMR panel `rpm/_chart_panel.html` (`rpm_panel(pid)`;
+    an alert not closed always shows); trend print (audited). A session reading (`telemedicine.add_reading`) goes
+    to the patient's Active enrolment when there is one. Tests: `test_rpm_enrolment_consent_limits_and_end`,
+    `test_rpm_alert_queue_follow_up_chart_and_badge`.
+  - **HHC-4** in `homecare.py`: route planner (`hc_visits.route_order`, `homecare.route_move`, `route_print` audited;
+    missed / cancelled under the route), no two open visits of one clinician at the same time (`_clash`),
+    `hc_enrolments.zone` (list `hc_zone`) / `distance_km` (> 50 km needs `distance_reason`); check-in ticks the visit
+    bag (`hc_bag_items` seeded by `seed_bag`, `hc_visit_bag`; Missing needs a note, warning only), `checkout`
+    (`checked_out_at` + GPS, duration shown; *Complete* needs the check-in and keeps the check-out), *Missed* needs
+    `missed_reason`; home medication reconciliation `hc_med_reconciliation` (nurse lists, doctor decides
+    Continue / Stop / Change / New, New / Change need the prescription from the visit – `rec_line_id` –
+    before *Mark reviewed*; the first visit can't be completed without the list or *No home medicines*; shown on the
+    care-plan print). Tests: `test_homecare_route_planner_distance_and_clashes`,
+    `test_homecare_checkout_bag_missed_and_home_medication`; test helper `hc_bag_ok(app, kind)` for check-ins.
+- **Rules for OpenCode (from the 22 Dec review, standing):** one test per numbered rule in the plan, not only the
+  happy path; reuse the existing engines (appointments, billing, EMR prescribing, `audit`, NEWS2) – never write
+  bills or prescriptions directly; doctor acts need `emr_patients:consult`; never put secrets in `flash()`; outside
+  URLs through `nphies.endpoint_problem`; Arabic, `API.md`, `DATABASE.md`, `merge.MOVE`; tests compute their own
+  dates; temp files on D:; Jinja: an inner `{% for %}` hides the outer `loop` (copy `loop.first` first); don't commit
+  – write the handover section and stop for Claude Code's review.
 - **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
   NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
   `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from

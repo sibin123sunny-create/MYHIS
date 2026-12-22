@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Enrol in remote monitoring") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Enrol in remote monitoring") }}</h1>
+    <p class="muted">{{ tr("The patient's informed consent is recorded before monitoring starts; the patient may stop at any time.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('rpm.index') }}">{{ tr("Back to Remote monitoring") }}</a></div>
+</div>
+<section class="card">
+  <h2>{{ tr("Patient") }}</h2>
+  {% if patient %}
+    <p><strong>{{ patient.full_name }}</strong> <span class="mono muted">{{ patient.mrn or '' }}</span></p>
+  {% else %}
+    <form class="toolbar" method="get">
+      <input class="grow" type="search" name="mrn" value="{{ mrn }}" placeholder="{{ tr('Patient MRN') }}" aria-label="{{ tr('Patient MRN') }}">
+      <button class="btn">{{ tr("Find patient") }}</button>
+    </form>
+  {% endif %}
+</section>
+{% if patient %}
+<section class="card">
+  <h2>{{ tr("Monitoring") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="pid" value="{{ patient.id }}">
+    {% if session_id %}<input type="hidden" name="session_id" value="{{ session_id }}">{% endif %}
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Condition monitored") }}<b class="star">*</b></label>
+        <input name="condition" maxlength="200" required value="{{ form.get('condition') or '' }}" placeholder="{{ tr('e.g. Heart failure, Diabetes, COPD') }}"></div>
+      <div class="fld"><label>{{ tr("Responsible doctor") }}<b class="star">*</b></label>
+        <select name="doctor_id" required><option value="">{{ tr("Choose") }}</option>
+          {% for d in doctors %}<option value="{{ d.id }}" {% if (form.get('doctor_id') or '')|string == d.id|string %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Reading expected every (hours)") }}<b class="star">*</b></label>
+        <input type="number" name="expected_every_hours" min="1" max="720" required value="{{ form.get('expected_every_hours') or 24 }}"></div>
+      <div class="fld"><label>{{ tr("Consent given by") }}<b class="star">*</b></label>
+        <input name="consent_by" maxlength="120" required value="{{ form.get('consent_by') or '' }}" placeholder="{{ tr('The patient, or the relative and relation') }}"></div>
+      <div class="fld"><label>{{ tr("Consent taken") }}<b class="star">*</b></label>
+        <select name="consent_method" required><option value="">{{ tr("Choose") }}</option>
+          {% for m in methods %}<option value="{{ m }}" {% if m == form.get('consent_method') %}selected{% endif %}>{{ tr(m) }}</option>{% endfor %}
+        </select></div>
+      <div class="fld span2"><label>{{ tr("Devices used") }}</label><input name="device_note" maxlength="300" value="{{ form.get('device_note') or '' }}" placeholder="{{ tr('Make / model, SFDA-registered') }}"></div>
+    </div>
+    <p class="small muted">{{ tr("Starting limits are filled in for every reading; check and change them for this patient after enrolling.") }}</p>
+    <div class="form-actions"><button class="btn primary">{{ tr("Enrol") }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

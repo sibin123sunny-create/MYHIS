@@ -81,7 +81,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **402 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
+- **406 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -177,7 +177,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (402 tests)
+tests/test_app.py     every test (406 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3740,3 +3740,33 @@ Don't start these until the user says so.
 - **Documents connected (23 Dec, user):** every project document opens with the same *Document map* (13 files, what
   each holds, when to update it, the update order). Change it only through `scripts/sync_doc_map.py` (edit `DOCS`, run
   it; it rewrites every copy, links relative to each file).
+
+## 87 · Session Handover — 2026-12-23 (Claude Code): TM-3 remote monitoring and HHC-4 home-care routing built
+
+### Session Metadata
+- **Agent:** Claude Code. **Branch:** `main`. **Base:** `7c44e58`. User: "Develop TM-3" (OpenCode was open but idle;
+  the folder matched GitHub), then "Don't run full suite / Develop Home-care routing (HHC-4) after TM-3 / Then run full
+  suite / Update relavant documents / Commit & Push".
+
+### What changed
+- **New:** `hms/rpm.py`; templates `rpm/` (index, form, enrolment, alerts, alert, print, `_chart_panel.html`),
+  `homecare/route_print.html`.
+- **Changed:** `homecare.py` (route planner, clash, distance, visit bag, check-out, missed reason, home medicines,
+  print), `telemedicine.py` (session reading → Active enrolment), `schema.sql` (6 tables), `db.py` (columns, `seed_bag`),
+  `fields.py` (`hc_zone`), `modules.py` (`rpm` on menu `telemedicine`), `__init__.py`, `merge.py`, `i18n.py`,
+  `ar.json` (≈ 160 texts), templates `base.html` (badge), `emr/chart.html` (panel), `telemedicine/index.html` /
+  `session.html`, `homecare/route.html` / `visit.html` / `enrol_form.html` / `print_plan.html`; `API.md`; 4 new
+  tests + 2 updated (`test_homecare_enrolment_plan_visits_and_discharge` ticks the bag and *No home medicines*;
+  `test_homecare_and_telemedicine_pages_in_arabic` now 10 pages with `rpm`).
+
+### Errors and fixes
+- *Error:* the route planner showed no Move buttons. *Why:* the inner `{% for dir … %}` loop's `loop` hid the outer
+  one, so `loop.first` / `loop.last` were the inner loop's. *Fix:* `{% set is_first, is_last = loop.first, loop.last %}`
+  before the inner loop (now a CLAUDE.md rule).
+- *Error:* a test looked for the visit number on the route page. *Why:* the route doesn't show it. *Fix:* the test
+  counts the Move forms instead.
+
+### State / next
+- **Full suite: 406 passed (50 min 4 s).** Pushed to `main`. Development pauses after the push; OpenCode can take the next part with the
+  standing rules in `CLAUDE.md` → *Rules for OpenCode*.
+

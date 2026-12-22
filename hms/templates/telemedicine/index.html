@@ -8,6 +8,7 @@
     <p class="muted">{{ tr("Video and phone consultations, with the patient's consent and the consultation note.") }}</p>
   </div>
   <div class="actions">
+    <a class="btn" href="{{ url_for('rpm.index') }}">{{ tr("Remote monitoring") }}</a>
     {% if can('telemedicine', 'create') %}<a class="btn primary" href="{{ url_for('telemedicine.new') }}">{{ tr("New session") }}</a>{% endif %}
   </div>
 </div>

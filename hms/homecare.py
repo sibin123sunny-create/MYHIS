@@ -27,6 +27,65 @@ VISIT_OPEN = ("Scheduled", "In progress")
 GENDER_PREFS = ("No preference", "Female", "Male")
 CONSENT_RELATIONS = ("Self", "Guardian", "Family", "Next of kin")
 CONSENT_METHODS = ("In person", "Phone read-back", "Nafath (pending integration)")
+# HHC-4
+MISSED_REASONS = ("Patient not home", "Refused", "Hospitalised", "Staff unavailable", "Other")
+BAG_STATES = ("OK", "Missing")
+MED_SOURCES = ("Prescription", "Patient's own (over the counter)", "Herbal / supplement", "Other hospital")
+MED_ACTIONS = ("Continue", "Stop", "Change", "New")
+COVERAGE_KM = 50  # MOH home healthcare: patients within about 50 km / 30 minutes of the hospital
+# starter visit-bag checklist (CBAHI home care: the visit bag); kind None = every visit kind
+BAG_SEED = [("Hand sanitiser", None), ("PPE (gloves, mask, apron)", None), ("Sharps container", None),
+            ("Patient ID and consent copy", None), ("BP monitor and cuff", None), ("Pulse oximeter", None),
+            ("Thermometer", None), ("Glucometer and strips", "Nurse"), ("Wound dressing pack", "Nurse"),
+            ("Sample tubes, labels and request", "Laboratory"), ("Cold box with thermometer", "Laboratory"),
+            ("Exercise bands and walking aid check", "Physiotherapist"), ("Emergency medicines kit", "Doctor")]
+
+
+def seed_bag(db):
+    """Fill the visit-bag master once (only when empty)."""
+    if db.execute("SELECT COUNT(*) FROM hc_bag_items").fetchone()[0]:
+        return
+    for i, (item, kind) in enumerate(BAG_SEED, 1):
+        db.execute("INSERT INTO hc_bag_items (item, kind, sort) VALUES (?, ?, ?)", (item, kind, i))
+
+
+def bag_items(db, kind):
+    return db.execute("""SELECT * FROM hc_bag_items WHERE active = 1 AND (kind IS NULL OR kind = ?)
+                         ORDER BY sort, id""", (kind,)).fetchall()
+
+
+def _clash(db, assigned, scheduled, ignore_id=None):
+    """Another open visit of the same clinician at the same planned time, or None."""
+    if not assigned or not scheduled:
+        return None
+    return db.execute("""SELECT v.visit_no FROM hc_visits v WHERE v.assigned_to = ? AND v.scheduled_at = ?
+                         AND v.status IN ('Scheduled', 'In progress') AND v.id != ?""",
+                      (assigned, scheduled, ignore_id or -1)).fetchone()
+
+
+def _first_visit(db, v):
+    """True when no earlier visit of the enrolment was completed (home medication reconciliation is due)."""
+    return db.execute("""SELECT 1 FROM hc_visits WHERE enrolment_id = ? AND status = 'Completed' AND id != ?""",
+                      (v["enrolment_id"], v["id"])).fetchone() is None
+
+
+def med_lines(db, vid):
+    return db.execute("""SELECT r.*, u.full_name AS by_name, d.full_name AS decided_name, m.drug AS rx_drug
+                         FROM hc_med_reconciliation r LEFT JOIN users u ON u.id = r.recorded_by
+                         LEFT JOIN users d ON d.id = r.decided_by LEFT JOIN medications m ON m.id = r.medication_id
+                         WHERE r.visit_id = ? ORDER BY r.id""", (vid,)).fetchall()
+
+
+def review_problem(db, vid):
+    """Why the doctor can't mark the reconciliation reviewed (None when fine)."""
+    lines = med_lines(db, vid)
+    if not lines:
+        return "List the home medicines (or tick 'No home medicines') before the review."
+    if any(r["action"] is None for r in lines):
+        return "Decide every home medicine (Continue / Stop / Change / New) before the review."
+    if any(r["action"] in ("Change", "New") and not r["medication_id"] for r in lines):
+        return "Prescribe each new or changed medicine from this visit before the review."
+    return None
 
 
 # ---------------- small form helpers ----------------
@@ -198,6 +257,20 @@ def enrol():
             errors.append("Choose a valid doctor.")
         if coordinator_id and db.execute("SELECT 1 FROM users WHERE id = ?", (coordinator_id,)).fetchone() is None:
             errors.append("Choose a valid coordinator.")
+        distance = None
+        raw_km = (request.form.get("distance_km") or "").strip()
+        if raw_km:
+            try:
+                distance = float(raw_km)
+                if not 0 <= distance <= 1000:
+                    raise ValueError
+            except ValueError:
+                errors.append("Enter the distance from the hospital in km (0 to 1000).")
+                distance = None
+        distance_reason = _text(request.form, "distance_reason", 300)
+        if distance is not None and distance > COVERAGE_KM and not distance_reason:
+            errors.append(f"The home is more than {COVERAGE_KM} km from the hospital (MOH coverage radius): "
+                          "record why home care is still provided.")
         data = {"patient_id": patient["id"] if patient else None, "care_level": care_level,
                 "referral_source": _text(request.form, "referral_source", 120) or None,
                 "diagnosis": _text(request.form, "diagnosis", 500) or None,
@@ -210,6 +283,8 @@ def enrol():
                 "guardian_id_no": guardian_id_no or None,
                 "preferred_clinician_gender": prefer,
                 "doctor_id": doctor_id, "coordinator_id": coordinator_id,
+                "zone": _text(request.form, "zone", 60) or None, "distance_km": distance,
+                "distance_reason": distance_reason or None,
                 "notes": _text(request.form, "notes", 1000) or None}
         form = {**request.form.to_dict(), "patient_name": patient["full_name"] if patient else ""}
         if errors:
@@ -224,8 +299,9 @@ def enrol():
             db.commit()
             flash(f"Home care episode {data['episode_no']} opened.", "success")
             return redirect(url_for("homecare.enrolment", eid=eid))
+    from .fields import lookups
     return render_template("homecare/enrol_form.html", patient=patient, doctors=doctors, staff=staff,
-                           care_levels=CARE_LEVELS, form=form, gender_prefs=GENDER_PREFS,
+                           care_levels=CARE_LEVELS, form=form, gender_prefs=GENDER_PREFS, zones=lookups()["hc_zone"],
                            consent_relations=CONSENT_RELATIONS, consent_methods=CONSENT_METHODS)
 
 
@@ -347,14 +423,19 @@ def schedule_visit(eid):
               and u["gender"] != h["preferred_clinician_gender"]):
             errors.append(f"The patient asked for a {h['preferred_clinician_gender']} clinician: "
                           f"{u['full_name']} is recorded as {u['gender']}.")
+    other = _clash(db, assigned, scheduled)
+    if other:
+        errors.append(f"The clinician already has visit {other['visit_no']} at that time. Choose another time.")
     if errors:
         for message in errors:
             flash(message, "error")
         return redirect(url_for("homecare.enrolment", eid=eid))
     vno = next_no(db, "hc_visits", "visit_no", "HCV")
-    vid = db.execute("""INSERT INTO hc_visits (enrolment_id, visit_no, kind, scheduled_at, assigned_to, created_by)
-                        VALUES (?, ?, ?, ?, ?, ?)""",
-                     (eid, vno, kind, scheduled, assigned, g.user["id"])).lastrowid
+    order = db.execute("""SELECT COALESCE(MAX(route_order), 0) + 1 FROM hc_visits WHERE assigned_to IS ?
+                          AND date(scheduled_at) = date(?)""", (assigned, scheduled)).fetchone()[0]
+    vid = db.execute("""INSERT INTO hc_visits (enrolment_id, visit_no, kind, scheduled_at, assigned_to, route_order,
+                            created_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                     (eid, vno, kind, scheduled, assigned, order, g.user["id"])).lastrowid
     audit("create", "hc_visit", vid, f"enrolment={eid}")
     db.commit()
     flash(f"Visit {vno} scheduled.", "success")
@@ -443,19 +524,61 @@ def visit(vid):
             else:
                 errors = []
                 lat, lng = _gps(request.form.get("gps_pin"), "GPS pin", errors)
+                bag, missing = [], []
+                for item in bag_items(db, v["kind"]):
+                    state = request.form.get(f"bag_{item['id']}")
+                    note = _text(request.form, f"bag_note_{item['id']}", 200)
+                    if state not in BAG_STATES:
+                        errors.append("Tick every visit-bag item (OK or Missing) before checking in.")
+                        break
+                    if state == "Missing":
+                        if not note:
+                            errors.append(f"Say what is done about the missing item: {item['item']}.")
+                        missing.append(item["item"])
+                    bag.append((item["id"], item["item"], state, note or None))
                 if errors:
-                    for message in errors:
+                    for message in dict.fromkeys(errors):
                         flash(message, "error")
                 else:
                     db.execute("""UPDATE hc_visits SET status = 'In progress', checked_in_at = ?, checkin_note = ?,
                                   checkin_lat = ?, checkin_lng = ?, updated_at = ?, updated_by = ? WHERE id = ?""",
                                (now, _text(request.form, "checkin_note", 300) or None, lat, lng, now, g.user["id"], vid))
-                    audit("checkin", "hc_visit", vid)
+                    for item_id, item, state, note in bag:
+                        db.execute("""INSERT INTO hc_visit_bag (visit_id, item_id, item, state, note, checked_by)
+                                      VALUES (?, ?, ?, ?, ?, ?)""", (vid, item_id, item, state, note, g.user["id"]))
+                    audit("checkin", "hc_visit", vid, f"bag missing: {', '.join(missing)}" if missing else None)
                     db.commit()
                     flash("Visit checked in.", "success")
+                    if missing:
+                        flash(f"Visit bag incomplete: {', '.join(missing)}.", "warning")
+        elif action == "checkout":
+            errors = []
+            lat_out, lng_out = _gps(request.form.get("gps_pin_out"), "check-out GPS pin", errors)
+            if v["status"] != "In progress" or not v["checked_in_at"]:
+                flash("Check the visit in before checking out.", "error")
+            elif v["checked_out_at"]:
+                flash("The visit is already checked out.", "error")
+            elif errors:
+                for message in errors:
+                    flash(message, "error")
+            else:
+                db.execute("""UPDATE hc_visits SET checked_out_at = ?, checkout_lat = ?, checkout_lng = ?,
+                              updated_at = ?, updated_by = ? WHERE id = ?""",
+                           (now, lat_out, lng_out, now, g.user["id"], vid))
+                audit("checkout", "hc_visit", vid)
+                db.commit()
+                flash("Visit checked out.", "success")
         elif action == "complete":
             if v["status"] not in VISIT_OPEN:
                 flash("This visit is not open any more.", "error")
+                return redirect(url_for("homecare.visit", vid=vid))
+            if v["status"] != "In progress" or not v["checked_in_at"]:
+                flash("Check the visit in before completing it.", "error")
+                return redirect(url_for("homecare.visit", vid=vid))
+            if _first_visit(db, v) and not v["no_home_meds"] and not db.execute(
+                    "SELECT 1 FROM hc_med_reconciliation WHERE visit_id = ?", (vid,)).fetchone():
+                flash("This is the first visit: list the home medicines (or tick 'No home medicines') "
+                      "before completing it.", "error")
                 return redirect(url_for("homecare.visit", vid=vid))
             errors = []
             values = {"resp_rate": _number(request.form.get("resp_rate"), "Respiration", errors, 0, 120),
@@ -468,6 +591,8 @@ def visit(vid):
             diastolic = _number(request.form.get("bp_diastolic"), "Diastolic BP", errors, 0, 300)
             weight = _decimal(request.form.get("weight_kg"), "Weight", errors, 0, 500)
             lat_out, lng_out = _gps(request.form.get("gps_pin_out"), "check-out GPS pin", errors)
+            if v["checked_out_at"]:  # checked out earlier: keep that time and pin
+                lat_out, lng_out = v["checkout_lat"], v["checkout_lng"]
             if values["oxygen"] and values["oxygen"] not in OXYGEN:
                 errors.append("Choose Air or Oxygen.")
             if values["consciousness"] and values["consciousness"] not in CONSCIOUSNESS:
@@ -485,11 +610,11 @@ def visit(vid):
             db.execute("""UPDATE hc_visits SET status = 'Completed', completed_at = ?,
                           bp_systolic = ?, bp_diastolic = ?, pulse = ?, temperature = ?, resp_rate = ?, spo2 = ?,
                           oxygen = ?, consciousness = ?, weight_kg = ?, news2_score = ?, news2_risk = ?,
-                          checkout_lat = ?, checkout_lng = ?,
+                          checkout_lat = ?, checkout_lng = ?, checked_out_at = COALESCE(checked_out_at, ?),
                           note = ?, next_visit = ?, updated_at = ?, updated_by = ? WHERE id = ?""",
                        (now, values["bp_systolic"], diastolic, values["pulse"], values["temperature"],
                         values["resp_rate"], values["spo2"], values["oxygen"], values["consciousness"], weight,
-                        score, risk, lat_out, lng_out, note, next_visit, now, g.user["id"], vid))
+                        score, risk, lat_out, lng_out, now, note, next_visit, now, g.user["id"], vid))
             audit("complete", "hc_visit", vid, f"NEWS2={score} {risk}")
             if risk in ("Medium", "High"):
                 # escalation: hold the enrolment and point the team at the transfer path
@@ -503,14 +628,74 @@ def visit(vid):
             db.commit()
             flash(f"Visit completed (NEWS2 {score if score is not None else '–'} {risk}).", "success")
         elif action in ("miss", "cancel"):
+            reason = request.form.get("missed_reason")
+            note = _text(request.form, "missed_note", 300)
             if v["status"] not in VISIT_OPEN:
                 flash("This visit is not open any more.", "error")
+            elif action == "miss" and (reason not in MISSED_REASONS or (reason == "Other" and not note)):
+                flash("Choose why the visit was missed (and explain 'Other').", "error")
             else:
-                db.execute("UPDATE hc_visits SET status = ?, updated_at = ?, updated_by = ? WHERE id = ?",
-                           ("Missed" if action == "miss" else "Cancelled", now, g.user["id"], vid))
-                audit("update", "hc_visit", vid, action)
+                text = (f"{reason}{': ' + note if note else ''}" if action == "miss" else None)
+                db.execute("UPDATE hc_visits SET status = ?, missed_reason = ?, updated_at = ?, updated_by = ? WHERE id = ?",
+                           ("Missed" if action == "miss" else "Cancelled", text, now, g.user["id"], vid))
+                audit("update", "hc_visit", vid, f"{action}{': ' + text if text else ''}")
                 db.commit()
                 flash("Visit closed.", "success")
+        elif action == "med_add":  # HHC-4c: the nurse lists what the patient takes at home
+            medicine = _text(request.form, "medicine", 200)
+            source = request.form.get("source")
+            if v["status"] not in VISIT_OPEN:
+                flash("This visit is not open any more.", "error")
+            elif not medicine or source not in MED_SOURCES:
+                flash("Enter the medicine and where it comes from.", "error")
+            else:
+                rid = db.execute("""INSERT INTO hc_med_reconciliation (visit_id, enrolment_id, medicine, dose, frequency,
+                                        source, recorded_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                                 (vid, v["enrolment_id"], medicine, _text(request.form, "dose", 100) or None,
+                                  _text(request.form, "frequency", 100) or None, source, g.user["id"])).lastrowid
+                db.execute("UPDATE hc_visits SET no_home_meds = 0, meds_reviewed_at = NULL, meds_reviewed_by = NULL "
+                           "WHERE id = ?", (vid,))
+                audit("create", "hc_med_reconciliation", rid, medicine)
+                db.commit()
+                flash("Home medicine added.", "success")
+        elif action == "no_meds":
+            if db.execute("SELECT 1 FROM hc_med_reconciliation WHERE visit_id = ?", (vid,)).fetchone():
+                flash("Home medicines are already listed for this visit.", "error")
+            else:
+                db.execute("UPDATE hc_visits SET no_home_meds = 1, updated_at = ?, updated_by = ? WHERE id = ?",
+                           (now, g.user["id"], vid))
+                audit("update", "hc_visit", vid, "no home medicines")
+                db.commit()
+                flash("Recorded: no home medicines.", "success")
+        elif action in ("med_decide", "med_review"):
+            if not can("emr_patients", "consult"):  # the decision on each medicine is the doctor's
+                abort(403)
+            if action == "med_decide":
+                line = db.execute("SELECT * FROM hc_med_reconciliation WHERE id = ? AND visit_id = ?",
+                                  (request.form.get("line_id", type=int), vid)).fetchone()
+                decision = request.form.get("decision")
+                if line is None or decision not in MED_ACTIONS:
+                    flash("Choose the decision for the medicine.", "error")
+                else:
+                    db.execute("""UPDATE hc_med_reconciliation SET action = ?, decision_note = ?, decided_by = ?,
+                                  decided_at = ? WHERE id = ?""",
+                               (decision, _text(request.form, "decision_note", 300) or None, g.user["id"], now,
+                                line["id"]))
+                    db.execute("UPDATE hc_visits SET meds_reviewed_at = NULL, meds_reviewed_by = NULL WHERE id = ?", (vid,))
+                    audit("update", "hc_med_reconciliation", line["id"], decision)
+                    db.commit()
+                    flash("Decision saved." if decision in ("Continue", "Stop") else
+                          "Decision saved: prescribe the medicine from this visit.", "success")
+            else:
+                problem = review_problem(db, vid)
+                if problem:
+                    flash(problem, "error")
+                else:
+                    db.execute("UPDATE hc_visits SET meds_reviewed_at = ?, meds_reviewed_by = ? WHERE id = ?",
+                               (now, g.user["id"], vid))
+                    audit("review", "hc_med_reconciliation", vid)
+                    db.commit()
+                    flash("Home medication reconciliation reviewed.", "success")
         return redirect(url_for("homecare.visit", vid=vid))
     from . import lab
     pending_orders = [o for o in lab.billed_orders(db, lab.LAB, " AND o.work_status IS NULL")
@@ -518,9 +703,18 @@ def visit(vid):
     sample = db.execute("SELECT * FROM lab_samples WHERE id = ?", (v["sample_id"],)).fetchone() if v["sample_id"] else None
     from .fields import lookups
     lk = lookups()
+    bag = db.execute("SELECT * FROM hc_visit_bag WHERE visit_id = ? ORDER BY id", (vid,)).fetchall()
+    minutes = None
+    if v["checked_in_at"] and v["checked_out_at"]:
+        minutes = int((datetime.fromisoformat(v["checked_out_at"]) -
+                       datetime.fromisoformat(v["checked_in_at"])).total_seconds() // 60)
     return render_template("homecare/visit.html", v=v, oxygen=OXYGEN, consciousness=CONSCIOUSNESS,
                            pending_orders=pending_orders, sample=sample, visit_encounter=open_visit(db, v["patient_id"]),
-                           routes=lk["med_route"], frequencies=lk["med_frequency"])
+                           routes=lk["med_route"], frequencies=lk["med_frequency"],
+                           bag_items=bag_items(db, v["kind"]), bag=bag, minutes=minutes,
+                           missed_reasons=MISSED_REASONS, med_sources=MED_SOURCES, med_actions=MED_ACTIONS,
+                           meds=med_lines(db, vid), first_visit=_first_visit(db, v),
+                           may_decide=can("emr_patients", "consult"))
 
 
 # ---------------- pharmacy delivery (HHC-3) ----------------
@@ -732,33 +926,94 @@ def visit_sample(vid):
     return redirect(url_for("homecare.visit", vid=vid))
 
 
-@bp.route("/route")
-@requires("homecare", "view")
-def route():
-    """The day's visits per clinician in time order, with the address and the check-in pin (HHC-4 routing)."""
-    db = get_db()
-    day = request.args.get("date") or date.today().isoformat()
-    try:
-        date.fromisoformat(day)
-    except ValueError:
-        day = date.today().isoformat()
-    clinician = request.args.get("user_id", type=int)
-    where, params = ["date(v.scheduled_at) = ?", "v.status != 'Cancelled'"], [day]
+def _route_day(db, day, clinician=None):
+    """({clinician name: [open visits in route order]}, [missed / cancelled visits]) for a day."""
+    where, params = ["date(v.scheduled_at) = ?"], [day]
     if clinician:
         where.append("v.assigned_to = ?")
         params.append(clinician)
-    rows = db.execute(f"""SELECT v.*, h.address, h.national_address, h.phone AS enrol_phone,
+    rows = db.execute(f"""SELECT v.*, h.address, h.national_address, h.zone, h.distance_km, h.phone AS enrol_phone,
                                  p.full_name AS patient_name, p.mrn, p.phone AS patient_phone,
                                  u.full_name AS assigned_name
                           FROM hc_visits v JOIN hc_enrolments h ON h.id = v.enrolment_id
                           JOIN patients p ON p.id = h.patient_id LEFT JOIN users u ON u.id = v.assigned_to
                           WHERE {' AND '.join(where)}
-                          ORDER BY COALESCE(u.full_name, ''), v.scheduled_at, v.id""", params).fetchall()
-    routes = {}
+                          ORDER BY COALESCE(u.full_name, ''), v.route_order IS NULL, v.route_order, v.scheduled_at, v.id""",
+                      params).fetchall()
+    routes, closed = {}, []
     for r in rows:
-        routes.setdefault(r["assigned_name"] or "Unassigned", []).append(r)
+        if r["status"] in VISIT_OPEN:
+            routes.setdefault(r["assigned_name"] or "Unassigned", []).append(r)
+        elif r["status"] in ("Missed", "Cancelled"):
+            closed.append(r)
+    return routes, closed
+
+
+def _day_arg():
+    day = request.args.get("date") or request.form.get("date") or date.today().isoformat()
+    try:
+        date.fromisoformat(day)
+    except ValueError:
+        day = date.today().isoformat()
+    return day
+
+
+@bp.route("/route")
+@requires("homecare", "view")
+def route():
+    """Route planner (HHC-4a): the day's open visits per clinician in route order, with address, zone and the
+    check-in pin; missed / cancelled visits listed under it."""
+    db = get_db()
+    day = _day_arg()
+    clinician = request.args.get("user_id", type=int)
+    routes, closed = _route_day(db, day, clinician)
     staff = db.execute("SELECT id, full_name FROM users WHERE active = 1 ORDER BY full_name").fetchall()
-    return render_template("homecare/route.html", routes=routes, day=day, clinician=clinician, staff=staff)
+    return render_template("homecare/route.html", routes=routes, closed=closed, day=day, clinician=clinician,
+                           staff=staff)
+
+
+@bp.route("/route/move", methods=("POST",))
+@requires("homecare", "edit")
+def route_move():
+    """Move a visit up or down its clinician's route for that day (the planned time doesn't change)."""
+    db = get_db()
+    v = db.execute("SELECT * FROM hc_visits WHERE id = ?", (request.form.get("vid", type=int),)).fetchone()
+    if v is None:
+        abort(404)
+    back = redirect(url_for("homecare.route", date=v["scheduled_at"][:10], user_id=request.form.get("user_id") or None))
+    if v["status"] not in VISIT_OPEN:
+        flash("Only scheduled or open visits are on the route.", "error")
+        return back
+    same = db.execute("""SELECT id FROM hc_visits WHERE assigned_to IS ? AND date(scheduled_at) = date(?)
+                         AND status IN ('Scheduled', 'In progress')
+                         ORDER BY route_order IS NULL, route_order, scheduled_at, id""",
+                      (v["assigned_to"], v["scheduled_at"])).fetchall()
+    ids = [r["id"] for r in same]
+    i = ids.index(v["id"])
+    j = i - 1 if request.form.get("direction") == "up" else i + 1
+    if not 0 <= j < len(ids):
+        flash("The visit is already at that end of the route.", "error")
+        return back
+    ids[i], ids[j] = ids[j], ids[i]
+    for n, vid in enumerate(ids, 1):
+        db.execute("UPDATE hc_visits SET route_order = ? WHERE id = ?", (n, vid))
+    audit("update", "hc_visit", v["id"], f"route position {i + 1} → {j + 1}")
+    db.commit()
+    flash("Route updated.", "success")
+    return back
+
+
+@bp.route("/route/print")
+@requires("homecare", "print")
+def route_print():
+    """Printable route sheet for a day (one clinician or all), audited."""
+    db = get_db()
+    day = _day_arg()
+    clinician = request.args.get("user_id", type=int)
+    routes, _closed = _route_day(db, day, clinician)
+    audit("print", "hc_route", clinician, day)
+    db.commit()
+    return render_template("homecare/route_print.html", routes=routes, day=day)
 
 
 @bp.route("/visit/<int:vid>/prescribe", methods=("POST",))
@@ -791,6 +1046,10 @@ def visit_prescribe(vid):
         if rx_alerts:
             ix.record_overrides(db, v["patient_id"], rx_alerts, data["drug"],
                                 request.form["interaction_reason"].strip()[:300], mid)
+        line_id = request.form.get("rec_line_id", type=int)
+        if line_id:
+            db.execute("""UPDATE hc_med_reconciliation SET medication_id = ? WHERE id = ? AND visit_id = ?
+                          AND action IN ('Change', 'New')""", (mid, line_id, vid))
         audit("prescribe", "hc_visit", vid, f"medication={mid}")
         db.commit()
         flash("Prescription sent to the pharmacy.", "success")
@@ -806,4 +1065,7 @@ def print_plan(eid):
     visits = _visits(db, eid)[:20]
     audit("print", "hc_enrolment", eid)
     db.commit()
-    return render_template("homecare/print_plan.html", h=h, plan=plan, visits=visits, patient_print=True)
+    meds = db.execute("""SELECT r.*, m.drug AS rx_drug FROM hc_med_reconciliation r
+                         LEFT JOIN medications m ON m.id = r.medication_id
+                         WHERE r.enrolment_id = ? ORDER BY r.visit_id, r.id""", (eid,)).fetchall()
+    return render_template("homecare/print_plan.html", h=h, plan=plan, visits=visits, meds=meds, patient_print=True)

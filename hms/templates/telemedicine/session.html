@@ -101,6 +101,7 @@
 
 <section class="card">
   <h2>{{ tr("Remote monitoring") }}</h2>
+  {% if can('emr_patients', 'consult') %}<p class="small"><a href="{{ url_for('rpm.new', pid=s.patient_id, session_id=s.id) }}">{{ tr("Enrol this patient in remote monitoring") }}</a> · {{ tr("readings then follow the patient's own limits and feed the alert queue.") }}</p>{% endif %}
   {% if can('telemedicine', 'edit') %}
   <form method="post" action="{{ url_for('telemedicine.add_reading', sid=s.id) }}" class="form">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

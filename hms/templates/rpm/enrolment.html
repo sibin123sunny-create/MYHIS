@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Remote monitoring") }} {{ e.enrol_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ e.enrol_no }} {{ status_badge(e.status) }}</h1>
+    <p class="muted">{{ e.patient_name }} <span class="mono">· {{ e.mrn or '' }}</span> · {{ e.condition }}{% if e.doctor_name %} · {{ e.doctor_name }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    {% if can('telemedicine', 'print') %}<a class="btn ghost" href="{{ url_for('rpm.print_trend', eid=e.id) }}" target="_blank" rel="opener">{{ tr("Print trend") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('rpm.index') }}">{{ tr("Back to Remote monitoring") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Enrolment") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Consent") }}</dt><dd>{{ e.consent_by }} · {{ tr(e.consent_method) }} · {{ e.consent_at[:16] }}</dd>
+    <dt>{{ tr("Started") }}</dt><dd>{{ e.start_date }}</dd>
+    <dt>{{ tr("Reading expected every (hours)") }}</dt><dd>{{ e.expected_every_hours }}</dd>
+    <dt>{{ tr("Devices used") }}</dt><dd>{{ e.device_note or '–' }}</dd>
+    {% if e.status == 'Ended' %}<dt>{{ tr("Ended") }}</dt><dd>{{ e.end_date }} – {{ tr(e.end_reason) }}{% if e.end_note %}: {{ e.end_note }}{% endif %}</dd>{% endif %}
+  </dl>
+  {% if can('telemedicine', 'edit') and e.status != 'Ended' %}
+  <div class="actions">
+    <form method="post" class="inline" action="{{ url_for('rpm.change_status', eid=e.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      {% if e.status == 'Active' %}<input type="hidden" name="status" value="Paused"><button class="btn small">{{ tr("Pause") }}</button>
+      {% else %}<input type="hidden" name="status" value="Active"><button class="btn small">{{ tr("Resume") }}</button>{% endif %}
+    </form>
+    <details class="inline"><summary class="btn small danger">{{ tr("End monitoring") }}</summary>
+      <form method="post" class="form" action="{{ url_for('rpm.change_status', eid=e.id) }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="status" value="Ended">
+        <div class="fgrid">
+          <div class="fld"><label>{{ tr("Reason") }}<b class="star">*</b></label>
+            <select name="end_reason" required><option value="">{{ tr("Choose") }}</option>
+              {% for r in end_reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+          <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+        </div>
+        <div class="form-actions"><button class="btn danger">{{ tr("End monitoring") }}</button></div>
+      </form>
+    </details>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Limits for this patient") }}</h2>
+  <form method="post" action="{{ url_for('rpm.thresholds', eid=e.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("Reading") }}</th><th>{{ tr("Critical low") }}</th><th>{{ tr("Low") }}</th><th>{{ tr("High") }}</th><th>{{ tr("Critical high") }}</th></tr></thead>
+      <tbody>
+      {% for name, v in parameters.items() %}{% set t = thresholds.get(name) %}
+        <tr><td>{{ tr(name) }} <span class="small muted">{{ v[0] }}</span></td>
+          {% for k in ('critical_low', 'low', 'high', 'critical_high') %}
+          <td><input type="number" step="0.1" name="{{ k }}_{{ name }}" aria-label="{{ tr(name) }} {{ k }}" value="{{ '%g'|format(t[k]) if t and t[k] is not none else '' }}" {% if not may_limits or e.status == 'Ended' %}disabled{% endif %}></td>
+          {% endfor %}</tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if may_limits and e.status != 'Ended' %}<div class="form-actions"><button class="btn">{{ tr("Save limits") }}</button></div>
+    {% else %}<p class="small muted">{{ tr("Only a doctor changes the limits.") }}</p>{% endif %}
+  </form>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Alerts") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Raised") }}</th><th>{{ tr("Reading") }}</th><th>{{ tr("Level") }}</th><th class="right">{{ tr("Latest value") }}</th><th class="right">{{ tr("Readings") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for a in alerts %}
+      <tr><td class="small nowrap"><a href="{{ url_for('rpm.alert', aid=a.id) }}">{{ a.raised_at[:16] }}</a>{% if a.id in overdue %} <span class="badge s-cancelled">{{ tr("Overdue") }}</span>{% endif %}</td>
+        <td>{{ tr(a.parameter) }}</td><td><span class="badge {{ 's-cancelled' if a.level == 'Critical' else 's-pending' }}">{{ tr(a.level) }}</span></td>
+        <td class="right">{{ '%g'|format(a.latest_value) }}</td><td class="right">{{ a.readings_count }}</td><td>{{ status_badge(a.status) }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No alerts.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Readings") }}</h2>
+  {% if can('telemedicine', 'edit') and e.status == 'Active' %}
+  <form method="post" action="{{ url_for('rpm.reading', eid=e.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Reading") }}</label>
+        <select name="parameter">{% for k, v in parameters.items() %}<option value="{{ k }}">{{ tr(k) }} ({{ v[0] }})</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Value") }}</label><input type="number" name="value" step="0.1" required></div>
+      <div class="fld"><label>{{ tr("Source") }}</label><input name="source" maxlength="120" placeholder="{{ tr('Device or Patient reported') }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Record reading") }}</button></div>
+  </form>
+  {% elif e.status != 'Active' %}<p class="small muted">{{ tr("Readings are recorded only while monitoring is Active.") }}</p>{% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Reading") }}</th><th class="right">{{ tr("Value") }}</th><th>{{ tr("Source") }}</th><th>{{ tr("Alert") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>
+    {% for r in readings %}
+      <tr><td class="nowrap small">{{ r.read_at[:16] }}</td><td>{{ tr(r.parameter) }}</td>
+        <td class="right">{{ '%g'|format(r.value) }} {{ parameters[r.parameter][0] if r.parameter in parameters else '' }}</td>
+        <td class="small">{{ r.source or '–' }}</td>
+        <td>{% if r.alert %}<span class="badge s-cancelled">{{ tr("Alert") }}</span> <span class="small">{{ msg(r.alert_reason or '') }}</span>{% else %}<span class="badge s-completed">{{ tr("OK") }}</span>{% endif %}</td>
+        <td class="small">{{ r.by_name or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No readings yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

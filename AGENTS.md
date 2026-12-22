@@ -282,7 +282,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (402 tests, about 48 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (406 tests, about 48 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.
@@ -325,8 +325,8 @@ Keep documents factual: describe what the code does; mark planned items as futur
 - Before committing: tests pass, documents updated, `git status` shows only intended files.
 - Destructive operations (deleting files, dropping data, mass edits) need the user's explicit go-ahead.
 
-## Next for OpenCode (plan 23 Dec)
+## TM-3 / HHC-4 (23 Dec)
 
-Build TM-3a → TM-3b → TM-3c → HHC-4a → HHC-4b → HHC-4c, one part per hand-over, from
-`IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4* (one test per numbered rule). The brief and the review rules are in
-`CLAUDE.md` (*Next for OpenCode*). Don't commit: write the `handoff.md` section and stop for Claude Code's review.
+Built by Claude Code on 23 Dec (remote monitoring `rpm.py`, home-care routing in `homecare.py`); see `CLAUDE.md`.
+Standing rules for OpenCode's next parts: `CLAUDE.md` → *Rules for OpenCode*. Don't commit: write the
+`handoff.md` section and stop for Claude Code's review.

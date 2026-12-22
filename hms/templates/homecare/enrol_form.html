@@ -43,6 +43,10 @@
       <div class="fld"><label>{{ tr("Phone") }}</label><input name="phone" maxlength="40" value="{{ form.get('phone') or '' }}"></div>
       <div class="fld span2"><label>{{ tr("Address") }}</label><input name="address" maxlength="500" value="{{ form.get('address') or '' }}"></div>
       <div class="fld span2"><label>{{ tr("National Address") }}</label><input name="national_address" maxlength="300" value="{{ form.get('national_address') or '' }}" placeholder="{{ tr('e.g. RRAA2929, Al Olaya, Riyadh 12211') }}"></div>
+      <div class="fld"><label>{{ tr("Zone") }}</label>
+        <select name="zone"><option value="">{{ tr("None") }}</option>{% for z in zones %}<option value="{{ z }}" {% if z == form.get('zone') %}selected{% endif %}>{{ z }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Distance from the hospital (km)") }}</label><input type="number" name="distance_km" step="0.1" min="0" max="1000" value="{{ form.get('distance_km') or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("Why home care beyond 50 km") }}</label><input name="distance_reason" maxlength="300" value="{{ form.get('distance_reason') or '' }}" placeholder="{{ tr('Only when the home is more than 50 km away (MOH coverage radius)') }}"></div>
       <div class="fld span2"><label>{{ tr("Primary diagnosis") }}</label><input name="diagnosis" maxlength="500" value="{{ form.get('diagnosis') or '' }}"></div>
       <div class="fld"><label class="small"><input type="checkbox" name="consent_signed" value="1" {{ 'checked' if form.get('consent_signed') }}> {{ tr("Signed consent on file") }}<b class="star">*</b></label></div>
       <div class="fld"><label>{{ tr("Consent signed by") }}</label><input name="consent_by" maxlength="120" value="{{ form.get('consent_by') or '' }}"></div>

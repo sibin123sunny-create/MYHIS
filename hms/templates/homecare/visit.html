@@ -58,7 +58,9 @@
   <h2>{{ tr("Prescription") }}</h2>
   {% if visit_encounter %}
   {% set rx_action, rx_title, rx_button, rx_pid = url_for('homecare.visit_prescribe', vid=v.id), 'Prescribe', 'Send to pharmacy', v.patient_id %}
-  {% set rx_hidden = {} %}
+  {% set open_lines = meds|selectattr('action', 'in', ['Change', 'New'])|rejectattr('medication_id')|list %}
+  {% set rx_hidden = {'rec_line_id': open_lines[0].id} if open_lines else {} %}
+  {% if open_lines %}<p class="small">{{ tr("This prescription answers the home medicine: %(m)s", m=open_lines[0].medicine) }}</p>{% endif %}
   {% include "emr/_rx_form.html" %}
   {% else %}
   <p class="muted">{{ tr("No open visit today: check the patient in at the front office to prescribe.") }}</p>
@@ -76,10 +78,85 @@
       <div class="fld span2"><label>{{ tr("Arrival note (address, access, who is present)") }}</label><input name="checkin_note" maxlength="300"></div>
       <div class="fld"><label>{{ tr("GPS pin (latitude, longitude)") }}</label><input name="gps_pin" maxlength="60" placeholder="{{ tr('Paste the map or WhatsApp pin, e.g. 24.7136, 46.6753') }}"></div>
     </div>
+    {% if bag_items %}
+    <h3>{{ tr("Visit bag") }}</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("Item") }}</th><th>{{ tr("OK") }}</th><th>{{ tr("Missing") }}</th><th>{{ tr("What is done about it") }}</th></tr></thead>
+      <tbody>{% for b in bag_items %}
+        <tr><td>{{ tr(b.item) }}</td>
+          <td><input type="radio" name="bag_{{ b.id }}" value="OK" aria-label="{{ tr(b.item) }} {{ tr('OK') }}" checked></td>
+          <td><input type="radio" name="bag_{{ b.id }}" value="Missing" aria-label="{{ tr(b.item) }} {{ tr('Missing') }}"></td>
+          <td><input name="bag_note_{{ b.id }}" maxlength="200" aria-label="{{ tr('What is done about it') }}"></td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% endif %}
     <div class="form-actions"><button class="btn primary">{{ tr("Arrived at the patient") }}</button></div>
   </form>
 </section>
 {% endif %}
+
+{% if bag %}
+<section class="card">
+  <h2>{{ tr("Visit bag") }}</h2>
+  {% set missing = bag|selectattr('state', 'equalto', 'Missing')|list %}
+  {% if missing %}<p class="flash warning">{{ tr("Visit bag incomplete") }}: {% for b in missing %}{{ tr(b.item) }}{% if b.note %} ({{ b.note }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% else %}<p class="small muted">{{ tr("Every visit-bag item was checked at check-in.") }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if v.status == 'In progress' and can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Check out") }}</h2>
+  {% if v.checked_out_at %}
+  <p>{{ tr("Checked out") }}: {{ v.checked_out_at[:16] }}{% if v.checkout_lat is not none %} · <span class="mono">{{ v.checkout_lat }}, {{ v.checkout_lng }}</span>{% endif %}{% if minutes is not none %} · {{ tr("%(n)s minutes at the home", n=minutes) }}{% endif %}</p>
+  {% else %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="checkout">
+    <div class="fgrid"><div class="fld"><label>{{ tr("Check-out GPS pin") }}</label><input name="gps_pin_out" maxlength="60" placeholder="{{ tr('latitude, longitude') }}"></div></div>
+    <div class="form-actions"><button class="btn">{{ tr("Leaving the patient") }}</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Home medicines") }}</h2>
+  {% if first_visit and v.status in ('Scheduled', 'In progress') %}<p class="small muted">{{ tr("First visit: list what the patient takes at home before completing it.") }}</p>{% endif %}
+  {% if v.no_home_meds %}<p>{{ tr("No home medicines.") }}</p>{% endif %}
+  {% if meds %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Medicine") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Frequency") }}</th><th>{{ tr("Source") }}</th><th>{{ tr("Decision") }}</th><th>{{ tr("Prescription") }}</th></tr></thead>
+    <tbody>{% for m in meds %}
+      <tr><td>{{ m.medicine }}</td><td>{{ m.dose or '–' }}</td><td>{{ m.frequency or '–' }}</td><td class="small">{{ tr(m.source) }}</td>
+        <td>{% if m.action %}{{ tr(m.action) }}<div class="small muted">{{ m.decided_name or '' }}{% if m.decision_note %} · {{ m.decision_note }}{% endif %}</div>{% endif %}
+          {% if may_decide and v.status in ('Scheduled', 'In progress') %}
+          <form method="post" class="inline">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="med_decide"><input type="hidden" name="line_id" value="{{ m.id }}">
+            <select name="decision" aria-label="{{ tr('Decision') }}">{% for a in med_actions %}<option value="{{ a }}" {% if a == m.action %}selected{% endif %}>{{ tr(a) }}</option>{% endfor %}</select>
+            <input name="decision_note" maxlength="300" placeholder="{{ tr('Note') }}" aria-label="{{ tr('Note') }}">
+            <button class="btn small">{{ tr("Save") }}</button>
+          </form>{% elif not m.action %}<span class="muted">{{ tr("Waiting for the doctor") }}</span>{% endif %}</td>
+        <td class="small">{% if m.rx_drug %}{{ m.rx_drug }}{% elif m.action in ('Change', 'New') %}<span class="badge s-pending">{{ tr("To prescribe") }}</span>{% else %}–{% endif %}</td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+  {% if v.meds_reviewed_at %}<p class="small">{{ tr("Reviewed by the doctor") }}: {{ v.meds_reviewed_at[:16] }}</p>{% endif %}
+  {% if v.status in ('Scheduled', 'In progress') and can('homecare', 'edit') %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="med_add">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Medicine") }}<b class="star">*</b></label><input name="medicine" maxlength="200" required></div>
+      <div class="fld"><label>{{ tr("Dose") }}</label><input name="dose" maxlength="100"></div>
+      <div class="fld"><label>{{ tr("Frequency") }}</label><input name="frequency" maxlength="100"></div>
+      <div class="fld"><label>{{ tr("Source") }}<b class="star">*</b></label>
+        <select name="source" required>{% for x in med_sources %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Add home medicine") }}</button>
+      {% if not meds and not v.no_home_meds %}<button class="btn ghost" name="action" value="no_meds" formnovalidate>{{ tr("No home medicines") }}</button>{% endif %}
+      {% if may_decide and meds and not v.meds_reviewed_at %}<button class="btn ghost" name="action" value="med_review" formnovalidate>{{ tr("Mark reviewed") }}</button>{% endif %}</div>
+  </form>
+  {% endif %}
+</section>
 
 {% if v.status in ('Scheduled', 'In progress') and can('homecare', 'edit') %}
 <section class="card">
@@ -106,9 +183,17 @@
     </div>
     <div class="form-actions">
       <button class="btn primary">{{ tr("Complete visit") }}</button>
-      <button class="btn ghost" name="action" value="miss" formnovalidate>{{ tr("Mark missed") }}</button>
       <button class="btn ghost" name="action" value="cancel" formnovalidate>{{ tr("Cancel visit") }}</button>
     </div>
+  </form>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="miss">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Missed because") }}<b class="star">*</b></label>
+        <select name="missed_reason" required><option value="">{{ tr("Choose") }}</option>{% for r in missed_reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="missed_note" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn ghost">{{ tr("Mark missed") }}</button></div>
   </form>
 </section>
 {% endif %}
@@ -118,7 +203,8 @@
   <h2>{{ tr("Recorded") }}</h2>
   <dl class="kv">
     <dt>{{ tr("Checked in") }}</dt><dd>{{ v.checked_in_at or '–' }}{% if v.checkin_lat is not none %} · <span class="mono">{{ v.checkin_lat }}, {{ v.checkin_lng }}</span>{% endif %}</dd>
-    <dt>{{ tr("Completed") }}</dt><dd>{{ v.completed_at or '–' }}{% if v.checkout_lat is not none %} · <span class="mono">{{ v.checkout_lat }}, {{ v.checkout_lng }}</span>{% endif %}</dd>
+    <dt>{{ tr("Checked out") }}</dt><dd>{{ v.checked_out_at or '–' }}{% if v.checkout_lat is not none %} · <span class="mono">{{ v.checkout_lat }}, {{ v.checkout_lng }}</span>{% endif %}{% if minutes is not none %} · {{ tr("%(n)s minutes at the home", n=minutes) }}{% endif %}</dd>
+    <dt>{{ tr("Completed") }}</dt><dd>{{ v.completed_at or '–' }}</dd>
     <dt>{{ tr("BP") }}</dt><dd>{{ v.bp_systolic if v.bp_systolic is not none else '–' }}/{{ v.bp_diastolic if v.bp_diastolic is not none else '–' }}</dd>
     <dt>{{ tr("Pulse / respiration") }}</dt><dd>{{ v.pulse if v.pulse is not none else '–' }} / {{ v.resp_rate if v.resp_rate is not none else '–' }}</dd>
     <dt>{{ tr("SpO₂ / oxygen") }}</dt><dd>{{ v.spo2 if v.spo2 is not none else '–' }} / {{ tr(v.oxygen) if v.oxygen else '–' }}</dd>

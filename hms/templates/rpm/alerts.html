@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Monitoring alerts") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Monitoring alerts") }}</h1>
+    <p class="muted">{{ tr("Readings outside the patient's limits. Critical alerts are overdue after 60 minutes, warnings after 24 hours.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('rpm.index') }}">{{ tr("Back to Remote monitoring") }}</a></div>
+</div>
+<form class="toolbar" method="get">
+  <select name="tab" aria-label="{{ tr('Status') }}">{% for t in tabs %}<option value="{{ t }}" {% if t == tab %}selected{% endif %}>{{ tr(t) }}</option>{% endfor %}</select>
+  <select name="doctor_id" aria-label="{{ tr('Doctor') }}"><option value="">{{ tr("All doctors") }}</option>
+    {% for d in doctors %}<option value="{{ d.id }}" {% if d.id == doctor_id %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Level") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Reading") }}</th><th class="right">{{ tr("Latest value") }}</th>
+      <th>{{ tr("Doctor") }}</th><th>{{ tr("Raised") }}</th><th class="right">{{ tr("Minutes waiting") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr><td><span class="badge {{ 's-cancelled' if a.level == 'Critical' else 's-pending' }}">{{ tr(a.level) }}</span></td>
+        <td><a href="{{ url_for('rpm.alert', aid=a.id) }}">{{ a.patient_name }}</a><div class="small muted mono">{{ a.mrn or '' }} · {{ a.condition }}</div></td>
+        <td>{{ tr(a.parameter) }}</td><td class="right">{{ '%g'|format(a.latest_value) }}{% if a.readings_count > 1 %} <span class="small muted">(×{{ a.readings_count }})</span>{% endif %}</td>
+        <td>{{ a.doctor_name or '–' }}</td><td class="small nowrap">{{ a.raised_at[:16] }}</td>
+        <td class="right">{% if a.id in overdue %}<span class="badge s-cancelled">{{ waiting[a.id] }}</span>{% else %}{{ waiting[a.id] }}{% endif %}</td>
+        <td>{{ status_badge(a.status) }}</td></tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No alerts.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if tab == 'Open' %}
+<section class="card">
+  <h2>{{ tr("No readings") }}</h2>
+  <p class="small muted">{{ tr("Active monitoring with no reading for longer than its expected interval.") }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Number") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Condition") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Last reading") }}</th><th class="right">{{ tr("Expected every (hours)") }}</th></tr></thead>
+    <tbody>
+    {% for r in silent %}
+      <tr><td class="mono"><a href="{{ url_for('rpm.enrolment', eid=r.id) }}">{{ r.enrol_no }}</a></td><td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn or '' }}</div></td>
+        <td>{{ r.condition }}</td><td>{{ r.doctor_name or '–' }}</td><td class="small nowrap">{{ r.last_read[:16] if r.last_read else tr("None yet") }}</td><td class="right">{{ r.expected_every_hours }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("Every monitored patient has sent readings in time.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

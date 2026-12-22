@@ -98,6 +98,8 @@ MOVE = [
     ("tm_sessions", "patient_id", "telemedicine sessions"),
     ("nafath_requests", "patient_id", "Nafath verification requests"),
     ("tm_monitor_readings", "patient_id", "telemedicine monitoring readings"),
+    ("tm_rpm_enrolments", "patient_id", "remote monitoring enrolments"),
+    ("tm_rpm_alerts", "patient_id", "remote monitoring alerts"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}

@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 446 tables, 34 domains |
+| Size today | 452 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5954,6 +5954,19 @@ meal, allergens and exclusions copied, status, intake %). `meal_requests` (extra
 exclusions copied – or companion meals with name and chargeable flag; requested by a doctor or nurse; Requested →
 Prepared → Delivered / Cancelled). `nutrition_consults` (outpatient referral → counselling: measurements, assessment,
 diet advice, goals, follow-up). `admission_requests.diet_*` = the admission-orders diet started by ADT.
+
+#### Remote monitoring (TM-3) and home-care routing (HHC-4), 23 Dec
+
+`tm_rpm_enrolments` (RPM…, patient, doctor, condition, start / end date, status Active / Paused / Ended, end reason /
+note, consent by / method / at – required –, expected hours between readings, devices, session; `merge.MOVE`),
+`tm_rpm_thresholds` (enrolment × parameter: low, high, critical low, critical high), `tm_rpm_alerts` (enrolment,
+patient – `merge.MOVE` –, parameter, Warning / Critical, reason, first / latest value and reading, count, Open →
+Acknowledged → Closed with action, note, follow-up appointment, outcome, who / when). `tm_monitor_readings.enrolment_id`.
+Home care: `hc_visits.route_order`, `checked_out_at`, `missed_reason`, `no_home_meds`, `meds_reviewed_by / at`;
+`hc_enrolments.zone` (list `hc_zone`), `distance_km`, `distance_reason`; `hc_bag_items` (visit-bag master, seeded),
+`hc_visit_bag` (ticks at check-in: item copied, OK / Missing, note), `hc_med_reconciliation` (visit, enrolment,
+medicine, dose, frequency, source, the doctor's decision Continue / Stop / Change / New with note, the prescription
+`medication_id`, recorded / decided who / when).
 
 #### Ambulance review fixes and ER handover (22 Dec)
 

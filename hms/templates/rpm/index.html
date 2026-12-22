@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Remote monitoring") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Remote monitoring") }}</h1>
+    <p class="muted">{{ tr("Patients monitored at home: their consent, their limits, readings and alerts.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('rpm.alerts') }}">{{ tr("Monitoring alerts") }}</a>
+    {% if may_enrol %}<a class="btn primary" href="{{ url_for('rpm.new') }}">{{ tr("Enrol a patient") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('telemedicine.index') }}">{{ tr("Back to Telemedicine") }}</a>
+  </div>
+</div>
+<form class="toolbar" method="get">
+  <select name="status" aria-label="{{ tr('Status') }}" data-autosubmit>
+    <option value="all">{{ tr("All statuses") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+</form>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Number") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Condition") }}</th><th>{{ tr("Doctor") }}</th>
+      <th>{{ tr("Last reading") }}</th><th class="right">{{ tr("Open alerts") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td class="mono"><a href="{{ url_for('rpm.enrolment', eid=r.id) }}">{{ r.enrol_no }}</a></td>
+        <td>{{ r.patient_name }}<div class="small muted mono">{{ r.mrn or '' }}</div></td>
+        <td>{{ r.condition }}</td><td>{{ r.doctor_name or '–' }}</td>
+        <td class="small nowrap">{{ r.last_read[:16] if r.last_read else tr("None yet") }}</td>
+        <td class="right">{% if r.open_alerts %}<span class="badge s-cancelled">{{ r.open_alerts }}</span>{% else %}0{% endif %}</td>
+        <td>{{ status_badge(r.status) }}</td></tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No patients are monitored.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

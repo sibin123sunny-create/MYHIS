@@ -444,6 +444,7 @@ EXTRA_COLUMNS = [
     ("tm_sessions", "appointment_id", "INTEGER REFERENCES appointments(id)"),
     ("tm_sessions", "link_released_at", "TEXT"),
     ("tm_sessions", "link_printed_at", "TEXT"),
+    ("tm_monitor_readings", "enrolment_id", "INTEGER REFERENCES tm_rpm_enrolments(id)"),  # TM-3
     # Home care P1: clinician gender matching, guardian consent, GPS proof of visit and the hold reason.
     ("users", "gender", "TEXT"),
     ("users", "authority_role", "TEXT"),      # Medical director | Technical supervisor
@@ -465,6 +466,15 @@ EXTRA_COLUMNS = [
     ("hc_visits", "sample_id", "INTEGER REFERENCES lab_samples(id)"),  # home collection/dispatch
     ("hc_visits", "cold_box_temp_c", "REAL"),      # collection temperature
     ("hc_visits", "cold_box_handoff_c", "REAL"),   # temperature at the lab hand-off
+    ("hc_visits", "route_order", "INTEGER"),       # HHC-4a: position on the clinician's day route
+    ("hc_visits", "checked_out_at", "TEXT"),       # HHC-4b
+    ("hc_visits", "missed_reason", "TEXT"),
+    ("hc_visits", "no_home_meds", "INTEGER NOT NULL DEFAULT 0"),  # HHC-4c
+    ("hc_visits", "meds_reviewed_by", "INTEGER REFERENCES users(id)"),
+    ("hc_visits", "meds_reviewed_at", "TEXT"),
+    ("hc_enrolments", "zone", "TEXT"),             # HHC-4a (dropdown list hc_zone)
+    ("hc_enrolments", "distance_km", "REAL"),
+    ("hc_enrolments", "distance_reason", "TEXT"),  # needed beyond the 50 km MOH coverage radius
     ("drug_items", "requires_cold", "INTEGER NOT NULL DEFAULT 0"),  # HHC-3: refrigerated delivery
     ("einvoices", "portion", "TEXT"),  # P1 split invoicing: 'Patient' share / 'Insurer' share (NULL = whole bill)
     # OT Track B: what a payer's surgery package covers beyond a single non-bilateral procedure.
@@ -1232,6 +1242,8 @@ def migrate():
     seed_hr(db)  # HR1: Saudi Labour Law leave types (when missing)  # GL1: starter chart of accounts, cost centres from departments, this year's periods
     from .dietary import seed_dietary
     seed_dietary(db)  # Dietary & Nutrition: starter therapeutic & regular diet types (when empty)
+    from .homecare import seed_bag
+    seed_bag(db)  # HHC-4b: starter visit-bag checklist (when empty)
     from .dialysis import seed_dialysis
     seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
     from .dialysis_billing import seed_dialysis_billing

@@ -19710,7 +19710,9 @@ def test_homecare_enrolment_plan_visits_and_discharge(client, app):
     assert 'HCV' in client.get('/homecare/visits?date=2026-12-22').get_data(as_text=True)
     # check in, then complete with abnormal vitals: NEWS2 12 High
     t = token(client, f'/homecare/visit/{vid}')
-    client.post(f'/homecare/visit/{vid}', data={'_csrf': t, 'action': 'checkin'}, follow_redirects=True)
+    client.post(f'/homecare/visit/{vid}', data={'_csrf': t, 'action': 'checkin', **hc_bag_ok(app, 'Nurse')},
+                follow_redirects=True)
+    client.post(f'/homecare/visit/{vid}', data={'_csrf': t, 'action': 'no_meds'})  # HHC-4c: first visit
     r = client.post(f'/homecare/visit/{vid}', data={
         '_csrf': t, 'action': 'complete', 'resp_rate': '22', 'spo2': '90', 'oxygen': 'Oxygen', 'bp_systolic': '95',
         'bp_diastolic': '60', 'pulse': '120', 'consciousness': 'Alert', 'temperature': '38.5',
@@ -19956,8 +19958,9 @@ def test_homecare_and_telemedicine_pages_in_arabic(app, client):
     """The two new modules render RTL and no translated option becomes a posted value."""
     login(client)
     # Homecare: index, enrol form, visit worklist, route list; Telemedicine: index, new session.
-    checked = arabic_pages_keep_english_values(app, client, {"homecare", "telemedicine"}, 6)
-    assert checked == 6
+    # + route sheet print (HHC-4a); Remote monitoring (TM-3): index, enrol form, alerts.
+    checked = arabic_pages_keep_english_values(app, client, {"homecare", "telemedicine", "rpm"}, 10)
+    assert checked == 10
 
 # ---------------- Ambulance & Fleet (AMB-1): register and readiness checks ----------------
 
@@ -20584,3 +20587,313 @@ def test_review_fixes_homecare_prescribing_and_rsd_return(client, app):
     relogin(client, 'hc_nurse')
     t = token(client, '/homecare/')
     assert client.post('/homecare/visit/1/prescribe', data={'_csrf': t, 'drug': 'Paracetamol'}).status_code == 403
+
+
+def _rpm_enrol(client, pid=1, condition="Heart failure", hours=24, **extra):
+    t = token(client, f"/telemedicine/monitoring/new?pid={pid}")
+    data = {"_csrf": t, "pid": pid, "condition": condition, "doctor_id": 2, "expected_every_hours": hours,
+            "consent_by": "Patient (self)", "consent_method": "Video", **extra}
+    return client.post("/telemedicine/monitoring/new", data=data, follow_redirects=True).get_data(as_text=True)
+
+
+def _rpm_post(client, path, **data):
+    t = token(client, "/telemedicine/monitoring/")
+    return client.post(path, data={"_csrf": t, **data}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_rpm_enrolment_consent_limits_and_end(client, app):
+    """TM-3a: consent before monitoring, one active per condition, doctor-only limits that make sense (audited
+    old → new), Ended needs a reason, the patient may withdraw, paused / ended monitoring takes no readings."""
+    login(client)
+    # rule 1: no consent → refused
+    body = _rpm_enrol(client, consent_by="")
+    assert "Record the patient&#39;s consent to remote monitoring" in body
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM tm_rpm_enrolments").fetchone()[0] == 0
+    assert "Patient enrolled in remote monitoring" in _rpm_enrol(client)
+    with app.app_context():
+        db = get_db()
+        eid = db.execute("SELECT id FROM tm_rpm_enrolments").fetchone()[0]
+        assert db.execute("SELECT COUNT(*) FROM tm_rpm_thresholds WHERE enrolment_id = ?", (eid,)).fetchone()[0] == 7
+    # rule 2: one active per patient and condition (case ignored); another condition is fine
+    assert "already monitored for this condition" in _rpm_enrol(client, condition="heart FAILURE")
+    assert "Patient enrolled" in _rpm_enrol(client, condition="Diabetes")
+    # rule 4: limits must make sense
+    base = f"/telemedicine/monitoring/{eid}/thresholds"
+    assert "The low limit must be below the high limit" in _rpm_post(client, base, low_SpO2="95", high_SpO2="90")
+    assert "critical low limit can&#39;t be above the low limit" in _rpm_post(client, base, low_SpO2="92",
+                                                                              critical_low_SpO2="94")
+    body = _rpm_post(client, base, low_SpO2="94", critical_low_SpO2="90",
+                     **{f"{k}_Pulse": v for k, v in (("low", "50"), ("high", "120"), ("critical_low", "40"), ("critical_high", "140"))},
+                     **{f"{k}_Systolic BP": v for k, v in (("low", "90"), ("high", "180"), ("critical_low", "80"), ("critical_high", "200"))},
+                     **{f"{k}_Diastolic BP": v for k, v in (("high", "110"), ("critical_high", "120"))},
+                     **{f"{k}_Glucose": v for k, v in (("low", "70"), ("high", "300"), ("critical_low", "54"), ("critical_high", "400"))},
+                     **{f"{k}_Temperature": v for k, v in (("low", "35"), ("high", "38.5"), ("critical_low", "34"), ("critical_high", "40"))})
+    assert "Limits saved" in body
+    with app.app_context():
+        db = get_db()
+        t = db.execute("SELECT * FROM tm_rpm_thresholds WHERE enrolment_id = ? AND parameter = 'SpO2'", (eid,)).fetchone()
+        assert (t["low"], t["critical_low"]) == (94, 90)
+        detail = db.execute("""SELECT detail FROM audit_log WHERE entity = 'tm_rpm_thresholds' AND entity_id = ?
+                               ORDER BY id DESC LIMIT 1""", (eid,)).fetchone()[0]
+        assert "SpO2 92/–/88/– → 94/–/90/–" in detail
+    # rule 3: only a doctor (EMR consult) enrols or changes limits
+    make_user(client, app, "rpm_nurse", privs=["telemedicine:view", "telemedicine:edit"])
+    relogin(client, "rpm_nurse")
+    assert client.get("/telemedicine/monitoring/new?pid=1").status_code == 403
+    assert client.post(base, data={"_csrf": token(client, "/telemedicine/monitoring/"), "low_SpO2": "80"}).status_code == 403
+    # rule 5: paused takes no readings; ending needs a reason; the patient may withdraw
+    rd = f"/telemedicine/monitoring/{eid}/reading"
+    st = f"/telemedicine/monitoring/{eid}/status"
+    assert "Monitoring paused" in _rpm_post(client, st, status="Paused")
+    assert "only while monitoring is Active" in _rpm_post(client, rd, parameter="SpO2", value="85")
+    _rpm_post(client, st, status="Active")
+    assert "Choose why monitoring ends" in _rpm_post(client, st, status="Ended")
+    assert "Monitoring ended" in _rpm_post(client, st, status="Ended", end_reason="Patient withdrew")
+    assert "only while monitoring is Active" in _rpm_post(client, rd, parameter="SpO2", value="85")
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM tm_rpm_enrolments WHERE id = ?", (eid,)).fetchone()
+        assert (r["status"], r["end_reason"]) == ("Ended", "Patient withdrew")
+        assert get_db().execute("SELECT COUNT(*) FROM tm_monitor_readings WHERE enrolment_id = ?", (eid,)).fetchone()[0] == 0
+
+
+def test_rpm_alert_queue_follow_up_chart_and_badge(client, app):
+    """TM-3b / 3c: readings judged against the patient's limits, one alert per open problem (raised, never
+    lowered), acknowledge with the action (a booked follow-up is a telemedicine appointment), close with the
+    outcome, overdue badge for the doctor, chart panel, no-readings list, session readings routed, trend print."""
+    from datetime import date as _date, timedelta as _td
+    login(client)
+    _rpm_enrol(client)
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM tm_rpm_enrolments").fetchone()[0]
+    rd = f"/telemedicine/monitoring/{eid}/reading"
+    assert "Reading recorded." in _rpm_post(client, rd, parameter="SpO2", value="95")   # inside → no alert
+    assert "Warning alert" in _rpm_post(client, rd, parameter="SpO2", value="90")       # below low 92
+    assert "Critical alert" in _rpm_post(client, rd, parameter="SpO2", value="86")      # below critical 88
+    _rpm_post(client, rd, parameter="SpO2", value="91")                                 # warning again: stays Critical
+    with app.app_context():
+        db = get_db()
+        alerts = db.execute("SELECT * FROM tm_rpm_alerts").fetchall()
+        assert len(alerts) == 1
+        a = alerts[0]
+        assert (a["level"], a["readings_count"], a["latest_value"], a["first_value"]) == ("Critical", 3, 91, 90)
+        aid = a["id"]
+    al = f"/telemedicine/monitoring/alert/{aid}"
+    assert "Record the action taken before acknowledging" in _rpm_post(client, al, step="acknowledge")
+    assert "Describe the action taken" in _rpm_post(client, al, step="acknowledge", action="Other")
+    assert "before closing it" in _rpm_post(client, al, step="close", outcome="Stable")
+    day = (_date.today() + _td(days=1)).isoformat()
+    slot = client.get(f"/appointments/slots?doctor_id=2&date={day}").get_json()[0]
+    body = _rpm_post(client, al, step="acknowledge", action="Booked visit", follow_date=day, follow_time=slot)
+    assert "Follow-up appointment booked" in body
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM tm_rpm_alerts WHERE id = ?", (aid,)).fetchone()
+        ap = db.execute("SELECT * FROM appointments WHERE id = ?", (a["appointment_id"],)).fetchone()
+        assert a["status"] == "Acknowledged" and ap["telemedicine"] == 1 and ap["doctor_id"] == 2 and ap["patient_id"] == 1
+    assert "Record the outcome" in _rpm_post(client, al, step="close")
+    assert "Alert closed" in _rpm_post(client, al, step="close", outcome="SpO2 back to 95 % on review")
+    # a new problem after closing opens a new alert; overdue (Critical > 60 min) shows on the doctor's badge
+    _rpm_post(client, rd, parameter="Pulse", value="150")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE tm_rpm_alerts SET raised_at = datetime('now', 'localtime', '-2 hours') WHERE status = 'Open'")
+        db.execute("UPDATE users SET doctor_id = 2 WHERE username = 'admin'")
+        db.commit()
+    assert "Monitoring alerts overdue: 1" in client.get("/patients/").get_data(as_text=True)
+    page = client.get("/telemedicine/monitoring/alerts").get_data(as_text=True)
+    assert "Pulse" in page
+    # the chart panel shows monitoring and the open Critical alert
+    eid_visit = enc_id(check_in(client, 1))
+    chart = client.get(f"/emr/patient/1?eid={eid_visit}").get_data(as_text=True)
+    assert "Remote monitoring" in chart and "Critical" in chart
+    # no readings for longer than expected → listed
+    _rpm_enrol(client, condition="Diabetes", hours=1)
+    with app.app_context():
+        db = get_db()
+        db.execute("""UPDATE tm_rpm_enrolments SET consent_at = datetime('now', 'localtime', '-3 hours')
+                      WHERE condition = 'Diabetes'""")
+        db.commit()
+    page = client.get("/telemedicine/monitoring/alerts").get_data(as_text=True)
+    assert "Diabetes" in page[page.index("No readings"):]
+    # a reading from a telemedicine session goes to the patient's active enrolment
+    t = token(client, "/telemedicine/new")
+    client.post("/telemedicine/new", data={"_csrf": t, "mrn": _mrn_of(app, 1), "mode": "Video",
+                                           "scheduled_at": f"{day}T10:00", "doctor_id": 2})
+    with app.app_context():
+        sid = get_db().execute("SELECT id FROM tm_sessions ORDER BY id DESC LIMIT 1").fetchone()[0]
+    t = token(client, f"/telemedicine/{sid}")
+    client.post(f"/telemedicine/{sid}/reading", data={"_csrf": t, "parameter": "Glucose", "value": "45"})
+    with app.app_context():
+        db = get_db()
+        r = db.execute("SELECT * FROM tm_monitor_readings ORDER BY id DESC LIMIT 1").fetchone()
+        assert r["enrolment_id"] == eid and r["session_id"] == sid
+        assert db.execute("SELECT level FROM tm_rpm_alerts WHERE parameter = 'Glucose'").fetchone()[0] == "Critical"
+    # trend print, audited
+    assert client.get(f"/telemedicine/monitoring/{eid}/print").status_code == 200
+    with app.app_context():
+        assert get_db().execute("""SELECT COUNT(*) FROM audit_log WHERE action = 'print'
+                                   AND entity = 'tm_rpm_enrolment' AND entity_id = ?""", (eid,)).fetchone()[0] == 1
+
+
+def _mrn_of(app, pid):
+    with app.app_context():
+        return get_db().execute("SELECT mrn FROM patients WHERE id = ?", (pid,)).fetchone()[0]
+
+
+def hc_bag_ok(app, kind):
+    """Every visit-bag item of a visit kind ticked OK (the HHC-4b check-in checklist)."""
+    with app.app_context():
+        return {f"bag_{r['id']}": "OK" for r in get_db().execute(
+            "SELECT id FROM hc_bag_items WHERE active = 1 AND (kind IS NULL OR kind = ?)", (kind,))}
+
+
+def _hc_enrol(client, app, pid, **extra):
+    t = token(client, f'/homecare/new?patient_id={pid}')
+    data = {'_csrf': t, 'patient_id': pid, 'care_level': 'Skilled nursing', 'address': 'Olaya St',
+            'consent_signed': '1', 'consent_by': 'Patient', 'consent_relation': 'Self', 'consent_method': 'In person',
+            **extra}
+    body = client.post(f'/homecare/new?patient_id={pid}', data=data, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        row = get_db().execute('SELECT id FROM hc_enrolments ORDER BY id DESC LIMIT 1').fetchone()
+    return body, row['id'] if row else None
+
+
+def _hc_schedule(client, eid, when, kind='Nurse', assigned=1):
+    t = token(client, f'/homecare/{eid}')
+    return client.post(f'/homecare/{eid}/visit', data={'_csrf': t, 'kind': kind, 'scheduled_at': when,
+                                                      'assigned_to': assigned},
+                       follow_redirects=True).get_data(as_text=True)
+
+
+def test_homecare_route_planner_distance_and_clashes(client, app):
+    """HHC-4a: route order per clinician and day with move up / down, missed / cancelled under the route, no two
+    open visits of one clinician at the same time, > 50 km needs a reason, route sheet print (audited)."""
+    from datetime import date as _date, timedelta as _td
+    login(client)
+    day = (_date.today() + _td(days=1)).isoformat()
+    # rule 4: beyond the MOH coverage radius a reason is needed
+    body, _ = _hc_enrol(client, app, 1, distance_km='62')
+    assert 'more than 50 km from the hospital' in body
+    body, eid = _hc_enrol(client, app, 1, distance_km='62', distance_reason='Family moved; transport arranged',
+                          zone='North')
+    assert 'opened' in body
+    with app.app_context():
+        h = get_db().execute('SELECT zone, distance_km FROM hc_enrolments WHERE id = ?', (eid,)).fetchone()
+        assert (h['zone'], h['distance_km']) == ('North', 62)
+    assert 'scheduled' in _hc_schedule(client, eid, f'{day}T09:00')
+    assert 'scheduled' in _hc_schedule(client, eid, f'{day}T11:00')
+    # rule 3: the same clinician can't have two visits at one time
+    assert 'already has visit' in _hc_schedule(client, eid, f'{day}T09:00')
+    assert 'scheduled' in _hc_schedule(client, eid, f'{day}T13:00')
+    with app.app_context():
+        ids = [r['id'] for r in get_db().execute("SELECT id FROM hc_visits WHERE enrolment_id = ? ORDER BY scheduled_at", (eid,))]
+        assert [r[0] for r in get_db().execute("SELECT route_order FROM hc_visits WHERE enrolment_id = ? ORDER BY scheduled_at", (eid,))] == [1, 2, 3]
+    t = token(client, f'/homecare/route?date={day}')
+    move = lambda vid, d: client.post('/homecare/route/move', data={'_csrf': t, 'vid': vid, 'direction': d},
+                                      follow_redirects=True).get_data(as_text=True)
+    assert 'Route updated' in move(ids[1], 'up')
+    assert 'already at that end' in move(ids[1], 'up')
+    with app.app_context():
+        order = [r['id'] for r in get_db().execute("SELECT id FROM hc_visits WHERE enrolment_id = ? ORDER BY route_order", (eid,))]
+    assert order == [ids[1], ids[0], ids[2]]
+    # rule 1: a missed visit leaves the route and is listed under it
+    tv = token(client, f'/homecare/visit/{ids[2]}')
+    r = client.post(f'/homecare/visit/{ids[2]}', data={'_csrf': tv, 'action': 'miss', 'missed_reason': 'Refused'}, follow_redirects=True)
+    assert 'Visit closed' in r.get_data(as_text=True), r.get_data(as_text=True)[-2500:]
+    page = client.get(f'/homecare/route?date={day}').get_data(as_text=True)
+    assert page.count('name="vid"') == 2 * 2 - 2  # two visits left on the route: one move button each
+    tail = page[page.index('Missed or cancelled'):]
+    assert 'Refused' in tail
+    # rule 2: reordering needs homecare:edit
+    make_user(client, app, 'hc_viewer', privs=['homecare:view'])
+    relogin(client, 'hc_viewer')
+    assert client.post('/homecare/route/move', data={'_csrf': token(client, '/homecare/route'), 'vid': ids[0],
+                                                     'direction': 'down'}).status_code == 403
+    relogin(client, 'admin', 'admin-pass-123')
+    assert client.get(f'/homecare/route/print?date={day}').status_code == 200
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'print' AND entity = 'hc_route'").fetchone()[0] == 1
+
+
+def test_homecare_checkout_bag_missed_and_home_medication(client, app):
+    """HHC-4b / 4c: check-out only after check-in and kept at completion; GPS validated; every visit-bag item
+    ticked, a missing one needs a note (warning, not a block); Missed needs a reason; the first visit needs the
+    home medicine list; only a doctor decides; New / Change need a prescription from the visit (allergy override
+    reason kept) before the review."""
+    login(client)
+    eid_visit = enc_id(check_in(client, 1))
+    with app.app_context():
+        pid = get_db().execute('SELECT patient_id FROM encounters WHERE id = ?', (eid_visit,)).fetchone()[0]
+    t = token(client, f'/emr/patient/{pid}?eid={eid_visit}')
+    client.post(f'/emr/allergies/patient/{pid}', data={'_csrf': t, 'eid': eid_visit, 'allergen_type': 'Drug',
+                                                        'allergen': 'paracetamol', 'severity': 'Moderate', 'reaction': 'Rash'})
+    _body, eid = _hc_enrol(client, app, pid)
+    from datetime import datetime as _dt
+    when = _dt.now().strftime('%Y-%m-%dT%H:%M')
+    _hc_schedule(client, eid, when)
+    from datetime import timedelta as _td
+    _hc_schedule(client, eid, (_dt.now() + _td(minutes=1)).strftime('%Y-%m-%dT%H:%M'))  # another time: no clash
+    with app.app_context():
+        vid, vid2 = [r['id'] for r in get_db().execute('SELECT id FROM hc_visits WHERE enrolment_id = ? ORDER BY id', (eid,))]
+    url = f'/homecare/visit/{vid}'
+    tv = token(client, url)
+    post = lambda **d: client.post(url, data={'_csrf': tv, **d}, follow_redirects=True).get_data(as_text=True)
+    vitals = {'resp_rate': '16', 'spo2': '97', 'oxygen': 'Air', 'bp_systolic': '125', 'pulse': '78',
+              'consciousness': 'Alert', 'temperature': '36.8', 'note': 'Dressing changed.'}
+    # 4b rule 1: no completion / check-out before check-in
+    assert 'Check the visit in before completing' in post(action='complete', **vitals)
+    assert 'Check the visit in before checking out' in post(action='checkout')
+    # 4b rule 3: every bag item ticked; a missing one needs a note but doesn't block
+    assert 'Tick every visit-bag item' in post(action='checkin')
+    bag = hc_bag_ok(app, 'Nurse')
+    first = next(iter(bag))
+    assert 'Say what is done about the missing item' in post(action='checkin', **{**bag, first: 'Missing'})
+    body = post(action='checkin', **{**bag, first: 'Missing', first.replace('bag_', 'bag_note_'): 'Borrowed from the family'})
+    assert 'Visit checked in' in body and 'Visit bag incomplete' in body
+    # 4b rule 2: GPS validated; check-out once
+    assert 'latitude' in post(action='checkout', gps_pin_out='95, 46.6').lower()
+    assert 'Visit checked out' in post(action='checkout', gps_pin_out='24.7136, 46.6753')
+    assert 'already checked out' in post(action='checkout')
+    # 4c rule 4: the first visit needs the home medicine list
+    assert 'first visit: list the home medicines' in post(action='complete', **vitals)
+    post(action='med_add', medicine='Panadol 500 mg', dose='1 tab', frequency='PRN', source='Prescription')
+    with app.app_context():
+        line = get_db().execute('SELECT id FROM hc_med_reconciliation WHERE visit_id = ?', (vid,)).fetchone()['id']
+    # 4c rule 1: only a doctor decides
+    make_user(client, app, 'hc_nurse2', privs=['homecare:view', 'homecare:edit'])
+    relogin(client, 'hc_nurse2')
+    tn = token(client, url)
+    assert client.post(url, data={'_csrf': tn, 'action': 'med_decide', 'line_id': line, 'decision': 'Stop'}).status_code == 403
+    relogin(client, 'admin', 'admin-pass-123')
+    tv = token(client, url)
+    assert 'Decide every home medicine' in post(action='med_review')
+    post(action='med_decide', line_id=line, decision='Change', decision_note='Switch dose')
+    # 4c rule 2: a changed medicine needs its prescription from the visit
+    assert 'Prescribe each new or changed medicine' in post(action='med_review')
+    # 4c rule 3: the allergy override reason is kept with the prescription
+    rx = client.post(f'/homecare/visit/{vid}/prescribe', data={'_csrf': tv, 'drug': 'Paracetamol 1 g', 'dose': '1 g',
+                                                                'rec_line_id': line,
+                                                                'allergy_reason': 'Rash was mild; benefit outweighs'},
+                     follow_redirects=True).get_data(as_text=True)
+    assert 'Prescription sent to the pharmacy' in rx
+    with app.app_context():
+        db = get_db()
+        mid = db.execute('SELECT medication_id FROM hc_med_reconciliation WHERE id = ?', (line,)).fetchone()[0]
+        assert mid and db.execute('SELECT reason FROM allergy_overrides WHERE medication_id = ?', (mid,)).fetchone()[0] \
+            == 'Rash was mild; benefit outweighs'
+    assert 'reconciliation reviewed' in post(action='med_review')
+    assert 'Panadol 500 mg' in client.get(f'/homecare/{eid}/print').get_data(as_text=True)
+    body = post(action='complete', **vitals)
+    assert 'Visit completed' in body
+    with app.app_context():
+        v = get_db().execute('SELECT * FROM hc_visits WHERE id = ?', (vid,)).fetchone()
+        assert v['status'] == 'Completed' and v['checkout_lat'] == 24.7136 and v['checked_out_at']
+    # 4b rule 4: Missed needs a reason
+    url2 = f'/homecare/visit/{vid2}'
+    assert 'Choose why the visit was missed' in client.post(url2, data={'_csrf': tv, 'action': 'miss'},
+                                                             follow_redirects=True).get_data(as_text=True)
+    client.post(url2, data={'_csrf': tv, 'action': 'miss', 'missed_reason': 'Other', 'missed_note': 'Road closed'})
+    with app.app_context():
+        v2 = get_db().execute('SELECT status, missed_reason FROM hc_visits WHERE id = ?', (vid2,)).fetchone()
+        assert (v2['status'], v2['missed_reason']) == ('Missed', 'Other: Road closed')

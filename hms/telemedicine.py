@@ -299,8 +299,15 @@ def add_reading(sid):
     s = _session(db, sid)
     parameter = request.form.get("parameter")
     value = request.form.get("value", type=float)
+    from .rpm import active_enrolment, record_reading
+    enrolment = active_enrolment(db, s["patient_id"])
     if parameter not in MONITOR_PARAMETERS or value is None:
         flash("Choose the reading and enter its value.", "error")
+    elif enrolment is not None:  # judged against the patient's own limits, feeding the alert queue
+        _rid, level, reason = record_reading(db, enrolment, parameter, value, _text(request.form, "source", 120), sid)
+        db.commit()
+        flash(f"Reading recorded – {level} alert: {reason}" if level else "Reading recorded.",
+              "warning" if level else "success")
     else:
         unit, low, high = MONITOR_PARAMETERS[parameter]
         reason = None

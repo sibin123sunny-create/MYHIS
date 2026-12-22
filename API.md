@@ -1034,16 +1034,18 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | Method | Path | Endpoint | Privilege | Purpose |
 |---|---|---|---|---|
 | GET | `/homecare/` | `homecare.index` | homecare | Home care enrolments by status / search, with open visit counts. |
-| GET,POST | `/homecare/new` | `homecare.enrol` | homecare (POST `create`) | Enrol a patient (search by MRN): care level, referral, diagnosis, address / phone, consent, doctor and coordinator. |
+| GET,POST | `/homecare/new` | `homecare.enrol` | homecare (POST `create`) | Enrol a patient (search by MRN): care level, referral, diagnosis, address / phone, consent, doctor and coordinator, `zone` (list `hc_zone`), `distance_km` (> 50 km needs `distance_reason`, MOH coverage radius). |
 | GET | `/homecare/<int:eid>` | `homecare.enrolment` | homecare | Enrolment card: patient details, state change, care plan and visits. |
 | POST | `/homecare/<int:eid>/plan` | `homecare.save_plan` | homecare (edit) | Save a care plan (goal, visits per week, optional Service Master service, dates, instructions); replaces the active one. |
-| POST | `/homecare/<int:eid>/visit` | `homecare.schedule_visit` | homecare (edit) | Schedule a visit (kind, date / time, assigned clinician); refused when the enrolment is not Active. |
+| POST | `/homecare/<int:eid>/visit` | `homecare.schedule_visit` | homecare (edit) | Schedule a visit (kind, date / time, assigned clinician); refused when the enrolment is not Active or the clinician already has an open visit at that time; takes the next place on the clinician's route. |
 | POST | `/homecare/<int:eid>/status` | `homecare.change_status` | homecare (edit) | Active / On hold / Discharged (reason required); discharge closes the plan and cancels open visits. |
 | GET | `/homecare/visits` | `homecare.visits` | homecare | The day's visit worklist (date and kind filters). |
-| GET | `/homecare/route` | `homecare.route` | homecare | The day's visits per clinician in time order, with address, National Address, phone and check-in pin. |
-| GET,POST | `/homecare/visit/<int:vid>` | `homecare.visit` | homecare (POST `edit`) | Visit page: check in, complete with a note and vital signs (NEWS2), mark missed / cancel. |
+| GET | `/homecare/route` | `homecare.route` | homecare | Route planner (HHC-4a): the day's open visits per clinician in route order, with address, zone, phone and check-in pin; missed / cancelled listed under it. |
+| POST | `/homecare/route/move` | `homecare.route_move` | homecare (edit) | Move a visit `up` / `down` its clinician's route for the day (`vid`, `direction`). |
+| GET | `/homecare/route/print` | `homecare.route_print` | homecare (print) | Printable route sheet for a day (`date`, optional `user_id`), audited. |
+| GET,POST | `/homecare/visit/<int:vid>` | `homecare.visit` | homecare (POST `edit`) | Visit page: `action` = `checkin` (visit-bag ticks `bag_<id>` OK / Missing + `bag_note_<id>`), `checkout` (GPS), `complete` (needs the check-in; the first visit needs the home medicine list or `no_meds`), `miss` (`missed_reason`, `missed_note`), `cancel`; home medicines `med_add` (nurse), `med_decide` / `med_review` (doctor, emr_patients consult; New / Change need the prescription first). |
 | POST | `/homecare/visit/<int:vid>/sample` | `homecare.visit_sample` | homecare (edit) | Home sample collection (creates the lab sample from the pending orders, reusing the laboratory engine) and dispatch of the sample to the laboratory, with cold-box temperatures. |
-| POST | `/homecare/visit/<int:vid>/prescribe` | `homecare.visit_prescribe` | homecare (edit) | Prescribe from the visit with the EMR engine (allergy / interaction checks); the medicine goes to the pharmacy of the patient's open visit. |
+| POST | `/homecare/visit/<int:vid>/prescribe` | `homecare.visit_prescribe` | homecare (edit) | Prescribe from the visit with the EMR engine (allergy / interaction checks); the medicine goes to the pharmacy of the patient's open visit; `rec_line_id` links it to a New / Change home-medicine line. |
 | POST | `/homecare/<int:eid>/delivery` | `homecare.create_delivery` | homecare (edit) | Prepare a pharmacy delivery from an open pharmacy invoice of the patient. |
 | GET,POST | `/homecare/delivery/<int:did>` | `homecare.delivery` | homecare (POST `edit`) | Delivery page: options (cold chain, ID verified, collect on delivery), dispatch, mark delivered (collecting the balance), or fail (cancels the invoice with a credit note and returns the stock). |
 | GET | `/homecare/<int:eid>/print` | `homecare.print_plan` | homecare (print) | Printable care plan with recent visits (audited). |
@@ -1056,8 +1058,17 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/telemedicine/from-appointment/<int:aid>` | `telemedicine.from_appointment` | telemedicine (create) | Open (or create) the session of a telemedicine appointment. |
 | GET,POST | `/telemedicine/new` | `telemedicine.new` | telemedicine (POST `create`) | Book a session (patient by MRN, Video / Phone, time, doctor, reason, meeting link, consent). |
 | GET,POST | `/telemedicine/<int:sid>` | `telemedicine.session` | telemedicine (POST `edit`) | Session page: record consent, start, end with a note / recommendation / follow-up, cancel or no show. |
-| POST | `/telemedicine/<int:sid>/reading` | `telemedicine.add_reading` | telemedicine (edit) | Record a home-device reading (`parameter`, `value`, `source`), flagged against the thresholds (TM-3). |
+| POST | `/telemedicine/<int:sid>/reading` | `telemedicine.add_reading` | telemedicine (edit) | Record a home-device reading (`parameter`, `value`, `source`), judged against the patient's limits when an Active monitoring enrolment exists (feeds the alert queue), else the fixed thresholds (TM-3). |
 | GET | `/telemedicine/<int:sid>/print` | `telemedicine.print_session` | telemedicine (print) | Printable consultation summary (audited). |
+| GET | `/telemedicine/monitoring/` | `rpm.index` | telemedicine (view) | Remote monitoring enrolments (`status`: Active / Paused / Ended / all) with the last reading and open alerts (TM-3a). |
+| GET, POST | `/telemedicine/monitoring/new` | `rpm.new` | telemedicine (view) + emr_patients (consult) | Enrol a patient (`pid` / `mrn`, `condition`, `doctor_id`, `expected_every_hours`, `consent_by`, `consent_method`, `device_note`, `session_id`); consent required, one Active / Paused per condition; starting limits copied. |
+| GET | `/telemedicine/monitoring/<int:eid>` | `rpm.enrolment` | telemedicine (view) | Enrolment: consent, limits, alerts, readings. |
+| POST | `/telemedicine/monitoring/<int:eid>/thresholds` | `rpm.thresholds` | telemedicine (view) + emr_patients (consult) | Save the patient's limits (`low_<parameter>`, `high_…`, `critical_low_…`, `critical_high_…`); low < high, critical outside them; audited old → new. |
+| POST | `/telemedicine/monitoring/<int:eid>/status` | `rpm.change_status` | telemedicine (edit) | Pause / resume / end (`status`, `end_reason`, `note`); ending needs a reason, *Patient withdrew* allowed any time. |
+| POST | `/telemedicine/monitoring/<int:eid>/reading` | `rpm.reading` | telemedicine (edit) | Record a reading against the patient's limits (Active only); raises or updates the alert (TM-3b). |
+| GET | `/telemedicine/monitoring/alerts` | `rpm.alerts` | telemedicine (view) | Alert queue (`tab` Open / Acknowledged / Closed, `doctor_id`): Critical first, minutes waiting, overdue (Critical 60 min, Warning 24 h); *No readings* list. |
+| GET, POST | `/telemedicine/monitoring/alert/<int:aid>` | `rpm.alert` | telemedicine (view; edit to act) | Alert: `step=acknowledge` (`action`, `action_note`; *Booked visit* books a telemedicine appointment from `follow_doctor_id`, `follow_date`, `follow_time`) or `step=close` (`outcome`) (TM-3c). |
+| GET | `/telemedicine/monitoring/<int:eid>/print` | `rpm.print_trend` | telemedicine (print) | Printable monitoring record: limits, readings, alerts (audited). |
 
 #### Dietary & Nutrition
 
