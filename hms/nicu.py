@@ -261,8 +261,21 @@ def end(nid):
         db.execute("""UPDATE nicu_episodes SET status = ?, end_note = ?, ended_at = datetime('now', 'localtime'), ended_by = ?
                       WHERE id = ?""", (status, note, g.user["id"], nid))
         audit("end", "nicu_episode", nid, status)
+        amb_req_no = None
+        if status == "Transferred":
+            from .ambulance import create_request_from_source
+            adm = db.execute("""SELECT a.*, b.bed_no FROM admissions a LEFT JOIN ip_beds b ON b.id = a.bed_id WHERE a.id = ?""", (e["admission_id"],)).fetchone()
+            from_loc = f"NICU {adm['bed_no']}" if adm and adm["bed_no"] else "NICU"
+            _rid, amb_req_no = create_request_from_source(
+                db, source="NICU transfer", patient_id=e["patient_id"], encounter_id=adm["encounter_id"] if adm else None,
+                admission_id=e["admission_id"], nicu_episode_id=nid, from_location=from_loc,
+                to_location=(request.form.get("transfer_to") or "Another hospital"),
+                urgency="Urgent", level_needed="Critical care", need_incubator=1, note=note)
         db.commit()
-        flash("NICU episode ended.", "success")
+        msg = "NICU episode ended."
+        if amb_req_no:
+            msg += f" Transport request {amb_req_no} created."
+        flash(msg, "success")
     return redirect(url_for("nicu.view", nid=nid))
 
 

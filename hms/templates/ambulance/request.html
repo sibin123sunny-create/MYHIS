@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Transport request") }} {{ req.request_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Transport request") }} <span class="mono">{{ req.request_no }}</span> {{ status_badge(req.status) }}</h1>
+    <p class="muted">{{ tr(req.source) }} ? {{ tr(req.urgency) }} ? {{ tr(req.level_needed) }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.board') }}">{{ tr("Dispatch board") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.requests_list') }}">{{ tr("Requests") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Request details") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Patient") }}</dt><dd>{% if req.patient_name %}{{ req.patient_name }} <span class="mono muted">{{ req.mrn or '' }}</span>{% else %}<span class="muted">{{ tr("Unidentified") }}</span>{% endif %}</dd>
+    <dt>{{ tr("From") }}</dt><dd>{{ req.from_location or '?' }}</dd>
+    <dt>{{ tr("To") }}</dt><dd>{{ req.to_location or '?' }}</dd>
+    <dt>{{ tr("MRC / EHALA reference") }}</dt><dd class="mono">{{ req.mrc_ehala_ref or '?' }}</dd>
+    <dt>{{ tr("Life line 1937 confirmation") }}</dt><dd class="mono">{{ req.lifeline_1937 or '?' }}</dd>
+    <dt>{{ tr("Receiving physician") }}</dt><dd>{{ req.receiving_physician or '?' }}{% if req.receiving_accepted_at %} ({{ req.receiving_accepted_at }}){% endif %}</dd>
+    <dt>{{ tr("Consent") }}</dt><dd>{{ req.consent_by or '?' }}</dd>
+    <dt>{{ tr("Not stable reason") }}</dt><dd>{{ req.unstable_reason or '?' }}</dd>
+    <dt>{{ tr("Needs") }}</dt><dd>
+      {% set needs = [] %}
+      {% if req.need_oxygen %}{% set _ = needs.append(tr('Oxygen')) %}{% endif %}
+      {% if req.need_ventilator %}{% set _ = needs.append(tr('Ventilator')) %}{% endif %}
+      {% if req.need_incubator %}{% set _ = needs.append(tr('Incubator')) %}{% endif %}
+      {% if req.need_isolation %}{% set _ = needs.append(tr('Isolation')) %}{% endif %}
+      {{ needs|join(', ') if needs else '?' }}
+    </dd>
+    <dt>{{ tr("Note") }}</dt><dd>{{ req.note or '?' }}</dd>
+    <dt>{{ tr("Requested at") }}</dt><dd>{{ req.requested_at }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Dispatch / trip") }}</h2>
+  {% if trip %}
+    <p><strong>{{ tr("Trip") }}</strong> <span class="mono">{{ trip.trip_no }}</span> ? {{ status_badge(trip.status) }}
+       ? {{ tr("Vehicle") }} <span class="mono">{{ trip.vehicle_code }}</span> ({{ trip.plate_no }}, {{ tr(trip.service_level) }})
+       ? {{ tr("Dispatched by") }} {{ trip.dispatched_by_name or '?' }}</p>
+    <p class="small"><strong>{{ tr("Patient care record (ePCR)") }}:</strong>
+      {% if rec_link %}<a href="{{ url_for('ambulance.transfer_record', tid=trip.id) }}">{{ tr("Open ePCR") }}</a>{% else %}<span class="muted">{{ tr("Starts when the vehicle reaches the patient.") }}</span>{% endif %}
+    </p>
+    <p class="small"><strong>{{ tr("Crew") }}:</strong>
+      {% for m in trip_crew %}{{ m.full_name }} ({{ tr(m.crew_role) }}{% if m.icu_nurse %}, {{ tr("ICU nurse") }}{% endif %}{% if m.nicu_nurse %}, {{ tr("NICU nurse") }}{% endif %}){% if not loop.last %} · {% endif %}{% else %}<span class="muted">{{ tr("No crew recorded.") }}</span>{% endfor %}
+    </p>
+    <p class="small">
+      {% if trip.charge_order_id %}<span class="badge s-completed">{{ tr("Transport charged") }}</span>
+      {% elif trip.status == 'Back in service' and can('ambulance', 'edit') %}
+      <form method="post" action="{{ url_for('ambulance.trip_charge', tid=trip.id) }}" class="inline">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <button class="btn small">{{ tr("Post transport charge") }}</button>
+      </form>
+      {% endif %}
+    </p>
+    <dl class="kv">
+      <dt>{{ tr("Dispatched") }}</dt><dd>{{ trip.dispatched_at or '?' }}</dd>
+      <dt>{{ tr("At pick-up") }}</dt><dd>{{ trip.at_pickup_at or '?' }}</dd>
+      <dt>{{ tr("Patient loaded") }}</dt><dd>{{ trip.loaded_at or '?' }}</dd>
+      <dt>{{ tr("Arrived") }}</dt><dd>{{ trip.arrived_at or '?' }}</dd>
+      <dt>{{ tr("Handover done") }}</dt><dd>{{ trip.handover_at or '?' }}</dd>
+      <dt>{{ tr("Back in service") }}</dt><dd>{{ trip.back_in_service_at or '?' }}</dd>
+      {% if trip.cancelled_at %}<dt>{{ tr("Cancelled") }}</dt><dd>{{ trip.cancelled_at }} ? {{ trip.cancel_reason }}</dd>{% endif %}
+      {% if trip.diverted_at %}<dt>{{ tr("Diverted") }}</dt><dd>{{ trip.diverted_at }} ? {{ trip.divert_reason }} {% if trip.divert_1937_ref %}({{ tr("1937 ref") }}: <span class="mono">{{ trip.divert_1937_ref }}</span>){% endif %}</dd>{% endif %}
+    </dl>
+
+    {% if can('ambulance','edit') and trip.status not in ('Back in service','Cancelled','Diverted') %}
+      <div class="actions" style="margin:.75rem 0; gap:.5rem; flex-wrap:wrap;">
+        {% if next_status %}
+        <form method="post" action="{{ url_for('ambulance.trip_status', tid=trip.id) }}" class="inline">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <input type="hidden" name="action" value="next">
+          {% if next_status == 'Back in service' %}
+          <input type="number" name="end_km" min="0" placeholder="{{ tr('Odometer at return (km)') }}" aria-label="{{ tr('Odometer at return (km)') }}" style="width:11rem">
+          {% endif %}
+          <button class="btn primary">{{ tr("Mark") }}: {{ tr(next_status) }}</button>
+        </form>
+        {% endif %}
+      </div>
+      <details class="card" style="margin-top:.5rem;">
+        <summary>{{ tr("Cancel or divert trip") }}</summary>
+        <form method="post" action="{{ url_for('ambulance.trip_status', tid=trip.id) }}" class="form" style="margin-top:.5rem;">
+          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <div class="fgrid">
+            <div class="fld"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="500"></div>
+            <div class="fld"><label>{{ tr("1937 reference (diversion)") }}</label><input name="lifeline_1937" maxlength="60"></div>
+          </div>
+          <div class="form-actions">
+            <button class="btn" name="action" value="Cancelled" data-confirm="{{ tr('Cancel this trip?') }}">{{ tr("Cancel trip") }}</button>
+            <button class="btn danger" name="action" value="Diverted" data-confirm="{{ tr('Mark this trip as diverted?') }}">{{ tr("Divert trip") }}</button>
+          </div>
+        </form>
+      </details>
+    {% endif %}
+  {% else %}
+    <p class="muted">{{ tr("No trip dispatched yet.") }}</p>
+    {% if can('ambulance','edit') and req.status == 'Requested' %}
+      <h3>{{ tr("Dispatch vehicle") }}</h3>
+      <p class="small muted">{{ tr("Only Available vehicles with a passing latest readiness check, a service level that covers the request and today's rostered crew with the right composition can be dispatched.") }}</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>{{ tr("Vehicle") }}</th><th>{{ tr("Level") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Last check") }}</th><th>{{ tr("Crew") }}</th><th>{{ tr("Assignable") }}</th><th></th></tr></thead>
+        <tbody>
+        {% for a in assignable %}
+          <tr>
+            <td><span class="mono"><strong>{{ a.v.code }}</strong></span> {{ a.v.plate_no }}</td>
+            <td>{{ tr(a.v.service_level or 'BLS') }}</td>
+            <td>{{ status_badge(a.v.status) }}</td>
+            <td>{{ status_badge(a.v.last_result) if a.v.last_result else tr('No check') }}</td>
+            <td class="small">{% if a.crew %}{% for m in a.crew %}{{ m.full_name }} ({{ tr(m.crew_role) }}{% if m.icu_nurse %}, {{ tr("ICU nurse") }}{% endif %}{% if m.nicu_nurse %}, {{ tr("NICU nurse") }}{% endif %}){% if not loop.last %}; {% endif %}{% endfor %}{% else %}<span class="muted">{{ tr("No roster") }}</span>{% endif %}</td>
+            <td>{% if a.ok %}<span class="badge s-completed">{{ tr("Ready") }}</span>{% else %}<span class="muted small">{{ tr(a.reason) }}</span>{% endif %}</td>
+            <td>
+              {% if a.ok %}
+              <form method="post" action="{{ url_for('ambulance.request_dispatch', rid=req.id) }}" class="inline">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <input type="hidden" name="vehicle_id" value="{{ a.v.id }}">
+                <input name="crew_note" maxlength="300" style="width:9rem" aria-label="{{ tr('Crew note (optional)') }}">
+                <button class="btn small primary">{{ tr("Dispatch") }}</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    {% endif %}
+  {% endif %}
+</section>
+{% endblock %}

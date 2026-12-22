@@ -75,6 +75,14 @@ def editable(e):
 EDIT_CLOSED = "This visit is closed: it can only be changed until 23:59 on the day it was closed."
 
 
+def open_visit(db, patient_id):
+    """The patient's open outpatient / ER visit of today (walk-in and ambulance patients are checked in there)."""
+    return db.execute("""SELECT * FROM encounters WHERE patient_id = ? AND status = 'Open'
+                         AND encounter_type IN ('OP', 'ER')
+                         AND date(encounter_at) = date('now', 'localtime') ORDER BY id DESC LIMIT 1""",
+                      (patient_id,)).fetchone()
+
+
 def get_encounter(eid):
     e = get_db().execute(
         """SELECT e.*, p.full_name AS patient_name, p.mrn, p.phone, p.date_of_birth, p.gender, p.allergies,

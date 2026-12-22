@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New transport request") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("New transport request") }}</h1>
+    <p class="muted">{{ tr("Create an ambulance transport / transfer request. Dispatch is assigned from the board.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('ambulance.requests_list') }}">{{ tr("Requests") }}</a></div>
+</div>
+
+<form method="post" class="card form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="patient_id" value="{{ patient.id if patient else (form.get('patient_id') or '') }}">
+  <input type="hidden" name="encounter_id" value="{{ form.get('encounter_id') or '' }}">
+  <input type="hidden" name="admission_id" value="{{ form.get('admission_id') or '' }}">
+  <input type="hidden" name="icu_episode_id" value="{{ form.get('icu_episode_id') or '' }}">
+  <input type="hidden" name="nicu_episode_id" value="{{ form.get('nicu_episode_id') or '' }}">
+
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Source") }}<b class="star">*</b></label>
+      <select name="source" required>{% for s in sources %}<option value="{{ s }}" {% if s == form.get('source') %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+    </div>
+    <div class="fld"><label>{{ tr("Urgency") }}<b class="star">*</b></label>
+      <select name="urgency" required>{% for u in urgencies %}<option value="{{ u }}" {% if u == (form.get('urgency') or 'Routine') %}selected{% endif %}>{{ tr(u) }}</option>{% endfor %}</select>
+    </div>
+    <div class="fld"><label>{{ tr("Level needed") }}<b class="star">*</b></label>
+      <select name="level_needed" required>{% for l in levels %}<option value="{{ l }}" {% if l == (form.get('level_needed') or 'BLS') %}selected{% endif %}>{{ tr(l) }}</option>{% endfor %}</select>
+    </div>
+    <div class="fld"><label>{{ tr("Patient") }}</label>
+      <input value="{{ (patient.full_name ~ ' (' ~ (patient.mrn or '') ~ ')') if patient else tr('Unidentified / not linked') }}" readonly>
+      <p class="small muted">{{ tr("To link a patient, open this form from the clinical screen or pass patient_id.") }}</p>
+    </div>
+    <div class="fld"><label>{{ tr("From location") }}<b class="star">*</b></label><input name="from_location" maxlength="200" value="{{ form.get('from_location') or '' }}" required></div>
+    <div class="fld"><label>{{ tr("To location / destination") }}<b class="star">*</b></label><input name="to_location" maxlength="200" value="{{ form.get('to_location') or '' }}" required></div>
+    <div class="fld"><label>{{ tr("MRC / EHALA reference") }}</label><input name="mrc_ehala_ref" maxlength="60" value="{{ form.get('mrc_ehala_ref') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Life line 1937 confirmation") }}</label><input name="lifeline_1937" maxlength="60" value="{{ form.get('lifeline_1937') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Receiving physician") }}</label><input name="receiving_physician" maxlength="120" value="{{ form.get('receiving_physician') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Receiving acceptance time") }}</label><input name="receiving_accepted_at" maxlength="40" value="{{ form.get('receiving_accepted_at') or '' }}" placeholder="YYYY-MM-DD HH:MM"></div>
+    <div class="fld"><label>{{ tr("Consent (patient / relative)") }}</label><input name="consent_by" maxlength="120" value="{{ form.get('consent_by') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Reason if patient not stable") }}</label><input name="unstable_reason" maxlength="500" value="{{ form.get('unstable_reason') or '' }}"></div>
+  </div>
+
+  <fieldset class="fld">
+    <legend>{{ tr("Needs") }}</legend>
+    <label class="check"><input type="checkbox" name="need_oxygen" value="1" {% if form.get('need_oxygen') %}checked{% endif %}> {{ tr("Oxygen") }}</label>
+    <label class="check"><input type="checkbox" name="need_ventilator" value="1" {% if form.get('need_ventilator') %}checked{% endif %}> {{ tr("Ventilator") }}</label>
+    <label class="check"><input type="checkbox" name="need_incubator" value="1" {% if form.get('need_incubator') %}checked{% endif %}> {{ tr("Incubator") }}</label>
+    <label class="check"><input type="checkbox" name="need_isolation" value="1" {% if form.get('need_isolation') %}checked{% endif %}> {{ tr("Isolation") }}</label>
+  </fieldset>
+
+  <div class="fld"><label>{{ tr("Notes") }}</label><textarea name="note" rows="3" maxlength="1000">{{ form.get('note') or '' }}</textarea></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Create request") }}</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Crew rosters") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Crew rosters") }}</h1>
+    <p class="muted">{{ tr("Assign the crew per vehicle and shift. Dispatch takes the vehicle's crew for the current shift.") }}</p>
+  </div>
+  <div class="actions">
+    {% if can('ambulance', 'create') %}<a class="btn primary" href="{{ url_for('ambulance.roster_new') }}">{{ tr("New roster") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('ambulance.crew') }}">{{ tr("EMS crew") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <label class="small muted" for="day">{{ tr("Shift date") }}</label>
+  <input id="day" type="date" name="date" value="{{ day }}">
+  <button class="btn">{{ tr("Show") }}</button>
+  <span class="small muted">{{ tr("Current shift") }}: {{ tr(current_shift) }}</span>
+</form>
+
+<section class="card">
+  <h2>{{ tr("Rosters for %(day)s", day=day) }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Roster no.") }}</th><th>{{ tr("Vehicle") }}</th><th>{{ tr("Shift") }}</th>
+      <th>{{ tr("Crew") }}</th><th>{{ tr("Covers vehicle level") }}</th><th>{{ tr("Status") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for x in rows %}
+      {% set r = x.r %}
+      <tr class="{{ 'inactive' if r.status != 'Active' }}">
+        <td class="mono"><strong>{{ r.roster_no }}</strong>{% if r.note %}<div class="small muted">{{ r.note }}</div>{% endif %}</td>
+        <td><span class="mono">{{ r.vehicle_code }}</span> {{ r.plate_no }}<div class="small muted">{{ tr(r.service_level) }}{% if r.has_incubator %} · {{ tr("Incubator") }}{% endif %}</div></td>
+        <td>{{ tr(r.shift) }}</td>
+        <td class="small">
+          {% for m in x.members %}
+            <div>{{ m.full_name }} <span class="muted">({{ tr(m.crew_role) }}{% if m.icu_nurse %}, {{ tr("ICU nurse") }}{% endif %}{% if m.nicu_nurse %}, {{ tr("NICU nurse") }}{% endif %})</span>
+              {% if m.override_reason %}<span class="badge s-cancelled" title="{{ m.override_reason }}">{{ tr("Override") }}</span>{% endif %}</div>
+          {% else %}<span class="muted">{{ tr("No crew assigned.") }}</span>{% endfor %}
+        </td>
+        <td class="small">{% if r.status != 'Active' %}<span class="muted">{{ tr("Cancelled") }}</span>{% elif x.problem %}<span class="badge s-cancelled">{{ tr("Gap") }}</span> <span class="muted">{{ tr(x.problem) }}</span>{% else %}<span class="badge s-completed">{{ tr("Covered") }}</span>{% endif %}</td>
+        <td>{{ r.status }}</td>
+        <td class="nowrap">
+          {% if can('ambulance', 'edit') and r.status == 'Active' %}
+          <a class="btn small ghost" href="{{ url_for('ambulance.roster_edit', sid=r.id) }}">{{ tr("Edit") }}</a>
+          <form method="post" action="{{ url_for('ambulance.roster_cancel', sid=r.id) }}" class="inline">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn small" data-confirm="{{ tr('Cancel this roster?') }}">{{ tr("Cancel") }}</button>
+          </form>
+          {% endif %}
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No crew rosters for this date.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

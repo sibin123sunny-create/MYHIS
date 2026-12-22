@@ -17,6 +17,7 @@ from datetime import date
 
 from flask import abort, flash, g, redirect, render_template, request, url_for
 
+from .billing import bill_order
 from .db import audit, finite_float, get_db
 from .errors import RuleError
 from .modules import can, requires
@@ -229,16 +230,6 @@ def session_bill(db, s, e):
     db.execute("UPDATE dialysis_sessions SET bill_id = ? WHERE id = ?", (bid, s["id"]))
     audit("create", "bill", bid)
     return bid, db.execute("SELECT bill_no FROM bills WHERE id = ?", (bid,)).fetchone()[0]
-
-
-def bill_order(db, bid, oid):
-    o = db.execute("SELECT o.*, s.sbs_code FROM service_orders o LEFT JOIN services s ON s.id = o.service_id WHERE o.id = ?",
-                   (oid,)).fetchone()
-    db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount, order_id, code_system, item_code)
-                  VALUES (?, 'order', ?, ?, ?, ?, ?, ?, ?)""",
-               (bid, f"{o['category_name']} – {o['service_name']} ({o['service_code']})", o["qty"], o["rate"], o["amount"], oid,
-                "SBS" if o["sbs_code"] else None, o["sbs_code"]))
-    db.execute("UPDATE service_orders SET bill_id = ? WHERE id = ?", (bid, oid))
 
 
 def charge_session(db, sid):

@@ -29,8 +29,15 @@
       <div class="fld"><label>{{ tr("Model year") }}</label><input type="number" name="model_year" min="1980" max="2100" value="{{ current.get('model_year') or '' }}"></div>
       <div class="fld"><label>{{ tr("Base") }}</label><input name="base" maxlength="80" value="{{ current.get('base') or '' }}"></div>
       <div class="fld"><label>{{ tr("Capacity") }}</label><input type="number" name="capacity" min="1" max="12" value="{{ current.get('capacity') or 1 }}"></div>
+      <div class="fld"><label>{{ tr("Service level") }}</label>
+        <select name="service_level">{% for l in ['BLS','ALS','Critical care'] %}<option value="{{ l }}" {% if l == (current.get('service_level') or 'BLS') %}selected{% endif %}>{{ tr(l) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label class="small"><input type="checkbox" name="has_incubator" value="1" {{ 'checked' if current.get('has_incubator') else '' }}> {{ tr("Incubator on board") }}</label></div>
       <div class="fld"><label>{{ tr("Registration expiry") }}</label><input type="date" name="registration_expiry" value="{{ current.get('registration_expiry') or '' }}"></div>
       <div class="fld"><label>{{ tr("Insurance expiry") }}</label><input type="date" name="insurance_expiry" value="{{ current.get('insurance_expiry') or '' }}"></div>
+      <div class="fld"><label>{{ tr("MVPI inspection expiry") }}</label><input type="date" name="mvpi_expiry" value="{{ current.get('mvpi_expiry') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Operating permit expiry") }}</label><input type="date" name="operating_permit_expiry" value="{{ current.get('operating_permit_expiry') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Odometer (km)") }}</label><input type="number" name="odometer_km" min="0" value="{{ current.get('odometer_km') or 0 }}"></div>
       <div class="fld"><label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if current.get('active') else '' }}> {{ tr("Active") }}</label></div>
       <div class="fld span2"><label>{{ tr("Notes") }}</label><textarea name="notes" rows="2" maxlength="1000">{{ current.get('notes') or '' }}</textarea></div>
     </div>

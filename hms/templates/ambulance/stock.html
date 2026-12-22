@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Vehicle stock") }} · {{ vehicle.code }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Vehicle stock") }} <span class="mono">{{ vehicle.code }}</span></h1>
+    <p class="muted">{{ vehicle.plate_no }} · {{ tr("Medicines and consumables carried in the ambulance sub-store.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.vehicle', vid=vehicle.id) }}">{{ tr("Back to Vehicle") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Stock sub-store") }}</h2>
+  {% if store %}
+  <dl class="kv">
+    <dt>{{ tr("Store") }}</dt><dd>{{ store.name }} <span class="mono muted">{{ store.code or '' }}</span></dd>
+    <dt>{{ tr("Main store") }}</dt><dd>{{ store.main_name or '–' }}</dd>
+  </dl>
+  {% else %}
+  <p class="muted">{{ tr("This vehicle has no stock sub-store yet. Create one to carry and track its medicines and consumables.") }}</p>
+  {% if main and can('ambulance', 'edit') %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="create">
+    <div class="form-actions"><button class="btn primary">{{ tr("Create stock sub-store") }}</button></div>
+  </form>
+  {% elif not main %}<p class="small muted">{{ tr("No main store is set up (Master → Stores & Taxes).") }}</p>{% endif %}
+  {% endif %}
+</section>
+
+{% if store %}
+{% if can('ambulance', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Restock from the main store") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="restock">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Item") }}<b class="star">*</b></label>
+        <select name="item_id" required><option value="">{{ tr("Choose an item") }}</option>
+          {% for x in items %}<option value="{{ x.id }}">{{ x.brand_name }} ({{ '%g'|format(x.qty) }} {{ x.uom or '' }} {{ tr("in the main store") }})</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Quantity") }}<b class="star">*</b></label><input type="number" name="qty" min="1" max="1000" step="0.01" required></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Move to the vehicle") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("In the vehicle store") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Item") }}</th><th>{{ tr("Type") }}</th><th class="right">{{ tr("Quantity") }}</th>
+      <th class="right">{{ tr("Expired") }}</th><th>{{ tr("Next expiry") }}</th>
+    </tr></thead>
+    <tbody>
+    {% for x in levels %}
+      {% if x.qty > 0 %}
+      <tr>
+        <td>{{ x.brand_name }} <span class="small muted mono">{{ x.code or '' }}</span></td>
+        <td class="small">{{ tr(x.item_type) }}</td>
+        <td class="right">{{ '%g'|format(x.qty) }} {{ x.uom or '' }}</td>
+        <td class="right">{% if x.expired_qty %}<span class="badge s-cancelled">{{ '%g'|format(x.expired_qty) }}</span>{% else %}–{% endif %}</td>
+        <td class="small">{{ x.next_expiry or '–' }}{% if x.next_expiry and x.next_expiry <= day %}<span class="badge s-cancelled">{{ tr("Expired") }}</span>{% endif %}</td>
+      </tr>
+      {% endif %}
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("The vehicle store is empty. Restock it from the main store.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Short checklist items") }}</h2>
+  <p class="small muted">{{ tr("Checklist lines linked to a stock item whose usable quantity is below the expected quantity.") }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Checklist item") }}</th><th>{{ tr("Stock item") }}</th><th class="right">{{ tr("Expected") }}</th><th class="right">{{ tr("Usable") }}</th></tr></thead>
+    <tbody>
+    {% for r in short %}
+      <tr>
+        <td>{{ r.text }}</td><td>{{ r.brand_name }}</td>
+        <td class="right">{{ r.expected_qty }}</td>
+        <td class="right"><span class="badge s-cancelled">{{ '%g'|format(r.have) }}</span></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">{{ tr("No linked checklist item is short.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if short and can('ambulance', 'edit') %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="request">
+    <div class="form-actions"><button class="btn primary">{{ tr("Request restock from the main store") }}</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Ambulance reports") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Ambulance reports") }}</h1>
+    <p class="muted">{{ data.start }} → {{ data.end }} · {{ tr("Response times, volumes, fleet use, crew hours and transfer quality.") }}</p>
+  </div>
+  <div class="actions">
+    {% if can('ambulance', 'print') %}
+    <a class="btn ghost" href="{{ url_for('ambulance.reports_csv', start=data.start, end=data.end) }}">{{ tr("Export CSV") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.reports_print', start=data.start, end=data.end) }}">{{ tr("Print") }}</a>
+    {% endif %}
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <label class="small muted" for="start">{{ tr("From") }}</label>
+  <input id="start" type="date" name="start" value="{{ data.start }}">
+  <label class="small muted" for="end">{{ tr("To") }}</label>
+  <input id="end" type="date" name="end" value="{{ data.end }}">
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <h2>{{ tr("Response and trip times") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Measure") }}</th><th class="right">{{ tr("Recorded") }}</th><th class="right">{{ tr("Average (min)") }}</th><th class="right">{{ tr("Median (min)") }}</th></tr></thead>
+    <tbody>
+    {% for x in data.times %}
+      <tr><td>{{ tr(x.label) }}</td><td class="right">{{ x.n }}</td><td class="right">{{ x.avg }}</td><td class="right">{{ x.median }}</td></tr>
+    {% endfor %}
+      <tr><td>{{ tr(data.lifesaving.label) }}</td><td class="right">{{ data.lifesaving.n }}</td><td class="right" colspan="2">{{ data.lifesaving.pct }} %</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Volumes") }}</h2>
+  <div class="fgrid">
+    <div>
+      <h3>{{ tr("By level") }}</h3>
+      <ul class="plain">{% for k, n in data.levels %}<li>{{ tr(k or 'BLS') }}: <strong>{{ n }}</strong></li>{% else %}<li class="muted">{{ tr("No trips.") }}</li>{% endfor %}</ul>
+    </div>
+    <div>
+      <h3>{{ tr("By source") }}</h3>
+      <ul class="plain">{% for k, n in data.sources %}<li>{{ tr(k) }}: <strong>{{ n }}</strong></li>{% else %}<li class="muted">{{ tr("No trips.") }}</li>{% endfor %}</ul>
+    </div>
+    <div>
+      <h3>{{ tr("By destination") }}</h3>
+      <ul class="plain">{% for k, n in data.destinations %}<li>{{ k }}: <strong>{{ n }}</strong></li>{% else %}<li class="muted">{{ tr("No trips.") }}</li>{% endfor %}</ul>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Cancellations and diversions") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Status") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("1937 reference") }}</th><th class="right">{{ tr("Trips") }}</th></tr></thead>
+    <tbody>
+    {% for c in data.cancelled %}<tr><td>{{ tr("Cancelled") }}</td><td>{{ c.reason or '–' }}</td><td>–</td><td class="right">{{ c.n }}</td></tr>{% endfor %}
+    {% for c in data.diverted %}<tr><td>{{ tr("Diverted") }}</td><td>{{ c.reason or '–' }}</td><td class="mono">{{ c.ref or '–' }}</td><td class="right">{{ c.n }}</td></tr>{% endfor %}
+    {% if not data.cancelled and not data.diverted %}<tr><td colspan="4" class="muted">{{ tr("None in this period.") }}</td></tr>{% endif %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Fleet") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Vehicle") }}</th><th class="right">{{ tr("Trips") }}</th><th class="right">{{ tr("Busy hours") }}</th>
+      <th class="right">{{ tr("Utilisation %") }}</th><th class="right">{{ tr("Readiness %") }}</th>
+      <th class="right">{{ tr("Downtime days") }}</th><th class="right">{{ tr("Fuel cost") }}</th>
+      <th class="right">{{ tr("Maintenance cost") }}</th><th class="right">{{ tr("Km covered") }}</th>
+      <th class="right">{{ tr("Cost per km") }}</th></tr></thead>
+    <tbody>
+    {% for f in data.fleet %}
+      <tr><td class="mono">{{ f.code }}</td><td class="right">{{ f.trips }}</td><td class="right">{{ f.busy_hours }}</td>
+        <td class="right">{{ f.utilisation }}</td><td class="right">{{ f.readiness if f.readiness is not none else '–' }}</td>
+        <td class="right">{{ f.downtime_days }}</td><td class="right">{{ '%.2f'|format(f.fuel_cost) }}</td>
+        <td class="right">{{ '%.2f'|format(f.maint_cost) }}</td><td class="right">{{ f.km or '–' }}</td>
+        <td class="right">{{ '%.2f'|format(f.cost_per_km) if f.cost_per_km is not none else '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="10" class="muted">{{ tr("No active vehicles.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="small muted">{{ tr("Utilisation is busy trip hours over the calendar hours of the period; readiness is passed checks over all checks; cost per km uses fuel and maintenance cost over the odometer span of the fuel entries.") }}</p>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Crew hours") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Crew member") }}</th><th class="right">{{ tr("Shifts") }}</th><th class="right">{{ tr("Hours (8 per shift)") }}</th></tr></thead>
+    <tbody>
+    {% for c in data.crew %}
+      <tr><td>{{ c.name }}</td><td class="right">{{ c.shifts }}</td><td class="right">{{ c.hours }}</td></tr>
+    {% else %}
+      <tr><td colspan="3" class="muted">{{ tr("No rosters in this period.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Quality: deterioration during transfer") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Trip") }}</th><th>{{ tr("Record") }}</th><th>{{ tr("Detail") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>
+    {% for e in data.deterioration %}
+      <tr><td class="nowrap small">{{ e.occurred_at[:16] }}</td><td class="mono">{{ e.trip_no }}</td><td class="mono">{{ e.record_no }}</td>
+        <td>{{ e.detail }}</td><td class="small">{{ e.by_name or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No deterioration events in this period.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -391,6 +391,12 @@ def variable_texts():
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | set(_amb.VEHICLE_TYPES) | set(_amb.VEHICLE_STATUSES) | set(_amb.SECTIONS)
                 | set(_amb.SHIFTS) | set(_amb.LINE_RESULTS) | set(_amb.CHECK_RESULTS)
+                | set(_amb.SERVICE_LEVELS) | set(_amb.URGENCIES) | set(_amb.REQUEST_SOURCES)
+                | set(_amb.REQUEST_STATUSES) | set(_amb.TRIP_STATUSES) | set(_amb.EMS_ROLES)
+                | set(_amb.CREW_ROLES) | set(_amb.CERT_CODES) | set(_amb.ROSTER_STATUSES)
+                | set(_amb.TRANSFER_STATUSES) | set(_amb.RSTP_LEVELS) | set(_amb.TRANSFER_KINDS)
+                | set(_amb.CONSCIOUSNESS) | set(_amb.OXYGEN_SOURCE) | set(_amb.TRANSFER_CHECKLIST)
+                | set(_amb.MAINT_KINDS) | set(_amb.WO_STATUSES) | set(_amb.DISINFECTION_METHODS)
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return (screen_value_texts() | {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}

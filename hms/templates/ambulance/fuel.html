@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Fuel log") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Fuel log") }}</h1>
+    <p class="muted">{{ tr("Fuel filled per vehicle, with the odometer reading so the cost per km stays honest.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.maintenance') }}">{{ tr("Fleet maintenance") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+{% if can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Add fuel entry") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Vehicle") }}<b class="star">*</b></label>
+        <select name="vehicle_id" required><option value="">{{ tr("Choose a vehicle") }}</option>
+          {% for v in vehicles %}<option value="{{ v.id }}">{{ v.code }} · {{ v.plate_no }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Filled at") }}<b class="star">*</b></label><input type="datetime-local" name="filled_at" required></div>
+      <div class="fld"><label>{{ tr("Litres") }}<b class="star">*</b></label><input type="number" name="litres" min="0.01" max="5000" step="0.01" required></div>
+      <div class="fld"><label>{{ tr("Cost") }}</label><input type="number" name="cost" min="0" step="0.01"></div>
+      <div class="fld"><label>{{ tr("Odometer (km)") }}</label><input type="number" name="odometer_km" min="0"></div>
+      <div class="fld"><label>{{ tr("Station") }}</label><input name="station" maxlength="120"></div>
+      <div class="fld"><label>{{ tr("Card / receipt no.") }}</label><input name="card_ref" maxlength="60"></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save fuel entry") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Cost per km") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Vehicle") }}</th><th class="right">{{ tr("Litres") }}</th><th class="right">{{ tr("Cost") }}</th>
+      <th class="right">{{ tr("Km covered") }}</th><th class="right">{{ tr("Cost per km") }}</th></tr></thead>
+    <tbody>
+    {% for code, x in summary.items() %}
+      <tr><td class="mono">{{ code }}</td><td class="right">{{ '%.2f'|format(x.litres) }}</td>
+        <td class="right">{{ '%.2f'|format(x.cost) }}</td><td class="right">{{ x.km or '–' }}</td>
+        <td class="right">{{ '%.2f'|format(x.per_km) if x.per_km else '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No fuel entries yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Fuel entries") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Filled at") }}</th><th>{{ tr("Vehicle") }}</th><th class="right">{{ tr("Litres") }}</th>
+      <th class="right">{{ tr("Cost") }}</th><th>{{ tr("Odometer") }}</th><th>{{ tr("Station") }}</th>
+      <th>{{ tr("Card / receipt no.") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td class="nowrap">{{ r.filled_at[:16] }}</td><td class="mono">{{ r.vehicle_code }}</td>
+        <td class="right">{{ '%.2f'|format(r.litres) }}</td><td class="right">{{ '%.2f'|format(r.cost) }}</td>
+        <td>{{ r.odometer_km if r.odometer_km is not none else '–' }}</td><td>{{ r.station or '–' }}</td>
+        <td class="mono small">{{ r.card_ref or '–' }}</td><td class="small">{{ r.by_name or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No fuel entries yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

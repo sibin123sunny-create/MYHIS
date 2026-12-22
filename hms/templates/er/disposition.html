@@ -17,6 +17,32 @@
     {% for d, need in dispositions.items() %}<label class="check"><input type="radio" name="disposition" value="{{ d }}" required> <strong>{{ tr(d) }}</strong> <span class="small muted">– {{ tr(need) }}</span></label>{% endfor %}
   </fieldset>
   <label><span>{{ tr("Note") }}<b class="star">*</b></span><textarea name="note" rows="3" maxlength="500" required></textarea></label>
+
+  <details class="card" style="margin-top:.5rem;">
+    <summary>{{ tr("Ambulance transfer details (if transferred out)") }}</summary>
+    <div class="fgrid" style="margin-top:.5rem;">
+      <div class="fld"><label>{{ tr("Destination / receiving hospital") }}<input name="to_location" maxlength="200"></label></div>
+      <div class="fld"><label>{{ tr("Ambulance urgency") }}
+        <select name="amb_urgency"><option value="Life-saving < 24 h">{{ tr("Life-saving < 24 h") }}</option><option value="Urgent" selected>{{ tr("Urgent") }}</option><option value="Routine">{{ tr("Routine") }}</option></select>
+      </label></div>
+      <div class="fld"><label>{{ tr("Level needed") }}
+        <select name="amb_level"><option value="BLS" selected>{{ tr("BLS") }}</option><option value="ALS">{{ tr("ALS") }}</option><option value="Critical care">{{ tr("Critical care") }}</option></select>
+      </label></div>
+      <div class="fld"><label>{{ tr("MRC / EHALA reference") }}<input name="mrc_ehala_ref" maxlength="60"></label></div>
+      <div class="fld"><label>{{ tr("Life line 1937 confirmation") }}<input name="lifeline_1937" maxlength="60"></label></div>
+      <div class="fld"><label>{{ tr("Receiving physician") }}<input name="receiving_physician" maxlength="120"></label></div>
+      <div class="fld"><label>{{ tr("Consent (patient / relative)") }}<input name="consent_by" maxlength="120"></label></div>
+      <div class="fld"><label>{{ tr("Reason if patient not stable") }}<input name="unstable_reason" maxlength="300"></label></div>
+    </div>
+    <div class="checks" style="margin-top:.5rem;">
+      <label class="check"><input type="checkbox" name="need_oxygen" value="1"> {{ tr("Oxygen") }}</label>
+      <label class="check"><input type="checkbox" name="need_ventilator" value="1"> {{ tr("Ventilator") }}</label>
+      <label class="check"><input type="checkbox" name="need_incubator" value="1"> {{ tr("Incubator") }}</label>
+      <label class="check"><input type="checkbox" name="need_isolation" value="1"> {{ tr("Isolation") }}</label>
+    </div>
+    <p class="small muted">{{ tr("When disposition is Transferred out, a transport request is created automatically.") }}</p>
+  </details>
+
   <p class="small muted">{{ tr("To admit:") }} <a href="{{ url_for('emr.chart', pid=p.id, eid=e.id) }}">{{ tr("request admission on the chart") }}</a> {{ tr("(priority Emergency); ADT admits from the request. Deceased also sets the patient's status to Deceased.") }}</p>
   <div class="form-actions"><button class="btn primary" data-confirm="{{ tr('Close the ER visit with this disposition?') }}">{{ tr("Record disposition and close visit") }}</button></div>
 </form>

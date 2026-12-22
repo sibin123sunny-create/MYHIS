@@ -12,6 +12,7 @@
       <a class="btn primary" href="{{ url_for('ambulance.check_new', vid=vehicle.id) }}">{{ tr("New check") }}</a>
     {% endif %}
     <a class="btn ghost" href="{{ url_for('ambulance.checks', vid=vehicle.id) }}">{{ tr("Readiness checks") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.vehicle_stock', vid=vehicle.id) }}">{{ tr("Vehicle stock") }}</a>
     <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("← Fleet") }}</a>
   </div>
 </div>
@@ -31,11 +32,74 @@
     <dt>{{ tr("Make / model") }}</dt><dd>{{ vehicle.make or '—' }} {{ vehicle.model or '' }}{% if vehicle.model_year %} ({{ vehicle.model_year }}){% endif %}</dd>
     <dt>{{ tr("Base") }}</dt><dd>{{ vehicle.base or '—' }}</dd>
     <dt>{{ tr("Capacity") }}</dt><dd>{{ vehicle.capacity }}</dd>
+    <dt>{{ tr("Service level") }}</dt><dd>{{ tr(vehicle.service_level or 'BLS') }}{% if vehicle.has_incubator %} · {{ tr("Incubator on board") }}{% endif %}</dd>
     <dt>{{ tr("Status") }}</dt><dd>{{ status_badge(vehicle.status) }}</dd>
+    <dt>{{ tr("Odometer (km)") }}</dt><dd>{{ vehicle.odometer_km or 0 }}</dd>
     <dt>{{ tr("Registration expiry") }}</dt><dd>{{ vehicle.registration_expiry or '—' }}</dd>
     <dt>{{ tr("Insurance expiry") }}</dt><dd>{{ vehicle.insurance_expiry or '—' }}</dd>
+    <dt>{{ tr("MVPI inspection expiry") }}</dt><dd>{{ vehicle.mvpi_expiry or '—' }}</dd>
+    <dt>{{ tr("Operating permit expiry") }}</dt><dd>{{ vehicle.operating_permit_expiry or '—' }}</dd>
     <dt>{{ tr("Notes") }}</dt><dd>{{ vehicle.notes or '—' }}</dd>
   </dl>
+</section>
+
+{% if vehicle.needs_disinfection %}
+<section class="card">
+  <h2>{{ tr("Terminal disinfection needed") }}</h2>
+  <p class="flash warning">{{ tr("This vehicle carried an isolation patient. Record the terminal disinfection before it is dispatched again.") }}</p>
+  {% if can('ambulance', 'edit') %}
+  <form method="post" action="{{ url_for('ambulance.vehicle_disinfect', vid=vehicle.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Method") }}</label>
+        <select name="method">{% for m in disinfection_methods %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record disinfection") }}</button></div>
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Maintenance") }}</h2>
+  {% if due %}<p class="flash warning">{{ tr("Maintenance is due:") }}
+    {% for p in due %}{{ p.title }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Plan") }}</th><th>{{ tr("Every km") }}</th><th>{{ tr("Every days") }}</th><th>{{ tr("Last service") }}</th></tr></thead>
+    <tbody>
+    {% for p in plans %}
+      <tr><td>{{ p.title }}</td><td>{{ p.interval_km or '–' }}</td><td>{{ p.interval_days or '–' }}</td><td>{{ p.last_at or '–' }}{% if p.last_km is not none %} · {{ p.last_km }} km{% endif %}</td></tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">{{ tr("No maintenance plan for this vehicle.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Work order") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Title") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Cost") }}</th></tr></thead>
+    <tbody>
+    {% for w in work_orders %}
+      <tr><td class="mono">{{ w.wo_no }}</td><td>{{ tr(w.kind) }}</td><td>{{ w.title }}</td><td>{{ status_badge(w.status) }}</td><td>{{ '%.2f'|format(w.cost) }}</td></tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No work orders for this vehicle.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <a class="btn small ghost" href="{{ url_for('ambulance.maintenance') }}">{{ tr("Open maintenance") }}</a>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Disinfection history") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Method") }}</th><th>{{ tr("By") }}</th><th>{{ tr("Note") }}</th></tr></thead>
+    <tbody>
+    {% for d in disinfections %}
+      <tr><td class="nowrap">{{ d.done_at[:16] }}</td><td>{{ tr(d.method or '') }}</td><td>{{ d.by_name or '–' }}</td><td>{{ d.note or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="4" class="muted">{{ tr("No disinfection recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
 </section>
 
 <section class="card">

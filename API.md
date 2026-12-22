@@ -971,6 +971,28 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ambulance/check/<int:cid>` | `ambulance.check_view` | ambulance | Saved check with snapshot lines; old checks stay truthful after master items are edited or deactivated. |
 | GET | `/ambulance/check/<int:cid>/print` | `ambulance.check_print` | ambulance (print) | Printable readiness-check sheet with signature lines (audited). |
 | GET,POST | `/ambulance/checklist` | `ambulance.checklist` | ambulance (POST `create` or `edit`) | Maintain the shared shift-check lines (section, text, expected quantity, sort, active). |
+| GET | `/ambulance/requests` | `ambulance.requests_list` | ambulance | Transport requests (AMB-2): filter by status/search; shows linked trip/vehicle. |
+| GET,POST | `/ambulance/requests/new` | `ambulance.request_new` | ambulance (POST `create`) | Create a transport request (source, urgency, BLS/ALS/critical-care level, from/to, EHALA/1937, receiving/consent, needs). Patient/encounter/admission links may be prefilled. |
+| GET | `/ambulance/request/<int:rid>` | `ambulance.request_view` | ambulance | Request detail with dispatch controls and trip timeline. |
+| POST | `/ambulance/request/<int:rid>/dispatch` | `ambulance.request_dispatch` | ambulance (edit) | Dispatch a waiting request to a vehicle. Refused unless vehicle is active, Available, not on another trip, latest readiness check is Pass, and service level covers the request. Sets trip (AMT) Dispatched and vehicle On trip. |
+| POST | `/ambulance/trip/<int:tid>/status` | `ambulance.trip_status` | ambulance (edit) | Advance a trip (Dispatched ? At pick-up ? Patient loaded ? Arrived ? Handover done ? Back in service) or Cancel/Divert (reason required; diversion records 1937 ref). Critical care can't reach Patient loaded on an incomplete checklist; Handover done needs the signed ePCR handover. Back in service posts the transport charge and frees the vehicle when no other active trip remains. |
+| GET | `/ambulance/board` | `ambulance.board` | ambulance | Dispatch board: waiting requests by urgency/waiting time and vehicles with latest readiness result/current trip. |
+| GET,POST | `/ambulance/crew` | `ambulance.crew` | ambulance (POST `create` or `edit`) | EMS staff profiles: employee, role (Driver/EMT/Paramedic/Nurse/Physician), ICU/NICU flags, driver licence, SCFHS licence and HR certificate (BLS/ACLS/PALS/NRP) status; competence summary per employee. |
+| GET | `/ambulance/rosters` | `ambulance.rosters` | ambulance | Crew rosters for a date: each vehicle/shift shows the crew and whether it covers the vehicle's level. |
+| GET,POST | `/ambulance/rosters/new` | `ambulance.roster_new` | ambulance (POST `create`) | Create a shift roster: pick vehicle/date/shift and crew members; expired licences/certificates block unless an EMS supervisor overrides with a reason (audited). |
+| GET,POST | `/ambulance/rosters/<int:sid>/edit` | `ambulance.roster_edit` | ambulance (POST `edit`) | Edit a shift roster. |
+| POST | `/ambulance/rosters/<int:sid>/cancel` | `ambulance.roster_cancel` | ambulance (edit) | Cancel a roster. |
+| GET,POST | `/ambulance/trip/<int:tid>/record` | `ambulance.transfer_record` | ambulance (POST `create`/`edit`) | Patient care record (ePCR) for a trip: IFCT pre-transfer checklist with oxygen sufficiency, RSTP score / suggested level, en-route NEWS2 observations (incubator temperature for neonatal), medicines with witness, events and the ISBAR / ATMIST handover signature. Critical care can't depart on an incomplete checklist; Handover done needs the signed handover. |
+| GET | `/ambulance/trip/<int:tid>/record/print` | `ambulance.transfer_record_print` | ambulance (print) | Printable ePCR (checklist, observations, medicines, events, handover); audited. |
+| GET,POST | `/ambulance/vehicle/<int:vid>/stock` | `ambulance.vehicle_stock` | ambulance (POST `edit`) | Vehicle stock sub-store: create / link it, stock levels with expiry flags, restock transfers from the main store, and a restock request for short linked checklist items. |
+| POST | `/ambulance/trip/<int:tid>/charge` | `ambulance.trip_charge` | ambulance (edit) | Retry posting the transport service of a completed trip when it could not be charged automatically. |
+| GET,POST | `/ambulance/maintenance` | `ambulance.maintenance` | ambulance (POST `create` / `edit`) | Preventive plans by km / days and work orders; an open work order takes the vehicle out of service, completing or cancelling it updates the plan and frees the vehicle. |
+| GET,POST | `/ambulance/fuel` | `ambulance.fuel` | ambulance (POST `create`) | Fuel log (litres, cost, odometer, station, card / receipt) with the cost per km per vehicle; the odometer can only increase. |
+| GET,POST | `/ambulance/accidents` | `ambulance.accidents` | ambulance (POST `create`) | Ambulance accidents (Najm reference, location, damage, injuries, driver, harm); each also opens a Quality incident. |
+| POST | `/ambulance/vehicle/<int:vid>/disinfect` | `ambulance.vehicle_disinfect` | ambulance (edit) | Record the terminal disinfection after a trip with an isolation patient and clear the dispatch block. |
+| GET | `/ambulance/reports` | `ambulance.reports` | ambulance | KPIs for a date range: response / trip times, life-saving within 24 h, volumes by level / source / destination, cancellations and diversions, fleet utilisation / readiness / downtime / cost per km, crew hours and deterioration during transfer. |
+| GET | `/ambulance/reports/print` | `ambulance.reports_print` | ambulance (print) | Printable ambulance KPI report (audited). |
+| GET | `/ambulance/reports/export.csv` | `ambulance.reports_csv` | ambulance (print) | CSV export of the same KPIs (formula-safe, audited). |
 
 #### Dietary & Nutrition
 

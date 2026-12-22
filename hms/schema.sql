@@ -1,4 +1,4 @@
-PRAGMA foreign_keys = ON;
+﻿PRAGMA foreign_keys = ON;
 
 -- Employees (shown as "Employees" in the app). An employee may or may not have a system
 -- login: username/password_hash are NULL when can_login = 0.
@@ -6347,6 +6347,9 @@ CREATE TABLE IF NOT EXISTS amb_vehicles (
     model_year         INTEGER,
     base               TEXT,
     capacity           INTEGER NOT NULL DEFAULT 1,
+    service_level      TEXT    NOT NULL DEFAULT 'BLS'
+                         CHECK (service_level IN ('BLS', 'ALS', 'Critical care')),
+    has_incubator      INTEGER NOT NULL DEFAULT 0,                 -- AMB-3: neonatal transfers need the incubator
     status             TEXT    NOT NULL DEFAULT 'Available'
                        CHECK (status IN ('Available', 'On trip', 'Out of service', 'Decommissioned')),
     registration_expiry TEXT,
@@ -6402,3 +6405,285 @@ CREATE TABLE IF NOT EXISTS amb_check_lines (
     note          TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_amb_check_lines_check_id ON amb_check_lines(check_id);
+
+-- AMB-2: transport requests and dispatch (trip timestamps move vehicle status).
+CREATE TABLE IF NOT EXISTS amb_requests (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no        TEXT    NOT NULL UNIQUE,                     -- AMR2026000001
+    source            TEXT    NOT NULL CHECK (source IN ('ER transfer out', 'ICU transfer', 'NICU transfer', 'IP transfer', 'Inpatient discharge', 'Inbound referral', 'Intra-campus', 'Event standby')),
+    urgency           TEXT    NOT NULL DEFAULT 'Routine' CHECK (urgency IN ('Life-saving < 24 h', 'Urgent', 'Routine')),
+    level_needed      TEXT    NOT NULL DEFAULT 'BLS' CHECK (level_needed IN ('BLS', 'ALS', 'Critical care')),
+    status            TEXT    NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested', 'Dispatched', 'Completed', 'Cancelled', 'Diverted')),
+    patient_id        INTEGER REFERENCES patients(id),
+    encounter_id      INTEGER REFERENCES encounters(id),
+    admission_id      INTEGER REFERENCES admissions(id),
+    icu_episode_id    INTEGER,
+    nicu_episode_id   INTEGER,
+    from_location     TEXT,
+    to_location       TEXT,
+    mrc_ehala_ref     TEXT,
+    lifeline_1937     TEXT,
+    receiving_physician TEXT,
+    receiving_accepted_at TEXT,
+    consent_by        TEXT,
+    unstable_reason   TEXT,
+    need_oxygen       INTEGER NOT NULL DEFAULT 0,
+    need_ventilator   INTEGER NOT NULL DEFAULT 0,
+    need_incubator    INTEGER NOT NULL DEFAULT 0,
+    need_isolation    INTEGER NOT NULL DEFAULT 0,
+    note              TEXT,
+    requested_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by      INTEGER REFERENCES users(id),
+    updated_at        TEXT,
+    updated_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_requests_status ON amb_requests(status, urgency, requested_at);
+CREATE INDEX IF NOT EXISTS ix_amb_requests_patient ON amb_requests(patient_id);
+
+CREATE TABLE IF NOT EXISTS amb_trips (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    trip_no         TEXT    NOT NULL UNIQUE,                       -- AMT2026000001
+    request_id      INTEGER NOT NULL REFERENCES amb_requests(id),
+    vehicle_id      INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    status          TEXT    NOT NULL DEFAULT 'Dispatched' CHECK (status IN ('Dispatched', 'At pick-up', 'Patient loaded', 'Arrived', 'Handover done', 'Back in service', 'Cancelled', 'Diverted')),
+    dispatched_at   TEXT    NOT NULL,
+    at_pickup_at    TEXT,
+    loaded_at       TEXT,
+    arrived_at      TEXT,
+    handover_at     TEXT,
+    back_in_service_at TEXT,
+    cancelled_at    TEXT,
+    diverted_at     TEXT,
+    cancel_reason   TEXT,
+    divert_reason   TEXT,
+    divert_1937_ref TEXT,
+    crew_note       TEXT,
+    dispatched_by   INTEGER REFERENCES users(id),
+    updated_at      TEXT,
+    updated_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_trips_request ON amb_trips(request_id);
+CREATE INDEX IF NOT EXISTS ix_amb_trips_vehicle ON amb_trips(vehicle_id, status);
+CREATE INDEX IF NOT EXISTS ix_amb_trips_status ON amb_trips(status);
+
+-- AMB-3: EMS staff profiles, shift crew rosters (one roster per vehicle / date / shift) and the crew snapshot
+-- taken at dispatch. Competence is checked on the roster; an EMS supervisor may override with a reason.
+CREATE TABLE IF NOT EXISTS amb_staff (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id               INTEGER NOT NULL UNIQUE REFERENCES users(id),
+    ems_role              TEXT    NOT NULL CHECK (ems_role IN ('Driver', 'EMT', 'Paramedic', 'Nurse', 'Physician')),
+    icu_nurse             INTEGER NOT NULL DEFAULT 0,
+    nicu_nurse            INTEGER NOT NULL DEFAULT 0,
+    driver_licence_no     TEXT,
+    driver_licence_expiry TEXT,
+    active                INTEGER NOT NULL DEFAULT 1,
+    notes                 TEXT,
+    created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by            INTEGER REFERENCES users(id),
+    updated_at            TEXT,
+    updated_by            INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_staff_active ON amb_staff(active, ems_role);
+
+CREATE TABLE IF NOT EXISTS amb_crew_shifts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    roster_no   TEXT    NOT NULL UNIQUE,                           -- AMCR2026000001
+    vehicle_id  INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    shift_date  TEXT    NOT NULL,
+    shift       TEXT    NOT NULL CHECK (shift IN ('Morning', 'Afternoon', 'Night')),
+    status      TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Cancelled')),
+    note        TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by  INTEGER REFERENCES users(id),
+    updated_at  TEXT,
+    updated_by  INTEGER REFERENCES users(id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_amb_crew_shifts_slot ON amb_crew_shifts(vehicle_id, shift_date, shift)
+    WHERE status = 'Active';
+CREATE INDEX IF NOT EXISTS ix_amb_crew_shifts_lookup ON amb_crew_shifts(shift_date, shift, vehicle_id);
+
+CREATE TABLE IF NOT EXISTS amb_crew_members (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    shift_id        INTEGER NOT NULL REFERENCES amb_crew_shifts(id),
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    staff_id        INTEGER REFERENCES amb_staff(id),
+    full_name       TEXT    NOT NULL,                              -- snapshot at rostering
+    crew_role       TEXT    NOT NULL CHECK (crew_role IN ('Driver', 'EMT', 'Paramedic', 'Nurse', 'Physician')),
+    icu_nurse       INTEGER NOT NULL DEFAULT 0,
+    nicu_nurse      INTEGER NOT NULL DEFAULT 0,
+    override_reason TEXT,
+    override_by     INTEGER REFERENCES users(id),
+    override_at     TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_amb_crew_members_shift_id ON amb_crew_members(shift_id);
+
+CREATE TABLE IF NOT EXISTS amb_trip_crew (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    trip_id        INTEGER NOT NULL REFERENCES amb_trips(id),
+    crew_shift_id  INTEGER REFERENCES amb_crew_shifts(id),
+    user_id        INTEGER REFERENCES users(id),
+    full_name      TEXT    NOT NULL,
+    crew_role      TEXT    NOT NULL,
+    icu_nurse      INTEGER NOT NULL DEFAULT 0,
+    nicu_nurse     INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_amb_trip_crew_trip_id ON amb_trip_crew(trip_id);
+
+-- AMB-4: electronic patient care record (ePCR) per trip: pre-transfer checklist, en-route vitals,
+-- interventions, medicines, events and the structured handover.
+CREATE TABLE IF NOT EXISTS amb_transfer_records (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_no       TEXT    NOT NULL UNIQUE,                       -- AECR...
+    trip_id         INTEGER NOT NULL UNIQUE REFERENCES amb_trips(id),
+    status          TEXT    NOT NULL DEFAULT 'Started'
+                    CHECK (status IN ('Started', 'In transit', 'Completed')),
+    started_at      TEXT    NOT NULL,
+    departed_at     TEXT,
+    arrived_at      TEXT,
+    handed_over_at  TEXT,
+    closed_at       TEXT,
+    checklist       TEXT,                                          -- JSON array of {item, result, note}
+    checklist_complete INTEGER NOT NULL DEFAULT 0,
+    rstp_score      INTEGER,
+    rstp_level      TEXT,
+    oxygen_flow_lpm REAL,
+    oxygen_minutes  INTEGER,
+    oxygen_sufficient INTEGER NOT NULL DEFAULT 0,
+    incubator_temp_c REAL,                                         -- newborn transports
+    isbar           TEXT,                                          -- JSON
+    receiver_name   TEXT,
+    receiver_role   TEXT,
+    signed_at       TEXT,
+    signed_by       INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by      INTEGER REFERENCES users(id),
+    updated_at      TEXT,
+    updated_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_transfer_records_trip ON amb_transfer_records(trip_id);
+
+CREATE TABLE IF NOT EXISTS amb_transfer_vitals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id       INTEGER NOT NULL REFERENCES amb_transfer_records(id),
+    recorded_at     TEXT    NOT NULL,
+    resp_rate       INTEGER,
+    spo2            INTEGER,
+    oxygen          TEXT,                                          -- Air | Oxygen
+    bp_systolic     INTEGER,
+    pulse           INTEGER,
+    consciousness   TEXT,                                          -- Alert | New confusion | Voice | Pain | Unresponsive
+    temperature     REAL,
+    incubator_temp_c REAL,
+    news2_score     INTEGER,
+    news2_risk      TEXT,
+    recorded_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_transfer_vitals_record ON amb_transfer_vitals(record_id, recorded_at);
+
+CREATE TABLE IF NOT EXISTS amb_transfer_medicines (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id       INTEGER NOT NULL REFERENCES amb_transfer_records(id),
+    given_at        TEXT    NOT NULL,
+    medicine        TEXT    NOT NULL,
+    dose            TEXT,
+    route           TEXT,
+    given_by        INTEGER REFERENCES users(id),
+    witnessed_by    INTEGER REFERENCES users(id),                -- controlled drugs need a witness
+    note            TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_amb_transfer_medicines_record ON amb_transfer_medicines(record_id);
+
+CREATE TABLE IF NOT EXISTS amb_transfer_events (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    record_id       INTEGER NOT NULL REFERENCES amb_transfer_records(id),
+    occurred_at     TEXT    NOT NULL,
+    kind            TEXT    NOT NULL,                              -- Intervention | Deterioration | Note
+    detail          TEXT    NOT NULL,
+    recorded_by     INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_transfer_events_record ON amb_transfer_events(record_id);
+
+-- AMB-6: fleet maintenance (preventive plans and work orders), fuel, accidents linked to a Quality incident,
+-- and terminal disinfection after an infectious trip.
+CREATE TABLE IF NOT EXISTS amb_maint_plans (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_id    INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    title         TEXT    NOT NULL,
+    interval_km   INTEGER NOT NULL DEFAULT 0,
+    interval_days INTEGER NOT NULL DEFAULT 0,
+    last_km       INTEGER,
+    last_at       TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    notes         TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_maint_plans_vehicle ON amb_maint_plans(vehicle_id, active);
+
+CREATE TABLE IF NOT EXISTS amb_work_orders (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    wo_no               TEXT    NOT NULL UNIQUE,                  -- AMWO2026000001
+    vehicle_id          INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    plan_id             INTEGER REFERENCES amb_maint_plans(id),
+    kind                TEXT    NOT NULL CHECK (kind IN ('Preventive', 'Repair', 'Inspection')),
+    title               TEXT    NOT NULL,
+    opened_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    odometer_km         INTEGER,
+    vendor_name         TEXT,
+    supplier_invoice_id INTEGER REFERENCES supplier_invoices(id),
+    cost                REAL    NOT NULL DEFAULT 0,
+    status              TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Completed', 'Cancelled')),
+    completed_at        TEXT,
+    work_done           TEXT,
+    notes               TEXT,
+    created_by          INTEGER REFERENCES users(id),
+    completed_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_work_orders_vehicle ON amb_work_orders(vehicle_id, status);
+
+CREATE TABLE IF NOT EXISTS amb_fuel_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_id  INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    filled_at   TEXT    NOT NULL,
+    litres      REAL    NOT NULL,
+    cost        REAL    NOT NULL DEFAULT 0,
+    odometer_km INTEGER,
+    station     TEXT,
+    card_ref    TEXT,
+    filled_by   INTEGER REFERENCES users(id),
+    note        TEXT,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_amb_fuel_log_vehicle ON amb_fuel_log(vehicle_id, filled_at);
+
+CREATE TABLE IF NOT EXISTS amb_accidents (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    accident_no  TEXT    NOT NULL UNIQUE,                          -- AMAC2026000001
+    vehicle_id   INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    occurred_at  TEXT    NOT NULL,
+    najm_ref     TEXT,
+    location     TEXT,
+    description  TEXT    NOT NULL,
+    damage       TEXT,
+    injuries     TEXT,
+    driver_id    INTEGER REFERENCES users(id),
+    incident_id  INTEGER REFERENCES incidents(id),                -- the Quality incident opened for it
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_amb_accidents_vehicle ON amb_accidents(vehicle_id, occurred_at);
+
+CREATE TABLE IF NOT EXISTS amb_disinfections (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    vehicle_id INTEGER NOT NULL REFERENCES amb_vehicles(id),
+    trip_id    INTEGER REFERENCES amb_trips(id),
+    done_at    TEXT    NOT NULL,
+    method     TEXT,
+    done_by    INTEGER REFERENCES users(id),
+    note       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_amb_disinfections_vehicle ON amb_disinfections(vehicle_id, done_at);

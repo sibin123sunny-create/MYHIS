@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Fleet maintenance") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Fleet maintenance") }}</h1>
+    <p class="muted">{{ tr("Preventive plans by kilometres or days and the work orders that keep a vehicle out of service while open.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.fuel') }}">{{ tr("Fuel log") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.accidents') }}">{{ tr("Accidents") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+{% if can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Add a maintenance plan") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="plan">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Vehicle") }}<b class="star">*</b></label>
+        <select name="vehicle_id" required><option value="">{{ tr("Choose a vehicle") }}</option>
+          {% for v in vehicles %}<option value="{{ v.id }}">{{ v.code }} · {{ v.plate_no }}</option>{% endfor %}
+        </select></div>
+      <div class="fld span2"><label>{{ tr("Plan") }}<b class="star">*</b></label><input name="title" maxlength="120" placeholder="{{ tr('e.g. Oil and filter service') }}" required></div>
+      <div class="fld"><label>{{ tr("Every km") }}</label><input type="number" name="interval_km" min="0" max="1000000"></div>
+      <div class="fld"><label>{{ tr("Every days") }}</label><input type="number" name="interval_days" min="0" max="3650"></div>
+      <div class="fld"><label>{{ tr("Last service km") }}</label><input type="number" name="last_km" min="0"></div>
+      <div class="fld"><label>{{ tr("Last service date") }}</label><input type="date" name="last_at"></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save plan") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Maintenance plans") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Vehicle") }}</th><th>{{ tr("Plan") }}</th><th>{{ tr("Every km") }}</th><th>{{ tr("Every days") }}</th>
+      <th>{{ tr("Last service") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("Active") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for p in plans %}
+      <tr class="{{ 'inactive' if not p.active }}">
+        <td class="mono">{{ p.vehicle_code }}</td>
+        <td>{{ p.title }}</td>
+        <td>{{ p.interval_km or '–' }}</td>
+        <td>{{ p.interval_days or '–' }}</td>
+        <td class="small">{{ p.last_at or '–' }}{% if p.last_km is not none %} · {{ p.last_km }} km{% endif %}</td>
+        <td>{% if plan_due.get(p.id) %}<span class="badge s-cancelled">{{ tr("Due") }}</span>{% else %}<span class="badge s-completed">{{ tr("OK") }}</span>{% endif %}</td>
+        <td>{{ tr("Yes") if p.active else tr("No") }}</td>
+        <td>{% if can('ambulance', 'edit') %}
+          <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="plan_toggle"><input type="hidden" name="plan_id" value="{{ p.id }}">
+            <button class="btn small ghost">{{ tr("Deactivate") if p.active else tr("Activate") }}</button></form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No maintenance plans yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+{% if can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Open a work order") }}</h2>
+  <p class="small muted">{{ tr("An open work order takes the vehicle out of service until it is completed or cancelled.") }}</p>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="open">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Vehicle") }}<b class="star">*</b></label>
+        <select name="vehicle_id" required><option value="">{{ tr("Choose a vehicle") }}</option>
+          {% for v in vehicles %}<option value="{{ v.id }}">{{ v.code }} · {{ v.plate_no }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Kind") }}</label>
+        <select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Title") }}<b class="star">*</b></label><input name="title" maxlength="120" required></div>
+      <div class="fld"><label>{{ tr("Odometer (km)") }}</label><input type="number" name="odometer_km" min="0"></div>
+      <div class="fld"><label>{{ tr("Vendor / workshop") }}</label><input name="vendor_name" maxlength="120"></div>
+      <div class="fld"><label>{{ tr("Cost") }}</label><input type="number" name="cost" min="0" step="0.01"></div>
+      <div class="fld"><label>{{ tr("Maintenance plan") }}</label>
+        <select name="plan_id"><option value="">{{ tr("None") }}</option>
+          {% for p in plans %}{% if p.active %}<option value="{{ p.id }}">{{ p.vehicle_code }} · {{ p.title }}</option>{% endif %}{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Supplier invoice") }}</label>
+        <select name="supplier_invoice_id"><option value="">{{ tr("None") }}</option>
+          {% for x in invoices %}<option value="{{ x.id }}">{{ x.doc_no }} · {{ x.supplier_invoice_no or '' }}</option>{% endfor %}
+        </select></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><input name="notes" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Open work order") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Work orders") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("No.") }}</th><th>{{ tr("Vehicle") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Title") }}</th>
+      <th>{{ tr("Opened") }}</th><th>{{ tr("Odometer") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Invoice") }}</th>
+      <th class="right">{{ tr("Cost") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Done") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for w in work_orders %}
+      <tr class="{{ 'inactive' if w.status != 'Open' }}">
+        <td class="mono">{{ w.wo_no }}</td>
+        <td class="mono">{{ w.vehicle_code }}</td>
+        <td>{{ tr(w.kind) }}</td>
+        <td>{{ w.title }}{% if w.notes %}<div class="small muted">{{ w.notes }}</div>{% endif %}</td>
+        <td class="small nowrap">{{ w.opened_at[:16] }}<div class="muted">{{ w.by_name or '' }}</div></td>
+        <td>{{ w.odometer_km if w.odometer_km is not none else '–' }}</td>
+        <td class="small">{{ w.vendor_name or '–' }}</td>
+        <td class="small">{{ w.invoice_doc or '–' }}</td>
+        <td class="right">{{ '%.2f'|format(w.cost) }}</td>
+        <td>{{ status_badge(w.status) }}</td>
+        <td class="small">{{ (w.completed_at[:16] ~ ' · ' ~ (w.done_by_name or '')) if w.completed_at else '–' }}{% if w.work_done %}<div class="muted">{{ w.work_done }}</div>{% endif %}</td>
+        <td class="nowrap">{% if w.status == 'Open' and can('ambulance', 'edit') %}
+          <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="complete"><input type="hidden" name="wo_id" value="{{ w.id }}">
+            <input name="work_done" maxlength="500" placeholder="{{ tr('Work done') }}" aria-label="{{ tr('Work done') }}" style="width:9rem">
+            <button class="btn small primary">{{ tr("Complete") }}</button></form>
+          <form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="cancel"><input type="hidden" name="wo_id" value="{{ w.id }}">
+            <button class="btn small" data-confirm="{{ tr('Cancel this work order?') }}">{{ tr("Cancel") }}</button></form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="12" class="muted">{{ tr("No work orders yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

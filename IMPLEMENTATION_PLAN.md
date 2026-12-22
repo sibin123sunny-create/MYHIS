@@ -2888,6 +2888,12 @@ AMB-4) but does not dispatch them.
   - **Trip:** `amb_trips` (AMT…), with time stamps Dispatched → At pick-up → Patient loaded → Arrived → Handover done → Back in service (or Cancelled with reason, Diverted with reason / 1937 reference).
   - **Vehicle status:** follows the trip (*On trip* ↔ *Available*).
 - **Done when:** an ER transfer-out creates a request, it is dispatched to a passing vehicle with a crew, the times are stamped and the vehicle returns to Available; a failed-check vehicle is refused.
+- **Status:** built 22 Dec 2026. `amb_requests` (AMR) / `amb_trips` (AMT) in `schema.sql`; `amb_vehicles.service_level`
+  added through `EXTRA_COLUMNS` (BLS / ALS / Critical care, default BLS). Request list / new / detail, dispatch board,
+  dispatch and trip transitions with server-side guards (active, Available, no active trip, latest check Pass, level
+  covers), vehicle status sync, ER transfer-out and IP discharge / ICU / NICU transfer prefill, `API.md`, Arabic.
+  Tests: AMB-2 dispatch-board flow and ER prefill (`2 passed`); app-wide checks `38 passed, 340 deselected`;
+  `i18n-missing` 0; full suite **378 passed** (43 min 05 s, 22 Dec). Crew rostering and competence are AMB-3.
 
 ### AMB-3 — Crew, shifts and competence
 - **Roster:** `amb_crew_shifts` assigns a crew per vehicle and shift (driver, EMT, paramedic, nurse, physician), picked from Personnel.
@@ -2899,6 +2905,14 @@ AMB-4) but does not dispatch them.
 - **Competence checks:** SCFHS licence via `identity.licence_problem` (extended to EMS staff), BLS / ACLS / PALS / NRP certificate validity from HR5 training records, driver licence expiry. Expired → not rosterable (override reason by the EMS supervisor, audited).
 - **Dispatch link:** dispatch takes the vehicle's current crew; changes are logged.
 - **Done when:** an ALS request can't be dispatched with a BLS-only crew, and an expired licence blocks rostering.
+- **Status:** built 22 Dec 2026. `amb_staff`, `amb_crew_shifts`, `amb_crew_members`, `amb_trip_crew` in
+  `schema.sql`; `amb_vehicles.has_incubator` through `EXTRA_COLUMNS`. EMS staff profiles (role, ICU / NICU flags,
+  driver licence), daily roster per vehicle / shift with composition rules (BLS, ALS, critical care, neonatal),
+  competence checks (SCFHS licence, BLS / ACLS / PALS / NRP from HR training, driver licence expiry), supervisor
+  override with reason (audited; the `override` action was granted to existing ambulance editors by `migrate()`),
+  dispatch takes the current shift's crew and snapshots it on `amb_trip_crew`. Tests: ambulance flow `7 passed`
+  (incl. the ALS request refused with a BLS-only crew, the expired licence blocked, the audited override);
+  app-wide checks `39 passed`; `i18n-missing` 0.
 
 ### AMB-4 — Transfer clinical record (ePCR) and handover
 - **Before departure:** a pre-transfer checklist (IFCT: stabilised, airway secured, lines, documents / images sent, receiving acceptance, consent, equipment, oxygen sufficiency computed from flow × time + 30 % reserve), plus the RSTP risk score with the suggested level.
@@ -2909,6 +2923,11 @@ AMB-4) but does not dispatch them.
 - **Handover:** a structured ISBAR / ATMIST form with the receiver's name, role and signature time; for inbound and SRCA patients, the ER receiving nurse records the EMS handover.
 - **Print:** a bilingual transfer record goes with the patient; the record is linked to the patient chart.
 - **Done when:** a critical-care transfer can't depart with an incomplete checklist, and the handover closes the trip.
+- **Status:** built 22 Dec 2026. `amb_transfer_records`, `amb_transfer_vitals`, `amb_transfer_medicines`,
+  `amb_transfer_events` in `schema.sql`; ePCR page and print. IFCT checklist with oxygen sufficiency, RSTP score and
+  suggested level, en-route NEWS2 observations (incubator temperature), medicines with a witness, events, ISBAR /
+  ATMIST handover signature. Critical care can't reach *Patient loaded* with an incomplete checklist; *Handover
+  done* needs the signed handover. Tests: ambulance `8 passed`; app-wide checks `55 passed`; `i18n-missing` 0.
 
 ### AMB-5 — Charges, ambulance stock and restocking
 - **Charge services:** transport services by type and level, with optional distance bands and waiting time (Service Master category *Ambulance*, SBS codes).
@@ -2919,6 +2938,14 @@ AMB-4) but does not dispatch them.
   - **Restocking:** after a trip, restock = a store request to the main store (existing flow).
   - **Expiry:** expired stock in a vehicle is flagged on the board.
 - **Done when:** a completed ALS transfer bills the right service to the patient's payer, and the medicines given leave the vehicle's stock.
+- **Status:** built 22 Dec 2026. Vehicle stock sub-store per vehicle (`inv_stores.is_ambulance`, `amb_vehicles.store_id`)
+  with stock levels, expiry flags, restocking transfers from the General Main Store and a restock request for short
+  linked checklist items (`amb_checklist_items.item_id`). Medicines given en route are issued first-expiry-first
+  from the vehicle store (`amb_transfer_medicines.item_id`). On *Back in service* the transport service (AMB01 BLS /
+  AMB02 ALS / AMB03 critical care, seeded in an Ambulance category) is posted on the visit: IP account, or an
+  *Ambulance* (AMB) bill for outpatients; a failed charge can be retried from the request
+  (`amb_trips.charge_order_id`). Tests: ambulance `9 passed`; ambulance + dialysis + app-wide checks `59 passed`;
+  `i18n-missing` 0.
 
 ### AMB-6 — Fleet maintenance, fuel and compliance
 - **Odometer:** recorded per trip (start / end km), checked to only increase.
@@ -2931,6 +2958,14 @@ AMB-4) but does not dispatch them.
 - **Infection control:**
   - **Disinfection:** after a trip with an isolation / infectious patient (from `patient_isolations`), the vehicle needs a recorded terminal disinfection before it is assignable again (as bed cleaning).
 - **Done when:** an overdue service or an expired Fahas / insurance makes the vehicle unassignable, and an infectious trip forces disinfection.
+- **Status:** built 22 Dec 2026. `amb_maint_plans`, `amb_work_orders`, `amb_fuel_log`, `amb_accidents`,
+  `amb_disinfections` in `schema.sql`; `amb_vehicles.odometer_km` / `mvpi_expiry` / `operating_permit_expiry` /
+  `needs_disinfection` and `amb_trips.start_km` / `end_km` through `EXTRA_COLUMNS`. Maintenance plans (km / days) with
+  due detection and work orders that put the vehicle out of service while open (cost can link a supplier invoice);
+  fuel log with the cost per km and a monotonic odometer; accidents that also open a Quality incident; terminal
+  disinfection after an isolation trip. Dispatch refuses an expired document, a due plan, an open work order or an
+  uncleared disinfection. Tests: ambulance `10 passed`; ambulance + dialysis + app-wide checks `60 passed`;
+  `i18n-missing` 0.
 
 ### AMB-7 — Reports and KPIs
 - **Times:** request → dispatch, dispatch → pick-up, total trip time; life-saving requests within 24 h (IFCT).
@@ -2939,6 +2974,7 @@ AMB-4) but does not dispatch them.
 - **Crew:** hours.
 - **Quality:** adverse events and deterioration during transfer for the monthly morbidity / mortality review (CBAHI PT.1.7).
 - **Output:** CSV and print, granted by hand.
+- **Status:** built 22 Dec 2026. `/ambulance/reports` for a date range: request→dispatch, dispatch→pick-up and total trip times (average / median), life-saving requests completed within 24 h, volumes by level / source / destination, cancellations and diversions with reasons and the 1937 reference, per-vehicle utilisation, readiness %, downtime days, fuel and maintenance cost, km covered and cost per km, crew hours (8 per shift) and deterioration events for the monthly review. CSV export (`security.csv_writer`, audited) and a printable report, both under the `print` action. Tests: ambulance `11 passed`; ambulance + dialysis + app-wide checks `61 passed`; full suite **383 passed** (43 min 28 s, 22 Dec); `i18n-missing` 0. The AMB module is complete.
 
 **Order and size.** AMB-2 → AMB-3 → AMB-4 → AMB-5 → AMB-6 → AMB-7, each about the size of AMB-1 (one part per push, with the module tests and app-wide checks; the full suite once at the end of the group). **Not in this plan:** air ambulance, GPS / AVL tracking, SRCA CAD / EHALA / Najm / Absher integrations (agreements needed), a native mobile app.
 

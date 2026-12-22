@@ -46,6 +46,7 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("amb_vehicles", "has_incubator", "INTEGER NOT NULL DEFAULT 0"),  # AMB-3: incubator on board
     ("ob_pregnancies", "outcome", "TEXT"),          # M3-3 structured outcome (Delivered / miscarriage / … / Termination)
     ("ob_pregnancies", "outcome_date", "TEXT"),
     ("ob_pregnancies", "end_gest_weeks", "INTEGER"),
@@ -423,6 +424,21 @@ EXTRA_COLUMNS = [
     ("dialysis_session_meds", "order_med_id", "INTEGER REFERENCES dialysis_order_meds(id)"),
     ("medications", "dialysis_order_med_id", "INTEGER REFERENCES dialysis_order_meds(id)"),
     ("inv_stores", "is_dialysis", "INTEGER NOT NULL DEFAULT 0"),  # dialysis sub-store: dialysers, lines, EPO …
+    # Ambulance AMB-2: the highest level this vehicle is equipped / staffed for (dispatch refuses under-level).
+    ("amb_vehicles", "service_level", "TEXT NOT NULL DEFAULT 'BLS'"),
+    # Ambulance AMB-5: the vehicle's stock sub-store, linked checklist items and the transport charge.
+    ("inv_stores", "is_ambulance", "INTEGER NOT NULL DEFAULT 0"),
+    ("amb_vehicles", "store_id", "INTEGER REFERENCES inv_stores(id)"),
+    ("amb_checklist_items", "item_id", "INTEGER REFERENCES drug_items(id)"),
+    ("amb_transfer_medicines", "item_id", "INTEGER REFERENCES drug_items(id)"),
+    ("amb_trips", "charge_order_id", "INTEGER REFERENCES service_orders(id)"),
+    # Ambulance AMB-6: fleet odometer, document expiry, disinfection state and trip kilometres.
+    ("amb_vehicles", "odometer_km", "INTEGER NOT NULL DEFAULT 0"),
+    ("amb_vehicles", "mvpi_expiry", "TEXT"),
+    ("amb_vehicles", "operating_permit_expiry", "TEXT"),
+    ("amb_vehicles", "needs_disinfection", "INTEGER NOT NULL DEFAULT 0"),
+    ("amb_trips", "start_km", "INTEGER"),
+    ("amb_trips", "end_km", "INTEGER"),
 ]
 
 
@@ -659,6 +675,7 @@ def migrate():
     had_micro = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'micro_cases'").fetchone() is not None
     had_contracts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'payer_contracts'").fetchone() is not None
     had_shifts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cashier_shifts'").fetchone() is not None
+    had_amb_crew = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'amb_crew_shifts'").fetchone() is not None
     had_corporate = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'corporate_accounts'").fetchone() is not None
     utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
     with current_app.open_resource("schema.sql") as f:
@@ -1177,6 +1194,10 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'cssd_setup', action FROM user_privileges
                       WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
+    if had_users and not had_amb_crew:  # AMB-3: existing ambulance editors may override competence with a reason
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT DISTINCT user_id, 'ambulance', 'override' FROM user_privileges
+                      WHERE menu = 'ambulance' AND action = 'edit'""")
     if had_users and not had_bb_issues:  # 58c-2: nurses who give medicines (MAR) also give blood
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'nursing_transfusion', action FROM user_privileges

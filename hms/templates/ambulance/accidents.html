@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Ambulance accidents") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Ambulance accidents") }}</h1>
+    <p class="muted">{{ tr("Every accident also opens a Quality incident for the safety review.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.maintenance') }}">{{ tr("Fleet maintenance") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+{% if can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Report an accident") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Vehicle") }}<b class="star">*</b></label>
+        <select name="vehicle_id" required><option value="">{{ tr("Choose a vehicle") }}</option>
+          {% for v in vehicles %}<option value="{{ v.id }}">{{ v.code }} · {{ v.plate_no }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("When") }}<b class="star">*</b></label><input type="datetime-local" name="occurred_at" required></div>
+      <div class="fld"><label>{{ tr("Najm report no.") }}</label><input name="najm_ref" maxlength="60"></div>
+      <div class="fld"><label>{{ tr("Location") }}</label><input name="location" maxlength="200"></div>
+      <div class="fld"><label>{{ tr("Driver") }}</label>
+        <select name="driver_id"><option value="">{{ tr("None") }}</option>
+          {% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Harm") }}</label>
+        <select name="harm">{% for h in harms %}<option value="{{ h }}">{{ tr(h) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("What happened") }}<b class="star">*</b></label><textarea name="description" rows="2" maxlength="1000" required></textarea></div>
+      <div class="fld"><label>{{ tr("Damage") }}</label><input name="damage" maxlength="500"></div>
+      <div class="fld"><label>{{ tr("Injuries") }}</label><input name="injuries" maxlength="300"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Record accident") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Accidents") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("No.") }}</th><th>{{ tr("When") }}</th><th>{{ tr("Vehicle") }}</th><th>{{ tr("Najm report no.") }}</th>
+      <th>{{ tr("Driver") }}</th><th>{{ tr("Damage / injuries") }}</th><th>{{ tr("Quality incident") }}</th></tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td class="mono">{{ a.accident_no }}</td>
+        <td class="nowrap small">{{ a.occurred_at[:16] }}</td>
+        <td class="mono">{{ a.vehicle_code }}</td>
+        <td class="mono small">{{ a.najm_ref or '–' }}</td>
+        <td class="small">{{ a.driver_name or '–' }}</td>
+        <td class="small">{{ a.damage or '–' }}{% if a.injuries %}<div class="muted">{{ a.injuries }}</div>{% endif %}</td>
+        <td class="small">{% if a.incident_no %}<span class="mono">{{ a.incident_no }}</span> · {{ tr(a.incident_status or '') }}{% else %}–{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No accidents recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

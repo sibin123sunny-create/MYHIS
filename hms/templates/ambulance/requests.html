@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Transport requests") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Transport requests") }}</h1>
+    <p class="muted">{{ tr("Requests for ambulance transport and inter-facility transfer.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.board') }}">{{ tr("Dispatch board") }}</a>
+    {% if can('ambulance','create') %}<a class="btn primary" href="{{ url_for('ambulance.request_new') }}">{{ tr("New request") }}</a>{% endif %}
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <select name="status" aria-label="{{ tr('Status') }}">
+    {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+  <input class="grow" type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search') }}" aria-label="{{ tr('Search') }}">
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Request no.") }}</th><th>{{ tr("Urgency") }}</th><th>{{ tr("Source") }}</th>
+      <th>{{ tr("Patient") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th>
+      <th>{{ tr("Level") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Trip / vehicle") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><a class="mono" href="{{ url_for('ambulance.request_view', rid=r.id) }}"><strong>{{ r.request_no }}</strong></a></td>
+        <td>{{ status_badge(r.urgency) }}</td>
+        <td>{{ tr(r.source) }}</td>
+        <td>{% if r.patient_name %}{{ r.patient_name }} <span class="muted mono">{{ r.mrn or '' }}</span>{% else %}<span class="muted">{{ tr("Unidentified") }}</span>{% endif %}</td>
+        <td>{{ r.from_location or '?' }}</td>
+        <td>{{ r.to_location or '?' }}</td>
+        <td>{{ tr(r.level_needed) }}</td>
+        <td>{{ status_badge(r.status) }}</td>
+        <td>{% if r.trip_id %}<span class="mono">{{ r.vehicle_code or '' }}</span> {{ status_badge(r.trip_status) }}{% else %}?{% endif %}</td>
+        <td><a class="btn small" href="{{ url_for('ambulance.request_view', rid=r.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="muted">{{ tr("No transport requests found.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

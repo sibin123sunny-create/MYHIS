@@ -375,8 +375,21 @@ def end(iid):
         db.execute("""UPDATE icu_devices SET removed_at = datetime('now', 'localtime'), removed_by = ?
                       WHERE episode_id = ? AND removed_at IS NULL""", (g.user["id"], iid))
         audit("end", "icu_episode", iid, status)
+        amb_req_no = None
+        if status == "Transferred to another hospital":
+            from .ambulance import create_request_from_source
+            adm = db.execute("""SELECT a.*, b.bed_no FROM admissions a LEFT JOIN ip_beds b ON b.id = a.bed_id WHERE a.id = ?""", (e["admission_id"],)).fetchone()
+            from_loc = f"ICU {adm['bed_no']}" if adm and adm["bed_no"] else "ICU"
+            _rid, amb_req_no = create_request_from_source(
+                db, source="ICU transfer", patient_id=e["patient_id"], encounter_id=adm["encounter_id"] if adm else None,
+                admission_id=e["admission_id"], icu_episode_id=iid, from_location=from_loc,
+                to_location=(request.form.get("transfer_to") or "Another hospital"),
+                urgency="Urgent", level_needed="Critical care", note=note)
         db.commit()
-        flash("ICU episode ended.", "success")
+        msg = "ICU episode ended."
+        if amb_req_no:
+            msg += f" Transport request {amb_req_no} created."
+        flash(msg, "success")
     return redirect(url_for("icu.view", iid=iid))
 
 

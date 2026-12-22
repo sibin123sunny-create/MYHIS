@@ -10,6 +10,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, finite_float, get_db
+from .encounters import open_visit
 from .errors import RuleError
 from .modules import can, requires
 
@@ -861,12 +862,6 @@ def chairs():
 
 
 # ---------------- visit, charge, prescription, medicines ----------------
-
-def open_visit(db, patient_id):
-    """The patient's open outpatient / ER visit of today (the front office checks dialysis patients in)."""
-    return db.execute("""SELECT * FROM encounters WHERE patient_id = ? AND status = 'Open' AND encounter_type IN ('OP', 'ER')
-                         AND date(encounter_at) = date('now', 'localtime') ORDER BY id DESC LIMIT 1""", (patient_id,)).fetchone()
-
 
 def post_charge(db, sid):
     """Charge a completed session once (`dialysis_billing.charge_session`: session visit, bill with sections, approvals)."""

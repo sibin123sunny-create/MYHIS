@@ -8,6 +8,14 @@
     <p class="muted">{{ tr("Fleet register and shift readiness checks for the hospital's own vehicles.") }}</p>
   </div>
   <div class="actions">
+    <a class="btn primary" href="{{ url_for('ambulance.board') }}">{{ tr("Dispatch board") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.requests_list') }}">{{ tr("Requests") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.rosters') }}">{{ tr("Rosters") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.crew') }}">{{ tr("EMS crew") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.maintenance') }}">{{ tr("Fleet maintenance") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.fuel') }}">{{ tr("Fuel log") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.accidents') }}">{{ tr("Accidents") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.reports') }}">{{ tr("Reports") }}</a>
     <a class="btn ghost" href="{{ url_for('ambulance.vehicles') }}">{{ tr("Vehicles") }}</a>
     <a class="btn ghost" href="{{ url_for('ambulance.checklist') }}">{{ tr("Checklist setup") }}</a>
   </div>

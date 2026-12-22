@@ -348,12 +348,29 @@ def disposition(eid):
         if not note:
             raise RuleError(f"{DISPOSITIONS[what]}: enter it in the note.", back=back)
         set_disposition(db, e, what, note, g.user["id"])
+        amb_req_no = None
+        if what == "Transferred out":
+            from .ambulance import create_request_from_source
+            _rid, amb_req_no = create_request_from_source(
+                db, source="ER transfer out", patient_id=p["id"], encounter_id=e["id"],
+                from_location=f.get("from_location") or (e["er_bay"] and f"ER {e['er_bay']}") or "Emergency",
+                to_location=f.get("to_location") or note,
+                urgency=f.get("amb_urgency") or "Urgent",
+                level_needed=f.get("amb_level") or "BLS",
+                mrc_ehala_ref=f.get("mrc_ehala_ref"), lifeline_1937=f.get("lifeline_1937"),
+                receiving_physician=f.get("receiving_physician"), consent_by=f.get("consent_by"),
+                unstable_reason=f.get("unstable_reason"),
+                need_oxygen=bool(f.get("need_oxygen")), need_ventilator=bool(f.get("need_ventilator")),
+                need_incubator=bool(f.get("need_incubator")), need_isolation=bool(f.get("need_isolation")),
+                note=f"ER transfer out: {note}")
         if what == "Deceased":
             db.execute("UPDATE patients SET patient_status = 'Deceased' WHERE id = ?", (p["id"],))
             audit("deceased", "patient", p["id"])
         db.commit()
-        flash(f"{p['full_name']}: {what.lower()}; {e['encounter_no']} closed" + (f", {e['er_bay']} is free." if e["er_bay"] else "."),
-              "success")
+        msg = f"{p['full_name']}: {what.lower()}; {e['encounter_no']} closed" + (f", {e['er_bay']} is free." if e["er_bay"] else ".")
+        if amb_req_no:
+            msg += f" Transport request {amb_req_no} created."
+        flash(msg, "success")
         return redirect(url_for("er.board"))
     return render_template("er/disposition.html", e=e, p=p, req=req, dispositions=DISPOSITIONS)
 

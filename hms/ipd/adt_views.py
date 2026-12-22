@@ -453,8 +453,25 @@ def discharge(aid):
         db.execute("UPDATE encounters SET status = 'Closed', closed_at = ? WHERE id = ?", (at, a["encounter_id"]))
         audit("discharge", "admission", aid)
         hl7_emit(db, "A03", admission_id=aid)
+        amb_req_no = None
+        dtype = a["discharge_type"] or ""
+        if dtype == "Referred to another hospital":
+            from ..ambulance import create_request_from_source
+            _rid, amb_req_no = create_request_from_source(
+                db, source="IP transfer", patient_id=a["patient_id"], encounter_id=a["encounter_id"],
+                admission_id=aid, from_location=bed_label(a), to_location=a.get("discharge_note") or "Another hospital",
+                urgency="Urgent", level_needed="BLS", note=f"IP transfer out: {a.get('discharge_note') or ''}")
+        elif request.form.get("home_transport"):
+            from ..ambulance import create_request_from_source
+            _rid, amb_req_no = create_request_from_source(
+                db, source="Inpatient discharge", patient_id=a["patient_id"], encounter_id=a["encounter_id"],
+                admission_id=aid, from_location=bed_label(a), to_location=request.form.get("transport_to") or "Home",
+                urgency="Routine", level_needed="BLS", note="Home transport after discharge")
         db.commit()
-        flash(f"{a['patient_name']} discharged; {bed_label(a)} goes to housekeeping for cleaning.", "success")
+        msg = f"{a['patient_name']} discharged; {bed_label(a)} goes to housekeeping for cleaning."
+        if amb_req_no:
+            msg += f" Transport request {amb_req_no} created."
+        flash(msg, "success")
     return _back(aid)
 
 

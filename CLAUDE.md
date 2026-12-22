@@ -205,10 +205,54 @@ The module list further down is the full target roadmap; this section records wh
   (`amb_checks`, `amb_check_lines`) deriving **Pass** only when every line is OK / Not applicable; Missing / Damaged /
   Expired fails the check and requires an action note. Line snapshots keep old checks truthful after master edits;
   printable check sheet, expiry and checks-due warnings. This slice does not move stock, dispatch or create a visit.
-  **Plan for the rest (22 Dec, not started):** AMB-2 requests & dispatch board · AMB-3 crew, shifts & competence
+  **Plan for the rest (22 Dec; AMB-2 built 22 Dec):** AMB-2 requests & dispatch board · AMB-3 crew, shifts & competence
   (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
   AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
   → *AMB – Full Ambulance & Fleet module*.
+- **Ambulance & Fleet (AMB-2, 22 Dec):** transport requests (`amb_requests`, AMR…; source ER / ICU / NICU / IP
+  transfer out, inpatient discharge, inbound referral, intra-campus, event standby; urgency Life-saving < 24 h /
+  Urgent / Routine; level BLS / ALS / Critical care; MRC / EHALA and 1937 references; receiving physician and
+  acceptance, consent, unstable reason, oxygen / ventilator / incubator / isolation needs) and the dispatch board
+  (`amb_trips`, AMT…; Dispatched → At pick-up → Patient loaded → Arrived → Handover done → Back in service, or
+  Cancelled / Diverted with reason and 1937 reference). `amb_vehicles.service_level` (BLS / ALS / Critical care,
+  default BLS, `EXTRA_COLUMNS`). A vehicle is assignable only when active, *Available*, no active trip, its latest
+  shift check is *Pass* and its level covers the request; the vehicle follows the trip (*On trip* ↔ *Available*).
+  Requests are prefilled from ER *Transferred out*, IP discharge *Referred to another hospital* / home transport, and
+  ICU / NICU *Transferred to another hospital*. Crew is a free-text note until AMB-3 links the roster. Tests:
+  `test_ambulance_request_dispatch_board_flow`, `test_ambulance_request_prefill_from_er_transfer`; app-wide checks
+  passed; full suite 378 passed (22 Dec). Arabic complete.
+- **Ambulance & Fleet (AMB-3, 22 Dec):** EMS staff profiles (`amb_staff`: role Driver / EMT / Paramedic / Nurse /
+  Physician, ICU / NICU flags, driver licence and expiry), shift rosters (`amb_crew_shifts`, AMCR…, one Active per
+  vehicle / date / shift; `amb_crew_members` with the override reason / by / at) and the crew snapshot at dispatch
+  (`amb_trip_crew`). Competence on the roster: SCFHS licence (identity), BLS / ACLS / PALS / NRP from HR training,
+  driver licence expiry; an expired item blocks unless a holder of the new `override` action gives a reason
+  (audited). Composition: BLS driver + EMT / paramedic, ALS paramedic, critical care paramedic + physician or ICU
+  nurse, neonatal NICU nurse + incubator vehicle (`amb_vehicles.has_incubator`, `EXTRA_COLUMNS`). Test:
+  `test_ambulance_crew_roster_competence_and_dispatch`; app-wide batch 39 passed. Arabic complete.
+- **Ambulance & Fleet (AMB-4, 22 Dec):** patient care record (ePCR) per trip - `amb_transfer_records`,
+  `amb_transfer_vitals`, `amb_transfer_medicines`, `amb_transfer_events`. IFCT pre-transfer checklist with oxygen
+  sufficiency (flow × time + 30 % reserve), RSTP score and suggested level, en-route NEWS2 observations (reusing
+  `ews.news2`) with incubator temperature, medicines with a controlled-drug witness, events and the ISBAR / ATMIST
+  handover signature. Critical care can't reach *Patient loaded* on an incomplete checklist; *Handover done* needs
+  the signed handover; printable bilingual record. Test: `test_ambulance_epcr_transfer_record_flow`; app-wide batch
+  55 passed. Arabic complete.
+- **Ambulance & Fleet (AMB-5, 22 Dec):** vehicle stock and transport charges - a stock sub-store per vehicle
+  (`inv_stores.is_ambulance`, `amb_vehicles.store_id`) with levels, expiry flags, restock transfers from the General
+  Main Store and a restock request for short linked checklist items (`amb_checklist_items.item_id`); medicines
+  given en route are issued first-expiry-first from the vehicle store (`amb_transfer_medicines.item_id`). On *Back
+  in service* the transport service (AMB01 / AMB02 / AMB03, seeded under an Ambulance category) is posted on the
+  visit (IP account or an *Ambulance* bill, AMB numbers; retry from the request, `amb_trips.charge_order_id`).
+  Reuse: `open_visit` moved to `encounters.py`, `bill_order` to `billing.py`. Test:
+  `test_ambulance_vehicle_stock_and_transport_charge`; ambulance + dialysis + app-wide batch 59 passed. Arabic complete.
+- **Ambulance & Fleet (AMB-6, 22 Dec):** fleet maintenance, fuel and compliance - maintenance plans by km / days
+  with due detection, work orders (`amb_work_orders`) that take the vehicle out of service while open (optional
+  supplier-invoice link), fuel log with cost per km and a monotonic odometer, accidents (`amb_accidents`) that also
+  open a Quality incident, and terminal disinfection after an isolation trip (`amb_disinfections`,
+  `amb_vehicles.needs_disinfection`). Trip start / end km, MVPI and operating-permit expiry. Dispatch refuses an
+  expired document, a due plan, an open work order or an uncleared disinfection. Test:
+  `test_ambulance_fleet_maintenance_fuel_accidents_and_disinfection`; ambulance + dialysis + app-wide batch 60 passed.
+  Arabic complete.
+- **Ambulance & Fleet (AMB-7, 22 Dec):** reports and KPIs - `/ambulance/reports` for a date range: response / trip times (average / median), life-saving within 24 h, volumes by level / source / destination, cancellations and diversions, per-vehicle utilisation / readiness / downtime / fuel + maintenance cost per km, crew hours and deterioration events. CSV export (formula-safe, audited) and a printable report under the `print` action. Test: `test_ambulance_reports_and_kpis`; ambulance + dialysis + app-wide batch 61 passed. Arabic complete. **The AMB module is complete (AMB-1 to AMB-7); full suite 383 passed (43 min 28 s, 22 Dec).**
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor
@@ -1126,7 +1170,7 @@ The module list further down is the full target roadmap; this section records wh
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 72 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has the AMB-1 foundation (register and readiness checks); dispatch / trip log, en-route care / ER handover / billing and maintenance reports remain.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 72 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

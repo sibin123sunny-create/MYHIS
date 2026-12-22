@@ -79,7 +79,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Inventory and purchasing | inv_stores (+ is_blood_bank, is_cssd), tax_*, vendor*, purchase / rfq / po / grn / return / invoice / payment tables, stock_*, store_request*, dispense_batches | `inventory.py` (engine), `purchase.py`, `receiving.py`, `payables.py`, `stock.py`, `vendors.py` | Purchase & Inventory, Pharmacy |
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
 | CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners, cssd_nonconformances, cssd_recalls, cssd_recall_notices, cssd_par_levels | `cssd/` | CSSD, Master |
-| Ambulance & Fleet | amb_vehicles, amb_checklist_items, amb_checks, amb_check_lines | `ambulance.py` | Ambulance & Fleet |
+| Ambulance & Fleet | amb_vehicles, amb_checklist_items, amb_checks, amb_check_lines, amb_requests, amb_trips, amb_staff, amb_crew_shifts, amb_crew_members, amb_trip_crew, amb_transfer_records, amb_transfer_vitals, amb_transfer_medicines, amb_transfer_events, amb_maint_plans, amb_work_orders, amb_fuel_log, amb_accidents, amb_disinfections | `ambulance.py` | Ambulance & Fleet |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -268,6 +268,7 @@ follow the real queries:
 | Everything about one encounter | `encounter_id` on vitals, assessments, clinical_notes, complaints, diagnoses, service_orders, bills |
 | Worklists by status | `lab_samples(status, collected_at)`, `diag_results(section, status)`, `critical_alerts(status, created_at)`, `admission_requests(status, requested_at)`, `admissions(status)`, `amb_vehicles(status, active)`, `amb_checks(result)` |
 | Fleet dashboard and one vehicle's checked-at history | `amb_checks(vehicle_id, checked_at DESC)`, `amb_checklist_items(active, section, sort)`, `amb_check_lines(check_id)` |
+| Dispatch board: waiting requests by urgency / wait, a vehicle's current trip | `amb_requests(status, urgency, requested_at)`, `amb_requests(patient_id)`, `amb_trips(vehicle_id, status)`, `amb_trips(request_id)`, `amb_trips(status)` |
 | Stock issue first-expiry-first; stock ledger | `stock_batches(store_id, item_id, expiry_date)`, `stock_moves(item_id, store_id, at)` |
 | Bed board and census | `bed_stays(bed_id, to_at)`, `bed_stays(admission_id)` |
 | Sign-in lockout | `login_attempts(username, at)`, `login_attempts(ip, at)` |
@@ -5952,10 +5953,11 @@ amount per session; Active / Cancelled), `dialysis_kit_items` (modality × item 
 `medications.dialysis_order_med_id`, `inv_stores.is_dialysis` (seeded *Dialysis Sub-Store*). `bills.bill_type` adds
 *Dialysis*.
 
-#### Ambulance & Fleet (AMB-1, 21 Dec)
+#### Ambulance & Fleet (AMB-1, 21 Dec; AMB-2, 22 Dec)
 
-`amb_vehicles` (unique code, plate, type Ambulance / Support vehicle, make / model / year, base, capacity, status
-Available / On trip / Out of service / Decommissioned, registration / insurance expiry, notes, active, who / when).
+`amb_vehicles` (unique code, plate, type Ambulance / Support vehicle, make / model / year, base, capacity, service
+level BLS / ALS / Critical care, status Available / On trip / Out of service / Decommissioned, registration /
+insurance expiry, notes, active, who / when).
 `amb_checklist_items` (shared shift lines: section Equipment / Medication / Safety / Documentation, text unique per
 section, expected quantity, sort, active; 22 seeded starter lines). `amb_checks` (AMBC… number, vehicle, shift,
 checked at, derived result Pass / Fail, action note when failed, signed by). `amb_check_lines` (snapshot of every
@@ -5965,6 +5967,58 @@ old check. This slice records what was seen; it does not move stock, dispatch a 
 post-check behaviour is a later slice). No `EXTRA_COLUMNS` / `EXTRA_INDEXES`: all four tables and five indexes
 (`ix_amb_vehicles_status`, `ix_amb_checklist_items_active`, `ix_amb_checks_vehicle_at`, `ix_amb_checks_result`,
 `ix_amb_check_lines_check_id`) are in `schema.sql`.
+
+AMB-2 (22 Dec) adds `amb_requests` (AMR… number, source ER / ICU / NICU / IP transfer out, inpatient discharge,
+inbound referral, intra-campus, event standby; urgency Life-saving < 24 h / Urgent / Routine; level needed BLS / ALS /
+Critical care; status Requested / Dispatched / Completed / Cancelled / Diverted; optional patient, encounter,
+admission, ICU / NICU episode links for prefill; from / to location, MRC / EHALA and 1937 references, receiving
+physician and acceptance time, consent, unstable reason, needs oxygen / ventilator / incubator / isolation, note, who /
+when) and `amb_trips` (AMT… number, request, vehicle, status Dispatched / At pick-up / Patient loaded / Arrived /
+Handover done / Back in service / Cancelled / Diverted, one time stamp per step, cancel / divert reason and 1937
+reference, crew note until AMB-3 links the roster, dispatched by, who / when). `amb_vehicles.service_level` is an
+`EXTRA_COLUMNS` addition (default BLS) so existing rows stay valid; the dispatch rule refuses a vehicle whose level
+does not cover the request. Indexes: `ix_amb_requests_status`, `ix_amb_requests_patient`, `ix_amb_trips_request`,
+`ix_amb_trips_vehicle`, `ix_amb_trips_status`.
+
+AMB-3 (22 Dec) adds `amb_staff` (one profile per employee: EMS role Driver / EMT / Paramedic / Nurse / Physician,
+ICU / NICU nurse flags, driver licence number and expiry, active, notes, who / when), `amb_crew_shifts` (AMCR…
+roster number, vehicle, shift date, shift Morning / Afternoon / Night, status Active / Cancelled, note, who / when;
+a partial unique index `ux_amb_crew_shifts_slot` allows one Active roster per vehicle / date / shift),
+`amb_crew_members` (roster, employee, staff profile, name snapshot, crew role, ICU / NICU flags at rostering,
+override reason / by / at) and `amb_trip_crew` (the crew snapshot taken at dispatch: trip, roster, employee, name,
+role, ICU / NICU flags). `amb_vehicles.has_incubator` is an `EXTRA_COLUMNS` addition (default 0) for neonatal
+transfers. Competence is checked when rostering: SCFHS practising licence (`practitioner_licences`), BLS / ACLS /
+PALS / NRP validity from `hr_training` titles, driver licence expiry; an expired item blocks the roster unless a
+holder of the `override` privilege gives a reason (audited). Indexes: `ix_amb_staff_active`,
+`ix_amb_crew_shifts_lookup`, `ix_amb_crew_members_shift_id`, `ix_amb_trip_crew_trip_id`.
+
+AMB-4 (22 Dec) adds `amb_transfer_records` (AECR… record number, one per trip, status Started / In transit /
+Completed, started / departed / arrived / handed-over / closed times, IFCT checklist JSON and completeness,
+RSTP score and suggested level, oxygen flow / minutes / sufficiency, incubator temperature, ISBAR JSON, receiver
+name / role and signature who / when, who / when), `amb_transfer_vitals` (en-route observations with the NEWS2
+score and risk, incubator temperature, recorded by), `amb_transfer_medicines` (given at, medicine, dose, route,
+given by, witness for controlled drugs, note) and `amb_transfer_events` (intervention / deterioration / note with
+detail and who). Indexes: `ix_amb_transfer_records_trip`, `ix_amb_transfer_vitals_record`,
+`ix_amb_transfer_medicines_record`, `ix_amb_transfer_events_record`.
+
+AMB-5 (22 Dec) adds no table; five `EXTRA_COLUMNS` columns: `inv_stores.is_ambulance` (the vehicle sub-store flag),
+`amb_vehicles.store_id` (the vehicle's sub-store), `amb_checklist_items.item_id` (a readiness line linked to an Item
+Master item), `amb_transfer_medicines.item_id` (the stock item issued when the medicine was given) and
+`amb_trips.charge_order_id` (the transport service order, so a trip is charged once). Transport services are seeded
+in `services` under a new *Ambulance* category (AMB01 BLS / AMB02 ALS / AMB03 critical care). Bills of type
+*Ambulance* (AMB numbers) hold outpatient transport charges; inpatient charges go on the IP account.
+
+AMB-6 (22 Dec) adds `amb_maint_plans` (vehicle, title, interval in km and / or days, last service km / date,
+active, who / when), `amb_work_orders` (AMWO… number, vehicle, optional plan, kind Preventive / Repair /
+Inspection, title, odometer, vendor name, optional `supplier_invoices` link, cost, status Open / Completed /
+Cancelled, work done, who / when), `amb_fuel_log` (vehicle, filled at, litres, cost, odometer, station, card /
+receipt, who), `amb_accidents` (AMAC… number, vehicle, occurred at, Najm reference, location, description,
+damage, injuries, driver, the Quality `incidents` link) and `amb_disinfections` (vehicle, optional trip, done at,
+method, who, note). New columns: `amb_vehicles.odometer_km` / `mvpi_expiry` / `operating_permit_expiry` /
+`needs_disinfection`, `amb_trips.start_km` / `end_km`. An open work order puts the vehicle *Out of service*; an
+expired document, a due plan, an open work order or an uncleared disinfection blocks dispatch. Indexes:
+`ix_amb_maint_plans_vehicle`, `ix_amb_work_orders_vehicle`, `ix_amb_fuel_log_vehicle`, `ix_amb_accidents_vehicle`,
+`ix_amb_disinfections_vehicle`.
 
 #### Laboratory quality control (LQC)
 

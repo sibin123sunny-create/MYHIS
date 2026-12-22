@@ -159,6 +159,22 @@ def licence_problem(db, doctor_id, day=None):
     return None
 
 
+def staff_licence_problem(db, user_id, day=None):
+    """Why an employee's practising licence is not valid on the day (EMS crew and other licensed staff), or None."""
+    user = db.execute("SELECT full_name FROM users WHERE id = ?", (user_id,)).fetchone()
+    name = user["full_name"] if user else "The employee"
+    day = str(day or date.today().isoformat())[:10]
+    lic = current_licence(db, user_id, day)
+    if lic is None:
+        return f"{name} has no practising licence recorded: add it on the employee record before rostering."
+    if lic["valid_to"] and lic["valid_to"] < day:
+        return (f"{name}'s licence ({lic['authority']} {lic['licence_no']}) expired on {lic['valid_to']}: record the "
+                "renewed licence on the employee record before rostering.")
+    if lic["valid_from"] and lic["valid_from"] > day:
+        return f"{name}'s licence ({lic['authority']} {lic['licence_no']}) starts on {lic['valid_from']}."
+    return None
+
+
 def require_licence(db, doctor_id, day=None, back=None):
     p = licence_problem(db, doctor_id, day)
     if p:

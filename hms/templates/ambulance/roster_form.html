@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Crew roster") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Edit crew roster") if current else tr("New crew roster") }}</h1>
+    <p class="muted">{{ tr("Pick the vehicle, date and shift, then the crew. Expired licences or certificates block rostering unless an EMS supervisor overrides with a reason.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.rosters', date=form.shift_date) }}">{{ tr("Back to Rosters") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Vehicle") }}<b class="star">*</b></label>
+        <select name="vehicle_id" required>
+          <option value="">{{ tr("Choose a vehicle") }}</option>
+          {% for v in vehicles %}
+          <option value="{{ v.id }}" {% if form.vehicle_id|int == v.id %}selected{% endif %}>{{ v.code }} · {{ v.plate_no }} · {{ tr(v.service_level) }}{% if v.has_incubator %} · {{ tr("Incubator") }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld"><label>{{ tr("Shift date") }}<b class="star">*</b></label><input type="date" name="shift_date" value="{{ form.shift_date }}" required></div>
+      <div class="fld"><label>{{ tr("Shift") }}<b class="star">*</b></label>
+        <select name="shift" required>{% for s in shifts %}<option value="{{ s }}" {% if s == form.shift %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Note") }}</label><input name="note" maxlength="500" value="{{ form.note or '' }}"></div>
+    </div>
+
+    <h3>{{ tr("Crew members") }}</h3>
+    {% if not can_override %}<p class="small muted">{{ tr("Overriding an expired licence or certificate needs the Override privilege.") }}</p>{% endif %}
+    <div class="table-wrap"><table>
+      <thead><tr>
+        <th>{{ tr("Select") }}</th><th>{{ tr("Employee") }}</th><th>{{ tr("EMS role") }}</th><th>{{ tr("Qualifications") }}</th>
+        <th>{{ tr("Certificates") }}</th><th>{{ tr("Competence on shift date") }}</th>
+        {% if can_override %}<th>{{ tr("Override reason") }}</th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for x in options %}
+        {% set s = x.s %}
+        <tr class="{{ 'inactive' if not s.active or not s.user_active }}">
+          <td><input type="checkbox" name="staff_id" value="{{ s.id }}" aria-label="{{ s.full_name }}" {% if s.id|string in selected %}checked{% endif %}></td>
+          <td><strong>{{ s.full_name }}</strong><div class="small muted">{{ s.employee_no or '' }}{% if s.designation %} · {{ s.designation }}{% endif %}</div></td>
+          <td>{{ tr(s.ems_role) }}</td>
+          <td>{% if s.icu_nurse %}<span class="badge">{{ tr("ICU nurse") }}</span>{% endif %} {% if s.nicu_nurse %}<span class="badge">{{ tr("NICU nurse") }}</span>{% endif %}</td>
+          <td class="small">{% for code in cert_codes %}{% set info = x.certs[code] %}
+            <span class="badge {% if info and info.expired %}s-cancelled{% elif info %}s-completed{% endif %}">{{ code }}{% if info %} {{ info.expires_on or 'OK' }}{% endif %}</span>
+          {% endfor %}</td>
+          <td class="small">{% if not s.active or not s.user_active %}<span class="muted">{{ tr("Inactive") }}</span>{% elif x.problems %}{% for p in x.problems %}<div class="muted">{{ tr(p) }}</div>{% endfor %}{% else %}<span class="badge s-completed">{{ tr("Ready") }}</span>{% endif %}</td>
+          {% if can_override %}
+          <td><input name="override_{{ s.id }}" maxlength="300" value="{{ overrides.get('override_' ~ s.id, '') }}" placeholder="{{ tr('Reason') }}" aria-label="{{ tr('Override reason') }}"></td>
+          {% endif %}
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">{{ tr("No EMS staff profiles yet.") }} <a href="{{ url_for('ambulance.crew') }}">{{ tr("Add EMS staff") }}</a></td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Save roster") }}</button>
+      <a class="btn ghost" href="{{ url_for('ambulance.rosters', date=form.shift_date) }}">{{ tr("Cancel") }}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

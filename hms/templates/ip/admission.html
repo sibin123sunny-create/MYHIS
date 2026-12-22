@@ -109,8 +109,10 @@
         {% if not a.final_at %}<form method="post" action="{{ url_for('adt.withdraw', aid=a.id) }}" class="inline">
           <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">{{ tr("Withdraw discharge advice") }}</button></form>{% endif %}
         <form method="post" action="{{ url_for('adt.discharge', aid=a.id) }}" class="inline" data-confirm="{{ tr('Discharge the patient and free the bed?') }}">
-          <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-          <button class="btn primary" {{ ('disabled title="' ~ tr('Billing clearance or verified discharge summary pending')|e ~ '"')|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>{{ tr("✔ Discharge") }}</button></form>
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+          <label class="small"><input type="checkbox" name="home_transport" value="1"> {{ tr("Ambulance home transport") }}</label>
+          <input name="transport_to" maxlength="200" placeholder="{{ tr('Destination (home / address)') }}" class="small">
+          <button class="btn primary" {{ ('disabled title="' ~ tr('Billing clearance or verified discharge summary pending')|e ~ '"')|safe if not a.cleared_at or not (dsummary and dsummary.status == 'Verified') }}>{{ tr("? Discharge") }}</button></form>
         {% if not a.cleared_at %}<span class="muted small">{{ tr("Waiting for billing clearance.") }}</span>{% endif %}
         {% if not (dsummary and dsummary.status == 'Verified') %}<span class="muted small">{{ tr("Waiting for the doctor's verified discharge summary.") }}</span>{% endif %}
       {% endif %}

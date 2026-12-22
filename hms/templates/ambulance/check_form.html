@@ -28,7 +28,7 @@
   <h2>{{ tr(section) }}</h2>
   <div class="table-wrap"><table>
     <thead><tr>
-      <th>{{ tr("Item") }}</th><th>{{ tr("Expected") }}</th><th>{{ tr("Found") }}<b class="star">*</b></th>
+      <th>{{ tr("Item") }}</th><th>{{ tr("Expected") }}</th><th>{{ tr("In store") }}</th><th>{{ tr("Found") }}<b class="star">*</b></th>
       <th>{{ tr("Result") }}<b class="star">*</b></th><th>{{ tr("Seal no.") }}</th><th>{{ tr("Lot no.") }}</th>
       <th>{{ tr("Expiry date") }}</th><th>{{ tr("Line note") }}</th>
     </tr></thead>
@@ -39,6 +39,9 @@
       <tr>
         <td>{{ item.text }}</td>
         <td class="nowrap">{{ item.expected_qty }}</td>
+        <td class="nowrap small">{% if item.item_id is not none and item.item_id in store_qty %}{{ '%g'|format(store_qty[item.item_id]) }}
+          {% if store_qty[item.item_id] < item.expected_qty %}<span class="badge s-cancelled">{{ tr("Short") }}</span>{% endif %}
+          {% else %}–{% endif %}</td>
         <td><input type="number" name="qty_{{ item.id }}" min="0" max="99" value="{{ fq if fq is not none else item.expected_qty }}" aria-label="{{ tr('Found') }} {{ item.text }}" required></td>
         <td><select name="result_{{ item.id }}" aria-label="{{ tr('Result') }} {{ item.text }}" required>
           {% for r in results %}<option value="{{ r }}" {% if r == fr %}selected{% endif %}>{{ tr(r) }}</option>{% endfor %}

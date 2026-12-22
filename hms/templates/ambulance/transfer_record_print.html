@@ -1,0 +1,119 @@
+{% extends "print_base.html" %}
+{% from "_macros.html" import status_badge %}
+{% set patient_print = true %}
+{% block title %}{{ tr("Transfer record") }} {{ rec.record_no }}{% endblock %}
+{% block sheet %}
+<div class="head">
+  <h1>{{ bi("Patient care record (ePCR)") }}</h1>
+  <p class="muted">{{ bi("Trip") }} <span class="mono">{{ trip.trip_no }}</span> · {{ bi("Vehicle") }}
+     <span class="mono">{{ trip.vehicle_code }}</span> {{ trip.plate_no }} · {{ bi(trip.service_level) }}
+     · {{ bi("Level needed") }} {{ bi(trip.level_needed) }} · {{ bi("Urgency") }} {{ bi(trip.urgency) }}</p>
+</div>
+
+<section class="card">
+  <h2>{{ bi("Transfer record") }}</h2>
+  <dl class="kv">
+    <dt>{{ bi("Record no.") }}</dt><dd class="mono">{{ rec.record_no }}</dd>
+    <dt>{{ bi("Status") }}</dt><dd>{{ bi(rec.status) }}</dd>
+    <dt>{{ bi("Started") }}</dt><dd>{{ rec.started_at }}</dd>
+    {% if rec.departed_at %}<dt>{{ bi("Departed") }}</dt><dd>{{ rec.departed_at }}</dd>{% endif %}
+    {% if rec.arrived_at %}<dt>{{ bi("Arrived") }}</dt><dd>{{ rec.arrived_at }}</dd>{% endif %}
+    {% if rec.handed_over_at %}<dt>{{ bi("Handover done") }}</dt><dd>{{ rec.handed_over_at }}</dd>{% endif %}
+    <dt>{{ bi("RSTP score") }}</dt><dd>{{ rstp_score }}</dd>
+    <dt>{{ bi("Suggested level") }}</dt><dd>{{ bi(rstp_level) }}</dd>
+    <dt>{{ bi("Checklist complete") }}</dt><dd>{{ tr("Yes") if rec.checklist_complete else tr("No") }}</dd>
+    {% if rec.oxygen_flow_lpm %}<dt>{{ bi("Oxygen flow (L/min)") }}</dt><dd>{{ rec.oxygen_flow_lpm }}</dd>{% endif %}
+    {% if rec.oxygen_minutes %}<dt>{{ bi("Estimated minutes") }}</dt><dd>{{ rec.oxygen_minutes }}</dd>{% endif %}
+    <dt>{{ bi("Oxygen sufficient") }}</dt><dd>{{ tr("Yes") if rec.oxygen_sufficient else tr("No") }}</dd>
+    <dt>{{ bi("Created") }}</dt><dd>{{ rec.created_at }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ bi("Pre-transfer checklist (IFCT)") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ bi("Item") }}</th><th>{{ bi("Result") }}</th><th>{{ bi("Note") }}</th></tr></thead>
+    <tbody>
+    {% for item in checklist %}{% set i = loop.index0 %}
+    {% set entry = items[i] if i < items|length else {'result': 'Not applicable', 'note': ''} %}
+    <tr>
+      <td>{{ bi(item) }}</td>
+      <td>{{ bi(entry.result) }}</td>
+      <td>{{ entry.note or '–' }}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ bi("En-route observations") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ bi("Time") }}</th><th>{{ bi("NEWS2") }}</th><th>{{ bi("Risk") }}</th><th>{{ bi("SpO₂") }}</th><th>{{ bi("Pulse") }}</th><th>{{ bi("SBP") }}</th><th>{{ bi("Temp °C") }}</th><th>{{ bi("Incubator °C") }}</th><th>{{ bi("By") }}</th></tr></thead>
+    <tbody>
+    {% for v in vitals %}
+    <tr>
+      <td class="mono small">{{ v.recorded_at[:16] }}</td>
+      <td class="mono small">{{ v.news2_score if v.news2_score is not none else '–' }}</td>
+      <td>{{ bi(v.news2_risk) if v.news2_risk else '–' }}</td>
+      <td>{{ v.spo2 if v.spo2 is not none else '–' }}</td>
+      <td>{{ v.pulse if v.pulse is not none else '–' }}</td>
+      <td>{{ v.bp_systolic if v.bp_systolic is not none else '–' }}</td>
+      <td>{{ '%.1f'|format(v.temperature) if v.temperature is not none else '–' }}</td>
+      <td>{{ '%.1f'|format(v.incubator_temp_c) if v.incubator_temp_c is not none else '–' }}</td>
+      <td class="small">{{ v.recorded_by_name or '–' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="9" class="muted">{{ bi("No observations recorded.") }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ bi("Medicines given") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ bi("Time") }}</th><th>{{ bi("Medicine") }}</th><th>{{ bi("Dose / route") }}</th><th>{{ bi("Given by") }}</th><th>{{ bi("Witness") }}</th></tr></thead>
+    <tbody>
+    {% for m in medicines %}
+    <tr>
+      <td class="mono small">{{ m.given_at[:16] }}</td>
+      <td>{{ m.medicine }}</td>
+      <td>{{ m.dose or '–' }} {{ m.route or '' }}</td>
+      <td>{{ m.given_by_name or '–' }}</td>
+      <td>{{ m.witnessed_by_name or '–' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="5" class="muted">{{ bi("No medicines recorded.") }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ bi("Events") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ bi("Time") }}</th><th>{{ bi("Kind") }}</th><th>{{ bi("Detail") }}</th><th>{{ bi("By") }}</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+    <tr>
+      <td class="mono small">{{ e.occurred_at[:16] }}</td>
+      <td>{{ bi(e.kind) }}</td>
+      <td>{{ e.detail }}</td>
+      <td>{{ e.by_name or '–' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted">{{ bi("No events recorded.") }}</td></tr>
+    {% endfor %}
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ bi("Handover (ISBAR / ATMIST)") }}</h2>
+  <dl class="kv">
+    {% for key, label in [('identifier','Identifier'),('situation','Situation'),('background','Background'),('assessment','Assessment'),('recommendation','Recommendation')] %}
+    <dt>{{ bi(label) }}</dt><dd>{{ isbar.get(key) or '–' }}</dd>
+    {% endfor %}
+    <dt>{{ bi("Receiver name") }}</dt><dd>{{ rec.receiver_name or '–' }}</dd>
+    <dt>{{ bi("Receiver role") }}</dt><dd>{{ rec.receiver_role or '–' }}</dd>
+    {% if rec.signed_at %}<dt>{{ bi("Signed") }}</dt><dd>{{ rec.signed_at[:16] }} {{ bi("by") }} {{ rec.signed_by_name or '–' }}</dd>{% endif %}
+  </dl>
+</section>
+{% endblock %}

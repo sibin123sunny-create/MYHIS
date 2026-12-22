@@ -18757,6 +18757,621 @@ def test_dialysis_emr_order_series_checkin_approval_and_sectioned_bill(client, a
     assert "stopped." in r and "Booked sessions cancelled: 5" in r  # 7 booked − 1 completed − 1 missed
 
 
+
+# ---------------- Ambulance & Fleet (AMB-2): transport requests and dispatch board ----------------
+
+def _amb_ready_vehicle(client, app, code='AMB-01', level='BLS'):
+    t = token(client, '/ambulance/vehicles')
+    r = client.post('/ambulance/vehicles', data={
+        '_csrf': t, 'code': code, 'plate_no': f'KSA-{code[-2:]}01', 'vehicle_type': 'Ambulance',
+        'status': 'Available', 'service_level': level, 'capacity': '2', 'active': '1',
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    with app.app_context():
+        db = get_db()
+        vid = db.execute("SELECT id FROM amb_vehicles WHERE code = ?", (code,)).fetchone()['id']
+    t = token(client, f'/ambulance/vehicle/{vid}/check/new')
+    with app.app_context():
+        db = get_db()
+        items = db.execute('SELECT id, expected_qty FROM amb_checklist_items WHERE active = 1 ORDER BY id').fetchall()
+    data = {'_csrf': t, 'checked_at': '2026-12-21T08:00', 'shift': 'Morning', 'note': 'Ready'}
+    for it in items:
+        data[f"qty_{it['id']}"] = str(it['expected_qty'])
+        data[f"result_{it['id']}"] = 'OK'
+    r = client.post(f'/ambulance/vehicle/{vid}/check/new', data=data, follow_redirects=True)
+    assert r.status_code == 200 and 'Pass' in r.get_data(as_text=True)
+    return vid
+
+
+def _amb_staff_profile(client, app, name, role, *, licence_valid_to='2030-12-31', driver_expiry='2030-12-31',
+                       certs=('BLS', 'ACLS', 'PALS', 'NRP'), cert_expiry='2030-12-31', icu=0, nicu=0):
+    uid = make_employee(client, app, name)
+    with app.app_context():
+        db = get_db()
+        if role != 'Driver':
+            db.execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to, active)
+                          VALUES (?, 'SCFHS', ?, '2020-01-01', ?, 1)""", (uid, f'LIC-{uid}', licence_valid_to))
+        for code in certs:
+            db.execute("""INSERT INTO hr_training (user_id, title, held_on, expires_on)
+                          VALUES (?, ?, '2025-01-01', ?)""", (uid, f'{code} provider course', cert_expiry))
+        sid = db.execute("""INSERT INTO amb_staff (user_id, ems_role, icu_nurse, nicu_nurse, driver_licence_no,
+                                     driver_licence_expiry, active) VALUES (?, ?, ?, ?, ?, ?, 1)""",
+                         (uid, role, icu, nicu, f'DL-{uid}' if role == 'Driver' else None,
+                          driver_expiry if role == 'Driver' else None)).lastrowid
+        db.commit()
+    return uid, sid
+
+
+def _amb_roster(app, vid, staff_ids, day=None, shift=None):
+    from hms.ambulance import current_shift_window
+    from hms.diagnostics import next_no
+    if day is None or shift is None:
+        shift, day = current_shift_window()
+    with app.app_context():
+        db = get_db()
+        rid = db.execute("""INSERT INTO amb_crew_shifts (roster_no, vehicle_id, shift_date, shift, status, created_by)
+                            VALUES (?, ?, ?, ?, 'Active', 1)""",
+                         (next_no(db, 'amb_crew_shifts', 'roster_no', 'AMCR'), vid, day, shift)).lastrowid
+        for sid in staff_ids:
+            s = db.execute(STAFF_SQL_FOR_TEST, (sid,)).fetchone()
+            db.execute("""INSERT INTO amb_crew_members (shift_id, user_id, staff_id, full_name, crew_role, icu_nurse, nicu_nurse)
+                          VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                       (rid, s['user_id'], sid, s['full_name'], s['ems_role'], s['icu_nurse'], s['nicu_nurse']))
+        db.commit()
+    return rid
+
+
+STAFF_SQL_FOR_TEST = """SELECT s.*, u.full_name FROM amb_staff s JOIN users u ON u.id = s.user_id WHERE s.id = ?"""
+
+
+def test_ambulance_request_dispatch_board_flow(client, app):
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-21', 'ALS')
+    _, driver = _amb_staff_profile(client, app, 'Amb Driver One', 'Driver', certs=())
+    _, paramedic = _amb_staff_profile(client, app, 'Amb Paramedic One', 'Paramedic')
+    _amb_roster(app, vid, [driver, paramedic])
+    # failed-check vehicle must not be dispatchable
+    t = token(client, '/ambulance/vehicles')
+    client.post('/ambulance/vehicles', data={'_csrf': t, 'code': 'AMB-22', 'plate_no': 'KSA-2201',
+                'vehicle_type': 'Ambulance', 'status': 'Available', 'service_level': 'BLS', 'capacity': '2', 'active': '1'},
+                follow_redirects=True)
+    # create request
+    t = token(client, '/ambulance/requests/new')
+    r = client.post('/ambulance/requests/new', data={
+        '_csrf': t, 'source': 'Intra-campus', 'urgency': 'Urgent', 'level_needed': 'ALS',
+        'from_location': 'ER', 'to_location': 'ICU', 'note': 'transfer',
+    }, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'Transport request' in body and 'created' in body
+    with app.app_context():
+        db = get_db()
+        req = db.execute("SELECT * FROM amb_requests ORDER BY id DESC LIMIT 1").fetchone()
+        rid = req['id']
+        bad = db.execute("SELECT id FROM amb_vehicles WHERE code='AMB-22'").fetchone()['id']
+    # dispatch refuses failed-check vehicle
+    t = token(client, f'/ambulance/request/{rid}')
+    r = client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': bad}, follow_redirects=True)
+    assert 'latest readiness check is not a Pass' in r.get_data(as_text=True)
+    # dispatch passes for ready ALS vehicle
+    r = client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid, 'crew_note': 'Driver+Paramedic'}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'dispatched' in body.lower()
+    with app.app_context():
+        db = get_db()
+        trip = db.execute('SELECT * FROM amb_trips WHERE request_id = ?', (rid,)).fetchone()
+        assert trip['status'] == 'Dispatched'
+        veh = db.execute('SELECT status FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()
+        assert veh['status'] == 'On trip'
+        req = db.execute('SELECT status FROM amb_requests WHERE id=?', (rid,)).fetchone()
+        assert req['status'] == 'Dispatched'
+    # stamp through: At pick-up, Patient loaded, then the ePCR handover signature is needed for Handover done
+    for action in ('next', 'next'):
+        t = token(client, f'/ambulance/request/{rid}')
+        r = client.post(f"/ambulance/trip/{trip['id']}/status", data={'_csrf': t, 'action': action}, follow_redirects=True)
+        assert r.status_code == 200
+    t = token(client, f"/ambulance/trip/{trip['id']}/record")
+    r = client.post(f"/ambulance/trip/{trip['id']}/record", data={
+        '_csrf': t, 'what': 'handover', 'identifier': 'MRN 000001', 'situation': 'Stable on arrival',
+        'receiver_name': 'ER physician', 'receiver_role': 'Physician'}, follow_redirects=True)
+    assert 'signed' in r.get_data(as_text=True).lower()
+    for action in ('next', 'next', 'next'):
+        t = token(client, f'/ambulance/request/{rid}')
+        r = client.post(f"/ambulance/trip/{trip['id']}/status", data={'_csrf': t, 'action': action}, follow_redirects=True)
+        assert r.status_code == 200
+    with app.app_context():
+        db = get_db()
+        trip = db.execute('SELECT * FROM amb_trips WHERE id=?', (trip['id'],)).fetchone()
+        assert trip['status'] == 'Back in service' and trip['back_in_service_at']
+        veh = db.execute('SELECT status FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()
+        assert veh['status'] == 'Available'
+        req = db.execute('SELECT status FROM amb_requests WHERE id=?', (rid,)).fetchone()
+        assert req['status'] == 'Completed'
+    # board shows no waiting request
+    r = client.get('/ambulance/board')
+    assert r.status_code == 200
+
+
+def test_ambulance_request_prefill_from_er_transfer(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()['id']
+        did = db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()[0]
+        db.execute("""INSERT INTO encounters (encounter_no, patient_id, encounter_type, status, encounter_at, doctor_id, er_bay)
+                      VALUES ('ER-AMB-1', ?, 'ER', 'Open', datetime('now','localtime'), ?, 'Bay 1')""", (pid, did))
+        eid = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        db.commit()
+    t = token(client, f'/er/{eid}/disposition')
+    r = client.post(f'/er/{eid}/disposition', data={
+        '_csrf': t, 'disposition': 'Transferred out', 'note': 'Needs higher care',
+        'to_location': 'King Fahad Hospital', 'amb_urgency': 'Urgent', 'amb_level': 'ALS',
+        'mrc_ehala_ref': 'MRC-1', 'lifeline_1937': '1937-1', 'consent_by': 'Son',
+    }, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'Transport request' in body
+    with app.app_context():
+        db = get_db()
+        req = db.execute("SELECT * FROM amb_requests WHERE encounter_id = ?", (eid,)).fetchone()
+        assert req is not None
+        assert req['source'] == 'ER transfer out'
+        assert req['to_location'] == 'King Fahad Hospital'
+        assert req['level_needed'] == 'ALS'
+        assert req['mrc_ehala_ref'] == 'MRC-1'
+
+
+def test_ambulance_crew_roster_competence_and_dispatch(client, app):
+    """AMB-3: expired licence blocks rostering (override with reason audited), an ALS request is refused with a
+    BLS-only crew, and dispatch snapshots the current shift's crew."""
+    from hms.ambulance import current_shift_window
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-31', 'ALS')
+    shift, day = current_shift_window()
+    driver = make_employee(client, app, 'Crew Driver Two')
+    emt = make_employee(client, app, 'Crew EMT Two')
+    para = make_employee(client, app, 'Crew Paramedic Two')
+    expired = make_employee(client, app, 'Crew Expired Licence')
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to, active)
+                      VALUES (?, 'SCFHS', 'LIC-EXP', '2018-01-01', '2020-01-01', 1)""", (expired,))
+        for uid in (emt, para):
+            db.execute("""INSERT INTO practitioner_licences (user_id, authority, licence_no, valid_from, valid_to, active)
+                          VALUES (?, 'SCFHS', ?, '2020-01-01', '2030-12-31', 1)""", (uid, f'LIC-{uid}'))
+        for uid, codes in ((emt, ('BLS',)), (para, ('BLS', 'ACLS', 'PALS')), (expired, ('BLS', 'ACLS', 'PALS'))):
+            for code in codes:
+                db.execute("""INSERT INTO hr_training (user_id, title, held_on, expires_on)
+                              VALUES (?, ?, '2025-01-01', '2030-12-31')""", (uid, f'{code} provider course'))
+        db.commit()
+    # maintain EMS staff profiles through the crew screen
+    t = token(client, '/ambulance/crew')
+    for uid, role, extra in ((driver, 'Driver', {'driver_licence_no': 'DL-2', 'driver_licence_expiry': '2030-12-31'}),
+                             (emt, 'EMT', {}), (para, 'Paramedic', {}), (expired, 'Paramedic', {})):
+        r = client.post('/ambulance/crew', data={'_csrf': t, 'user_id': uid, 'ems_role': role, 'active': '1', **extra},
+                        follow_redirects=True)
+        assert r.status_code == 200 and 'saved' in r.get_data(as_text=True).lower()
+    body = client.get('/ambulance/crew').get_data(as_text=True)
+    assert 'Crew Expired Licence' in body and 'expired on 2020-01-01' in body
+    with app.app_context():
+        db = get_db()
+        staff_id = {r['user_id']: r['id'] for r in db.execute('SELECT id, user_id FROM amb_staff').fetchall()}
+    driver_s, emt_s, para_s, expired_s = (staff_id[driver], staff_id[emt], staff_id[para], staff_id[expired])
+    # expired licence blocks rostering without an override reason
+    t = token(client, '/ambulance/rosters/new')
+    base = {'_csrf': t, 'vehicle_id': vid, 'shift_date': day, 'shift': shift}
+    r = client.post('/ambulance/rosters/new', data={**base, 'staff_id': [str(driver_s), str(expired_s)]},
+                    follow_redirects=True)
+    assert 'expired on 2020-01-01' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT COUNT(*) FROM amb_crew_shifts WHERE vehicle_id = ?', (vid,)).fetchone()[0] == 0
+    # save a BLS-only crew on the ALS vehicle: saved, but ALS dispatch must be refused
+    r = client.post('/ambulance/rosters/new', data={**base, 'staff_id': [str(driver_s), str(emt_s)]},
+                    follow_redirects=True)
+    assert 'Crew roster saved' in r.get_data(as_text=True)
+    # one active roster per vehicle / date / shift
+    r = client.post('/ambulance/rosters/new', data={**base, 'staff_id': [str(driver_s)]}, follow_redirects=True)
+    assert 'already has an active roster' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        rid = db.execute('SELECT id FROM amb_crew_shifts WHERE vehicle_id = ?', (vid,)).fetchone()['id']
+    # create an ALS request and try to dispatch it with the BLS-only crew
+    t = token(client, '/ambulance/requests/new')
+    client.post('/ambulance/requests/new', data={
+        '_csrf': t, 'source': 'Intra-campus', 'urgency': 'Urgent', 'level_needed': 'ALS',
+        'from_location': 'ER', 'to_location': 'ICU'}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        req_id = db.execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/ambulance/request/{req_id}')
+    r = client.post(f'/ambulance/request/{req_id}/dispatch', data={'_csrf': t, 'vehicle_id': vid},
+                    follow_redirects=True)
+    assert 'ALS crew needs a paramedic' in r.get_data(as_text=True)
+    # edit the roster to include the paramedic: dispatch now succeeds and snapshots the crew
+    t = token(client, f'/ambulance/rosters/{rid}/edit')
+    r = client.post(f'/ambulance/rosters/{rid}/edit',
+                    data={'_csrf': t, 'vehicle_id': vid, 'shift_date': day, 'shift': shift,
+                          'staff_id': [str(driver_s), str(para_s)]}, follow_redirects=True)
+    assert 'Crew roster saved' in r.get_data(as_text=True)
+    t = token(client, f'/ambulance/request/{req_id}')
+    r = client.post(f'/ambulance/request/{req_id}/dispatch', data={'_csrf': t, 'vehicle_id': vid},
+                    follow_redirects=True)
+    assert 'dispatched' in r.get_data(as_text=True).lower()
+    with app.app_context():
+        db = get_db()
+        trip = db.execute('SELECT * FROM amb_trips WHERE request_id = ?', (req_id,)).fetchone()
+        crew = db.execute('SELECT * FROM amb_trip_crew WHERE trip_id = ? ORDER BY id', (trip['id'],)).fetchall()
+        assert [c['crew_role'] for c in crew] == ['Driver', 'Paramedic']
+        assert trip['status'] == 'Dispatched'
+    assert 'Crew Paramedic Two' in client.get(f'/ambulance/request/{req_id}').get_data(as_text=True)
+    # override by the EMS supervisor: reason required, recorded on the line and audited
+    vid2 = _amb_ready_vehicle(client, app, 'AMB-32', 'BLS')
+    t = token(client, '/ambulance/rosters/new')
+    r = client.post('/ambulance/rosters/new', data={
+        '_csrf': t, 'vehicle_id': vid2, 'shift_date': day, 'shift': shift,
+        'staff_id': [str(driver_s), str(expired_s)], f'override_{expired_s}': 'Locum cover approved'},
+        follow_redirects=True)
+    assert 'Crew roster saved' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        line = db.execute("""SELECT m.* FROM amb_crew_members m JOIN amb_crew_shifts s ON s.id = m.shift_id
+                             WHERE s.vehicle_id = ? AND m.user_id = ?""", (vid2, expired)).fetchone()
+        assert line['override_reason'] == 'Locum cover approved' and line['override_by']
+        assert db.execute("SELECT 1 FROM audit_log WHERE action = 'override' AND entity = 'amb_crew_shift'").fetchone()
+
+
+def test_ambulance_epcr_transfer_record_flow(client, app):
+    """AMB-4: a critical-care trip can't depart on an incomplete IFCT checklist; the ePCR records en-route
+    NEWS2 observations, medicines with a witness, events and the signed ISBAR handover that Handover done needs."""
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-41', 'Critical care')
+    _, driver = _amb_staff_profile(client, app, 'ePCR Driver', 'Driver', certs=())
+    paramedic_uid, paramedic = _amb_staff_profile(client, app, 'ePCR Paramedic', 'Paramedic')
+    nurse_uid, nurse = _amb_staff_profile(client, app, 'ePCR ICU Nurse', 'Nurse', icu=1)
+    _amb_roster(app, vid, [driver, paramedic, nurse])
+    t = token(client, '/ambulance/requests/new')
+    client.post('/ambulance/requests/new', data={
+        '_csrf': t, 'source': 'ICU transfer', 'urgency': 'Urgent', 'level_needed': 'Critical care',
+        'from_location': 'ICU', 'to_location': 'OR', 'need_oxygen': '1'}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        req_id = db.execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/ambulance/request/{req_id}')
+    r = client.post(f'/ambulance/request/{req_id}/dispatch', data={'_csrf': t, 'vehicle_id': vid},
+                    follow_redirects=True)
+    assert 'dispatched' in r.get_data(as_text=True).lower()
+    with app.app_context():
+        db = get_db()
+        trip_id = db.execute('SELECT id FROM amb_trips WHERE request_id = ?', (req_id,)).fetchone()['id']
+    t = token(client, f'/ambulance/request/{req_id}')
+    client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    # critical care: Patient loaded is refused until the pre-transfer checklist is complete
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    assert 'incomplete pre-transfer checklist' in r.get_data(as_text=True)
+    page = client.get(f'/ambulance/trip/{trip_id}/record')
+    assert page.status_code == 200
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    r = client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'checklist', 'oxygen_flow_lpm': '4', 'oxygen_minutes': '60',
+        **{f'res_{i}': 'OK' for i in range(10)}}, follow_redirects=True)
+    assert 'checklist saved (complete)' in r.get_data(as_text=True)
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    assert 'Patient loaded' in r.get_data(as_text=True)
+    # en-route observations are scored with NEWS2
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    r = client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'vitals', 'resp_rate': '18', 'spo2': '97', 'oxygen': 'Air',
+        'bp_systolic': '120', 'pulse': '80', 'consciousness': 'Alert', 'temperature': '37.0'},
+        follow_redirects=True)
+    assert 'NEWS2 0 Low' in r.get_data(as_text=True)
+    # medicine with a crew witness, and an event
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'medicine', 'medicine': 'Morphine', 'dose': '2 mg', 'route': 'IV',
+        'witnessed_by': str(paramedic_uid)}, follow_redirects=True)
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'event', 'kind': 'Intervention', 'detail': 'IV access secured'},
+        follow_redirects=True)
+    # Handover done is refused until the ISBAR handover is signed
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    assert 'Arrived' in r.get_data(as_text=True)
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    assert 'signed transfer record' in r.get_data(as_text=True)
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'handover', 'identifier': 'MRN 000001', 'situation': 'Stable',
+        'background': 'ICU to OR', 'assessment': 'Stable', 'recommendation': 'OR team ready',
+        'receiver_name': 'OR charge nurse', 'receiver_role': 'Nurse'}, follow_redirects=True)
+    for step in ('next', 'next'):
+        client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': step}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        trip = db.execute('SELECT * FROM amb_trips WHERE id = ?', (trip_id,)).fetchone()
+        assert trip['status'] == 'Back in service'
+        rec = db.execute('SELECT * FROM amb_transfer_records WHERE trip_id = ?', (trip_id,)).fetchone()
+        assert rec['checklist_complete'] == 1 and rec['signed_at'] and rec['handed_over_at']
+        vit = db.execute('SELECT * FROM amb_transfer_vitals WHERE record_id = ?', (rec['id'],)).fetchone()
+        assert vit['news2_score'] == 0 and vit['news2_risk'] == 'Low'
+        med = db.execute('SELECT * FROM amb_transfer_medicines WHERE record_id = ?', (rec['id'],)).fetchone()
+        assert med['witnessed_by'] == paramedic_uid
+        assert db.execute('SELECT 1 FROM amb_transfer_events WHERE record_id = ?', (rec['id'],)).fetchone()
+    r = client.get(f'/ambulance/trip/{trip_id}/record/print')
+    assert r.status_code == 200 and 'Morphine' in r.get_data(as_text=True)
+
+
+def test_ambulance_vehicle_stock_and_transport_charge(client, app):
+    """AMB-5: the vehicle sub-store takes stock from the main store, a medicine given en route leaves it, and the
+    completed trip posts the transport service on the visit's Ambulance bill."""
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-51', 'ALS')
+    driver_uid, driver = _amb_staff_profile(client, app, 'Stock Driver', 'Driver', certs=())
+    paramedic_uid, paramedic = _amb_staff_profile(client, app, 'Stock Paramedic', 'Paramedic')
+    _amb_roster(app, vid, [driver, paramedic])
+    with app.app_context():
+        db = get_db()
+        item = db.execute("""INSERT INTO drug_items (code, brand_name, item_type, uom, price, active)
+                             VALUES ('AMB-ADR', 'Adrenaline 1 mg', 'Medicine', 'Ampoule', 10, 1)""").lastrowid
+        main = db.execute("SELECT id FROM inv_stores WHERE name = 'General Main Store'").fetchone()['id']
+        db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, mrp)
+                      VALUES (?, ?, 'B-1', '2030-12-31', 20, 5, 10)""", (main, item))
+        line = db.execute('SELECT MIN(id) FROM amb_checklist_items').fetchone()[0]
+        db.execute('UPDATE amb_checklist_items SET item_id = ?, expected_qty = 20 WHERE id = ?', (item, line))
+        db.commit()
+    # create the vehicle stock sub-store
+    t = token(client, f'/ambulance/vehicle/{vid}/stock')
+    r = client.post(f'/ambulance/vehicle/{vid}/stock', data={'_csrf': t, 'action': 'create'}, follow_redirects=True)
+    assert 'Stock sub-store linked' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        store = db.execute('SELECT * FROM inv_stores WHERE is_ambulance = 1').fetchone()
+        assert store and db.execute('SELECT store_id FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == store['id']
+        store_id = store['id']
+    # the linked checklist line is short: a restock request goes to the main store
+    t = token(client, f'/ambulance/vehicle/{vid}/stock')
+    r = client.post(f'/ambulance/vehicle/{vid}/stock', data={'_csrf': t, 'action': 'request'}, follow_redirects=True)
+    assert 'Restock request' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        req = db.execute("SELECT * FROM store_requests ORDER BY id DESC LIMIT 1").fetchone()
+        assert req['from_store_id'] == store_id and req['to_store_id'] == main
+        assert db.execute("SELECT qty FROM store_request_lines WHERE request_id = ? AND item_id = ?",
+                          (req['id'], item)).fetchone()[0] == 20
+    # restock 10 from the main store
+    t = token(client, f'/ambulance/vehicle/{vid}/stock')
+    r = client.post(f'/ambulance/vehicle/{vid}/stock', data={'_csrf': t, 'action': 'restock', 'item_id': item,
+                                                             'qty': '10'}, follow_redirects=True)
+    assert 'Stock moved' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?",
+                          (store_id, item)).fetchone()[0] == 10
+    # a patient visit, a request linked to it, then dispatch and the trip
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        pid = get_db().execute('SELECT patient_id FROM encounters WHERE id = ?', (eid,)).fetchone()[0]
+    t = token(client, f'/ambulance/requests/new?patient_id={pid}')
+    client.post(f'/ambulance/requests/new?patient_id={pid}', data={
+        '_csrf': t, 'source': 'Intra-campus', 'urgency': 'Urgent', 'level_needed': 'ALS', 'encounter_id': eid,
+        'from_location': 'ER', 'to_location': 'ICU'}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        req_id = db.execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/ambulance/request/{req_id}')
+    client.post(f'/ambulance/request/{req_id}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True)
+    with app.app_context():
+        trip_id = get_db().execute('SELECT id FROM amb_trips WHERE request_id = ?', (req_id,)).fetchone()['id']
+    for _ in range(2):  # At pick-up, Patient loaded
+        t = token(client, f'/ambulance/request/{req_id}')
+        client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    # medicine given en route leaves the vehicle store
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    r = client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'medicine', 'item_id': item, 'dose': '1 mg', 'route': 'IM',
+        'witnessed_by': str(paramedic_uid)}, follow_redirects=True)
+    assert 'Medicine given recorded' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT SUM(qty) FROM stock_batches WHERE store_id = ? AND item_id = ?",
+                          (store_id, item)).fetchone()[0] == 9
+        med = db.execute('SELECT * FROM amb_transfer_medicines ORDER BY id DESC LIMIT 1').fetchone()
+        assert med['item_id'] == item and med['medicine'] == 'Adrenaline 1 mg'
+    # sign the handover, finish the trip: the transport charge is posted
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'handover', 'identifier': 'MRN 000001', 'situation': 'Stable'},
+        follow_redirects=True)
+    for _ in range(3):  # Arrived, Handover done, Back in service
+        t = token(client, f'/ambulance/request/{req_id}')
+        client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        trip = db.execute('SELECT * FROM amb_trips WHERE id = ?', (trip_id,)).fetchone()
+        assert trip['status'] == 'Back in service' and trip['charge_order_id']
+        bill = db.execute("SELECT * FROM bills WHERE bill_type = 'Ambulance' ORDER BY id DESC LIMIT 1").fetchone()
+        assert bill and bill['encounter_id'] == eid
+        line = db.execute('SELECT * FROM bill_items WHERE bill_id = ?', (bill['id'],)).fetchone()
+        assert line['amount'] == 600 and 'ALS' in line['description']
+    assert 'Transport charged' in client.get(f'/ambulance/request/{req_id}').get_data(as_text=True)
+
+
+def _amb_vehicle_edit(client, app, vid, **fields):
+    with app.app_context():
+        v = get_db().execute('SELECT * FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()
+    t = token(client, f'/ambulance/vehicles?edit={vid}')
+    data = {'_csrf': t, 'id': vid, 'code': v['code'], 'plate_no': v['plate_no'],
+            'vehicle_type': v['vehicle_type'], 'status': v['status'], 'service_level': v['service_level'],
+            'capacity': str(v['capacity']), 'active': '1', 'odometer_km': str(v['odometer_km'] or 0),
+            'registration_expiry': v['registration_expiry'] or '', 'insurance_expiry': v['insurance_expiry'] or '',
+            'mvpi_expiry': v['mvpi_expiry'] or '', 'operating_permit_expiry': v['operating_permit_expiry'] or ''}
+    data.update(fields)
+    return client.post('/ambulance/vehicles', data=data, follow_redirects=True)
+
+
+def test_ambulance_fleet_maintenance_fuel_accidents_and_disinfection(client, app):
+    """AMB-6: an expired document, an overdue plan or an open work order blocks dispatch; fuel keeps the odometer
+    increasing; an accident opens a Quality incident; an isolation trip forces terminal disinfection."""
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-61', 'BLS')
+    _, driver = _amb_staff_profile(client, app, 'Fleet Driver', 'Driver', certs=())
+    _, emt = _amb_staff_profile(client, app, 'Fleet EMT', 'EMT')
+    _amb_roster(app, vid, [driver, emt])
+
+    def new_request(need_isolation=False):
+        t = token(client, '/ambulance/requests/new')
+        client.post('/ambulance/requests/new', data={
+            '_csrf': t, 'source': 'Intra-campus', 'urgency': 'Routine', 'level_needed': 'BLS',
+            'from_location': 'ER', 'to_location': 'Ward', **({'need_isolation': '1'} if need_isolation else {})},
+            follow_redirects=True)
+        with app.app_context():
+            return get_db().execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+
+    def try_dispatch(rid):
+        t = token(client, f'/ambulance/request/{rid}')
+        return client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid},
+                           follow_redirects=True)
+
+    # an expired MVPI inspection blocks dispatch
+    _amb_vehicle_edit(client, app, vid, mvpi_expiry='2020-01-01')
+    r = try_dispatch(new_request())
+    assert 'MVPI inspection expired' in r.get_data(as_text=True)
+    # clear it and add a due preventive plan
+    _amb_vehicle_edit(client, app, vid, mvpi_expiry='', odometer_km='1000')
+    t = token(client, '/ambulance/maintenance')
+    r = client.post('/ambulance/maintenance', data={
+        '_csrf': t, 'action': 'plan', 'vehicle_id': vid, 'title': 'Oil and filter', 'interval_km': '500',
+        'last_km': '0'}, follow_redirects=True)
+    assert 'Maintenance plan saved' in r.get_data(as_text=True)
+    with app.app_context():
+        plan_id = get_db().execute("SELECT id FROM amb_maint_plans WHERE title = 'Oil and filter'").fetchone()['id']
+    r = try_dispatch(new_request())
+    assert 'Maintenance due' in r.get_data(as_text=True)
+    # an open work order takes the vehicle out of service
+    t = token(client, '/ambulance/maintenance')
+    r = client.post('/ambulance/maintenance', data={
+        '_csrf': t, 'action': 'open', 'vehicle_id': vid, 'kind': 'Repair', 'title': 'Brake pads',
+        'plan_id': str(plan_id), 'cost': '250'}, follow_redirects=True)
+    assert 'opened' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 'Out of service'
+        wid = db.execute("SELECT id FROM amb_work_orders WHERE status = 'Open'").fetchone()['id']
+    r = try_dispatch(new_request())
+    assert 'not available' in r.get_data(as_text=True)
+    t = token(client, '/ambulance/maintenance')
+    r = client.post('/ambulance/maintenance', data={
+        '_csrf': t, 'action': 'complete', 'wo_id': wid, 'work_done': 'Pads replaced'}, follow_redirects=True)
+    assert 'Work order closed' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 'Available'
+        assert db.execute('SELECT last_km FROM amb_maint_plans WHERE id = ?', (plan_id,)).fetchone()[0] == 1000
+    t = token(client, '/ambulance/maintenance')
+    client.post('/ambulance/maintenance', data={'_csrf': t, 'action': 'plan_toggle', 'plan_id': str(plan_id)},
+                follow_redirects=True)
+    # fuel entries update the odometer, which can only increase
+    t = token(client, '/ambulance/fuel')
+    r = client.post('/ambulance/fuel', data={
+        '_csrf': t, 'vehicle_id': vid, 'filled_at': '2026-12-22T09:00', 'litres': '40', 'cost': '160',
+        'odometer_km': '1400'}, follow_redirects=True)
+    assert 'Fuel entry saved' in r.get_data(as_text=True)
+    r = client.post('/ambulance/fuel', data={
+        '_csrf': t, 'vehicle_id': vid, 'filled_at': '2026-12-22T10:00', 'litres': '10', 'cost': '40',
+        'odometer_km': '1200'}, follow_redirects=True)
+    assert 'can only increase' in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute('SELECT odometer_km FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 1400
+    # an accident also opens a Quality incident
+    t = token(client, '/ambulance/accidents')
+    r = client.post('/ambulance/accidents', data={
+        '_csrf': t, 'vehicle_id': vid, 'occurred_at': '2026-12-22T10:30', 'najm_ref': 'NJ-1',
+        'location': 'King Fahd Road', 'description': 'Rear-ended at the junction, no patient on board',
+        'damage': 'Rear bumper', 'harm': 'No harm'}, follow_redirects=True)
+    assert 'Quality incident' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute('SELECT * FROM amb_accidents ORDER BY id DESC LIMIT 1').fetchone()
+        assert a['incident_id'] and db.execute('SELECT 1 FROM incidents WHERE id = ?', (a['incident_id'],)).fetchone()
+    # an isolation trip sets the disinfection need; the trip odometer must increase
+    rid = new_request(need_isolation=True)
+    t = token(client, f'/ambulance/request/{rid}')
+    client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True)
+    with app.app_context():
+        trip_id = get_db().execute('SELECT id FROM amb_trips WHERE request_id = ?', (rid,)).fetchone()['id']
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'handover', 'identifier': 'MRN 000001', 'situation': 'Isolation patient'},
+        follow_redirects=True)
+    for _ in range(4):  # At pick-up, Patient loaded, Arrived, Handover done
+        t = token(client, f'/ambulance/request/{rid}')
+        client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next'}, follow_redirects=True)
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM amb_trips WHERE id = ?', (trip_id,)).fetchone()[0] == 'Handover done'
+    t = token(client, f'/ambulance/request/{rid}')
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next', 'end_km': '1200'},
+                    follow_redirects=True)
+    assert 'can only increase' in r.get_data(as_text=True)
+    r = client.post(f'/ambulance/trip/{trip_id}/status', data={'_csrf': t, 'action': 'next', 'end_km': '2000'},
+                    follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM amb_trips WHERE id = ?', (trip_id,)).fetchone()[0] == 'Back in service'
+        assert db.execute('SELECT needs_disinfection FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 1
+        assert db.execute('SELECT odometer_km FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 2000
+    # dispatch stays blocked until the terminal disinfection is recorded
+    rid2 = new_request()
+    r = try_dispatch(rid2)
+    assert 'terminal disinfection' in r.get_data(as_text=True)
+    t = token(client, f'/ambulance/vehicle/{vid}')
+    r = client.post(f'/ambulance/vehicle/{vid}/disinfect', data={'_csrf': t, 'method': 'Fogging'},
+                    follow_redirects=True)
+    assert 'disinfection recorded' in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute('SELECT needs_disinfection FROM amb_vehicles WHERE id = ?', (vid,)).fetchone()[0] == 0
+    t = token(client, f'/ambulance/request/{rid2}')
+    r = client.post(f'/ambulance/request/{rid2}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True)
+    assert 'dispatched' in r.get_data(as_text=True).lower()
+
+
+def test_ambulance_reports_and_kpis(client, app):
+    """AMB-7: the KPI report aggregates times, volumes, fleet cost and crew hours, and exports CSV / print."""
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-71', 'BLS')
+    _, driver = _amb_staff_profile(client, app, 'KPI Driver', 'Driver', certs=())
+    _, emt = _amb_staff_profile(client, app, 'KPI EMT', 'EMT')
+    _amb_roster(app, vid, [driver, emt])
+    t = token(client, '/ambulance/fuel')
+    for km, litres in (('100', '50'), ('150', '20')):
+        client.post('/ambulance/fuel', data={'_csrf': t, 'vehicle_id': vid, 'filled_at': '2026-12-22T08:00',
+                                             'litres': litres, 'cost': '100', 'odometer_km': km},
+                    follow_redirects=True)
+    t = token(client, '/ambulance/requests/new')
+    client.post('/ambulance/requests/new', data={
+        '_csrf': t, 'source': 'Intra-campus', 'urgency': 'Life-saving < 24 h', 'level_needed': 'BLS',
+        'from_location': 'ER', 'to_location': 'King Fahad Hospital'}, follow_redirects=True)
+    with app.app_context():
+        rid = get_db().execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/ambulance/request/{rid}')
+    client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True)
+    with app.app_context():
+        trip_id = get_db().execute('SELECT id FROM amb_trips WHERE request_id = ?', (rid,)).fetchone()['id']
+    t = token(client, f'/ambulance/trip/{trip_id}/record')
+    client.post(f'/ambulance/trip/{trip_id}/record', data={
+        '_csrf': t, 'what': 'handover', 'identifier': 'MRN 000001', 'situation': 'Stable'}, follow_redirects=True)
+    for i in range(5):  # through to Back in service
+        t = token(client, f'/ambulance/request/{rid}')
+        client.post(f'/ambulance/trip/{trip_id}/status',
+                    data={'_csrf': t, 'action': 'next', **({'end_km': '200'} if i == 4 else {})}, follow_redirects=True)
+    r = client.get('/ambulance/reports')
+    body = r.get_data(as_text=True)
+    assert r.status_code == 200 and 'Response and trip times' in body
+    assert 'Life-saving requests completed within 24 h' in body and 'AMB-71' in body
+    assert 'KPI Driver' in body and 'King Fahad Hospital' in body
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM amb_trips WHERE id = ?', (trip_id,)).fetchone()[0] == 'Back in service'
+    csv = client.get('/ambulance/reports/export.csv')
+    assert csv.status_code == 200 and 'text/csv' in csv.headers['Content-Type']
+    text = csv.get_data(as_text=True)
+    assert 'Times' in text and 'Fleet' in text and 'Crew' in text
+    pr = client.get('/ambulance/reports/print')
+    assert pr.status_code == 200 and 'Ambulance reports' in pr.get_data(as_text=True)
+
 # ---------------- Ambulance & Fleet (AMB-1): register and readiness checks ----------------
 
 def test_ambulance_fleet_migration_creates_tables_and_seeds_checklist(app):
@@ -18951,8 +19566,10 @@ def test_ambulance_access_is_granted_by_hand(client, app):
 def test_ambulance_pages_in_arabic(client, app):
     """The new module renders RTL, and translated option labels never become posted values."""
     login(client)
-    checked = arabic_pages_keep_english_values(app, client, {"ambulance"}, 3)
-    assert checked == 3
+    # AMB-1 had 3; AMB-2 added 3 (request list / new / detail + board); AMB-3 added 3 (crew / rosters / roster form);
+    # AMB-6 added 3 (maintenance / fuel / accidents); AMB-7 added 2 (reports / reports print).
+    checked = arabic_pages_keep_english_values(app, client, {"ambulance"}, 14)
+    assert checked == 14
     page = client.get("/ambulance/").get_data(as_text=True)
     assert 'dir="rtl"' in page and "الإسعاف والأسطول" in page
     with app.app_context():

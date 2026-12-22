@@ -20,6 +20,10 @@
         <select name="section" required>{% for s in sections %}<option value="{{ s }}" {% if s == current.get('section') %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
       </div>
       <div class="fld span2"><label>{{ tr("Item") }}<b class="star">*</b></label><input name="text" maxlength="120" value="{{ current.get('text') or '' }}" required></div>
+      <div class="fld"><label>{{ tr("Stock item (optional)") }}</label>
+        <select name="item_id"><option value="">{{ tr("None") }}</option>
+          {% for it in items %}<option value="{{ it.id }}" {% if current.get('item_id') == it.id %}selected{% endif %}>{{ it.brand_name }}</option>{% endfor %}
+        </select></div>
       <div class="fld"><label>{{ tr("Expected quantity") }}</label><input type="number" name="expected_qty" min="0" max="99" value="{{ current.get('expected_qty') if current.get('expected_qty') is not none else 1 }}"></div>
       <div class="fld"><label>{{ tr("Sort order") }}</label><input type="number" name="sort" min="0" max="999" value="{{ current.get('sort') or 0 }}"></div>
       <div class="fld"><label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if current.get('active') else '' }}> {{ tr("Active") }}</label></div>
@@ -41,7 +45,7 @@
     <tbody>
     {% for r in rows %}
       <tr class="{{ 'inactive' if not r.active }}">
-        <td>{{ tr(r.section) }}</td><td>{{ r.text }}</td><td>{{ r.expected_qty }}</td><td>{{ r.sort }}</td>
+        <td>{{ tr(r.section) }}</td><td>{{ r.text }}{% if r.item_id %} <span class="badge">{{ item_names.get(r.item_id, r.item_id) }}</span>{% endif %}</td><td>{{ r.expected_qty }}</td><td>{{ r.sort }}</td>
         <td>{{ tr("Yes") if r.active else tr("No") }}</td>
         <td>{% if can('ambulance', 'edit') %}<a class="btn small ghost" href="{{ url_for('ambulance.checklist', edit=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
       </tr>

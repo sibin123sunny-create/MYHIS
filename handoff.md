@@ -3248,3 +3248,282 @@ Don't start these until the user says so.
 ### Next Steps
 - Development stays paused (user, 21 Dec evening) – wait for the next instruction. Note: OpenCode worked in this folder
   after the pause; only one agent should work here at a time.
+
+
+## 75 - Session Handover - 2026-12-22 (OpenCode): AMB-2 transport requests and dispatch board
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect fixes.
+  User: "Develop AMP-2 once you got the plan" then "Yes build AMB-2" and "Finish AMB-2".
+- **Scope:** AMB-2 only (transport requests + dispatch board). AMB-3 to AMB-7 stay roadmap.
+
+### Session History & Objective
+- Read the AMB plan in `IMPLEMENTATION_PLAN.md`, explored the AMB-1 code and the ER / ICU / NICU / ADT integration
+  points, then built AMB-2. The part is built and its targeted checks pass; docs are being updated in this change.
+
+### What Changed
+1. **Schema (`hms/schema.sql`):** `amb_requests` (AMR..., unique request number; source, urgency, level needed, status,
+   optional patient / encounter / admission / ICU / NICU episode links, from / to, MRC / EHALA and 1937 references,
+   receiving physician and acceptance time, consent, unstable reason, oxygen / ventilator / incubator / isolation
+   needs, note, who / when) and `amb_trips` (AMT..., request, vehicle, status, one time stamp per step, cancel /
+   divert reason and 1937 reference, crew note, dispatched by, who / when). Indexes on request status / patient and
+   trip request / vehicle / status.
+2. **Column:** `amb_vehicles.service_level` (BLS / ALS / Critical care, default BLS) added to `schema.sql` and to
+   `EXTRA_COLUMNS` in `hms/db.py`, so an upgraded database stays valid.
+3. **`hms/ambulance.py`:** request list / new / detail, dispatch board, dispatch, trip status transitions
+   (Dispatched -> At pick-up -> Patient loaded -> Arrived -> Handover done -> Back in service; Cancelled / Diverted
+   with a required reason, diversion stores the 1937 reference), vehicle status sync, and
+   `create_request_from_source()` for the clinical hooks. Server-side guards: the vehicle must be active, Available,
+   not on another active trip, its latest readiness check must be Pass, and its service level must cover the request.
+   The AMB-1 routes (index, vehicles, vehicle, checks, check, check print, checklist) were kept/restored.
+4. **Integration:** ER disposition *Transferred out* creates a prefilled request (`hms/er.py`,
+   `templates/er/disposition.html`); IP discharge *Referred to another hospital* and the optional home-transport
+   checkbox create a request (`hms/ipd/adt_views.py`, `templates/ip/admission.html`); ICU / NICU end as transferred
+   creates a request (`hms/icu.py`, `hms/nicu.py`).
+5. **UI / i18n / docs:** `templates/ambulance/requests.html`, `request_form.html`, `request.html`, `board.html`;
+   ambulance index links; vehicle form / view show the service level; `hms/merge.py` maps `amb_requests.patient_id`;
+   `API.md` route catalogue; 95 Arabic entries added (`hms/translations/ar.json`), `i18n-missing` = 0.
+6. **Tests (`tests/test_app.py`):** `test_ambulance_request_dispatch_board_flow` (ready ALS vehicle dispatched, a
+   failed-check vehicle refused, time stamps, vehicle returns Available, request Completed) and
+   `test_ambulance_request_prefill_from_er_transfer` (ER transfer-out creates the linked request). The Arabic page
+   count for the ambulance module moved from 3 to 6 pages (AMB-2 added three GET pages), so that test's expectation
+   was updated with the reason.
+
+### Key Decisions & Constraints
+- `amb_vehicles.service_level` is the dispatch level gate (BLS covers BLS, ALS covers BLS + ALS, Critical care
+  covers all). A vehicle with no check yet is not assignable.
+- Trip numbers are generated with the existing `next_no()` helper (AMR / AMT), same pattern as AMBC.
+- Crew is a free-text note on the trip until AMB-3 adds the roster; competence rules are AMB-3.
+- EHALA / MRC / 1937 are typed references only (no external integration), as the plan says.
+- ADT transfer semantics were not changed: the "referred to another hospital" discharge is the IP transfer-out hook.
+
+### Current System State
+- AMB-2 targeted tests: 2 passed. Ambulance + app-wide check batch: 38 passed, 340 deselected
+  (`ambulance or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege`).
+  `i18n-missing`: 0. `py_compile` clean on the touched Python modules.
+- **Full suite: 378 passed in 43 min 05 s (22 Dec,** `--basetemp` on `D:`). After the last template cleanup the
+  ambulance + app-wide batch was re-run: 38 passed, `i18n-missing` 0.
+- Worktree uncommitted; no push.
+
+### Next Steps
+- Commit / push when the user asks.
+- Build AMB-3 (crew, shifts and competence), then AMB-4 to AMB-7 in order.
+
+## 76 - Session Handover - 2026-12-22 (OpenCode): AMB-3 crew, shifts and competence
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect fixes
+  (AMB-2 and AMB-3 uncommitted on top). User: "develop full AMB then only run full suite / start with AMB-3".
+- **Scope:** AMB-3 only; AMB-4 to AMB-7 follow in the same group.
+
+### What Changed
+1. **Schema (`hms/schema.sql`):** `amb_staff`, `amb_crew_shifts`, `amb_crew_members`, `amb_trip_crew`; a partial
+   unique index allows one Active roster per vehicle / date / shift. `amb_vehicles.has_incubator` is an
+   `EXTRA_COLUMNS` addition in `hms/db.py`.
+2. **`hms/identity.py`:** `staff_licence_problem()` - the general (non-doctor) practising-licence check used for EMS
+   staff (missing, expired, not yet valid).
+3. **`hms/ambulance.py`:** EMS staff profiles, the shift window (night after midnight belongs to the day it began),
+   certificate status from HR training titles (BLS / ACLS / PALS / NRP), competence checks (SCFHS licence or driver
+   licence expiry, expired certificates), crew composition rules (BLS: driver + EMT / paramedic; ALS: paramedic;
+   critical care: paramedic + physician or ICU nurse; neonatal: NICU nurse and an incubator vehicle), daily roster
+   list / new / edit / cancel, and dispatch validating and snapshotting the current shift's crew onto
+   `amb_trip_crew`.
+4. **Privilege:** the `override` action on the ambulance menu; `migrate()` grants it to existing users who had
+   ambulance `edit` (behind the `had_amb_crew` check).
+5. **UI / i18n:** `templates/ambulance/crew.html`, `rosters.html`, `roster_form.html`; the vehicle form / card show
+   the incubator flag; the request page shows the crew and dispatch table. 95 Arabic entries added,
+   `i18n-missing` = 0.
+6. **Tests (`tests/test_app.py`):** `test_ambulance_crew_roster_competence_and_dispatch` (expired licence blocked,
+   ALS request refused with a BLS-only crew, dispatch snapshots the crew, override with reason recorded and
+   audited); the AMB-2 board test rosters a crew; the Arabic page count moved 6 -> 9.
+
+### Key Decisions
+- Rosters are per vehicle / date / fixed shift (Morning 07-15, Afternoon 15-23, Night 23-07), matching AMB-1's
+  `SHIFTS`; competence is checked on the roster, composition again at dispatch.
+- Override needs the `override` privilege and a reason per crew member; the line keeps who / when and the audit log
+  records the override.
+- Certificates are read from HR training titles (word-boundary match), so HR stays the single source; no duplicate
+  certificate table.
+
+### Current System State
+- Ambulance tests: 7 passed. App-wide batch: 39 passed, 340 deselected. `i18n-missing`: 0.
+- Worktree uncommitted; no push. Full suite deferred to the end of the AMB group (user instruction).
+
+### Next Steps
+- AMB-4 (ePCR and handover), then AMB-5 to AMB-7; full suite once at the end.
+
+## 77 - Session Handover - 2026-12-22 (OpenCode): AMB-4 transfer record (ePCR) and handover
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect fixes
+  (AMB-2, AMB-3 and AMB-4 uncommitted on top). User: "develop full AMB then only run full suite".
+- **Scope:** AMB-4; AMB-5 to AMB-7 follow in the same group.
+
+### What Changed
+1. **Schema (`hms/schema.sql`):** `amb_transfer_records` (one per trip, AECR…, status, time stamps, checklist JSON
+   and completeness, RSTP, oxygen, ISBAR and signature), `amb_transfer_vitals` (NEWS2 en-route observations,
+   incubator temperature), `amb_transfer_medicines` (witness for controlled drugs), `amb_transfer_events`.
+2. **`hms/ambulance.py`:** ePCR page and printable record. IFCT pre-transfer checklist with oxygen sufficiency
+   (flow × minutes + 30 % reserve), RSTP score with the suggested level, en-route vitals scored with the existing
+   `ews.news2`, medicines, events, ISBAR / ATMIST handover with the receiver and signature. The record can be
+   started from any section (the critical-care checklist must be complete before *Patient loaded*); *Handover done*
+   needs a signed handover.
+3. **UI / i18n:** `templates/ambulance/transfer_record.html`, `transfer_record_print.html` (extends
+   `print_base.html`, bilingual); the request page links the ePCR once the trip is not closed. 68 Arabic entries
+   added, `i18n-missing` = 0.
+4. **Tests (`tests/test_app.py`):** `test_ambulance_epcr_transfer_record_flow` - critical-care departure blocked by
+   an incomplete checklist, NEWS2 vitals, medicine with a crew witness, event, unsigned handover blocks Handover
+   done, signed handover completes the trip, print renders. The AMB-2 board test now signs the handover on the way.
+
+### Key Decisions
+- RSTP is a suggestion (urgency, oxygen / ventilator, incubator, isolation, instability); it never lowers the
+  clinician's chosen level.
+- En-route observations reuse the NEWS2 engine but stay in `amb_transfer_vitals` (the trip has no encounter);
+  they are not linked into the ward `vitals`/alert flow.
+- Handover is signed by the recording user; the receiver's name and role are typed.
+- Oxygen sufficiency uses the carried-cylinder assumption (600 L usable at the recorded flow × 1.3 reserve); it is
+  a warning value, not a hard block.
+
+### Current System State
+- Ambulance tests: 8 passed. App-wide batch: 55 passed, 325 deselected. `i18n-missing`: 0.
+- Worktree uncommitted; no push. Full suite deferred to the end of the AMB group.
+
+### Next Steps
+- AMB-5 (charges, vehicle stock and restocking), AMB-6, AMB-7; then the full suite once.
+
+## 78 - Session Handover - 2026-12-22 (OpenCode): AMB-5 vehicle stock and transport charges
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect
+  fixes (AMB-2 to AMB-5 uncommitted on top). User: "develop full AMB then only run full suite".
+- **Scope:** AMB-5; AMB-6 and AMB-7 follow in the same group.
+
+### What Changed
+1. **Columns (`EXTRA_COLUMNS`, `hms/db.py`):** `inv_stores.is_ambulance`, `amb_vehicles.store_id`,
+   `amb_checklist_items.item_id`, `amb_transfer_medicines.item_id`, `amb_trips.charge_order_id`.
+2. **Reuse moves:** `open_visit` moved from `dialysis.py` to `encounters.py`; `bill_order` moved from
+   `dialysis_billing.py` to `billing.py` (both imported back, no behaviour change).
+3. **`hms/ambulance.py`:**
+   - **Vehicle stock** (`/ambulance/vehicle/<vid>/stock`): create / link the vehicle sub-store, levels with
+     expired quantity and next expiry, restock by transfer from the General Main Store, and a restock request
+     (`store_requests`) for checklist items whose usable store quantity is below the expected.
+   - **Checklist link:** a checklist line can name an Item Master item; the readiness-check page shows the
+     vehicle store's usable quantity and a *Short* badge.
+   - **ePCR medicines:** the medicine form lists the vehicle store's items; giving one issues it first-expiry-first
+     (ref the trip) and stores the item on the line. The witness must be another user.
+   - **Charge:** on *Back in service* `charge_trip` posts the transport service by level (AMB01/02/03) on the
+     request's encounter (IP account or an *Ambulance* bill), once (`charge_order_id`); `/trip/<tid>/charge`
+     retries from the request page.
+4. **Service Master:** `seed_ambulance` now also seeds an *Ambulance* category with AMB01 BLS (300), AMB02 ALS
+   (600) and AMB03 critical care (1200) transport services, `INSERT OR IGNORE` by code.
+5. **Billing:** `BILL_TYPES` and `PREFIX` add *Ambulance* (AMB numbers).
+6. **Tests:** `test_ambulance_vehicle_stock_and_transport_charge` - vehicle store created and linked, restock
+   request for the short linked item, transfer in from the main store, a medicine given en route leaving the
+   store, and the completed trip posting the ALS transport on the visit's Ambulance bill.
+
+### Key Decisions
+- One sub-store per vehicle, linked from `amb_vehicles.store_id`; the store itself is a normal `inv_stores` row
+  (`is_ambulance`), so transfers, batches and expiry all reuse the inventory engine.
+- The charge is posted at *Back in service* (trip completion), not at handover, so a trip that is cancelled or
+  diverted is not charged. A missing patient / open visit / service is a warning, never a block, and can be retried.
+- Medicines given from stock are stock issues only (not charged through the pharmacy bill) in this part; the
+  transport service is the patient charge.
+- Witness for controlled drugs must be a different signed-in user.
+
+### Current System State
+- Ambulance tests: 9 passed. Ambulance + dialysis + app-wide batch: 59 passed, 322 deselected.
+  `i18n-missing`: 0. `py_compile` clean.
+- Worktree uncommitted; no push. Full suite deferred to the end of the AMB group.
+
+### Next Steps
+- AMB-6 (maintenance, fuel, compliance, disinfection), AMB-7 (KPIs); then the full suite once.
+
+## 79 - Session Handover - 2026-12-22 (OpenCode): AMB-6 fleet maintenance, fuel and compliance
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect
+  fixes (AMB-2 to AMB-6 uncommitted on top). User: "develop full AMB then only run full suite".
+- **Scope:** AMB-6; AMB-7 follows.
+
+### What Changed
+1. **Schema (`hms/schema.sql`):** `amb_maint_plans`, `amb_work_orders` (AMWO…), `amb_fuel_log`, `amb_accidents`
+   (AMAC…, linked to a Quality `incidents` row) and `amb_disinfections`.
+2. **Columns (`EXTRA_COLUMNS`):** `amb_vehicles.odometer_km` / `mvpi_expiry` / `operating_permit_expiry` /
+   `needs_disinfection`; `amb_trips.start_km` / `end_km`.
+3. **`hms/ambulance.py`:**
+   - **Maintenance** (`/ambulance/maintenance`): plans by km / days with due detection, activate / deactivate,
+     work orders opened against a plan (cost, vendor, optional supplier invoice). An open work order sets the
+     vehicle *Out of service*; completing or cancelling it updates the plan and frees the vehicle.
+   - **Fuel** (`/ambulance/fuel`): entries with litres / cost / odometer (only increasing) and the cost per km per
+     vehicle.
+   - **Accidents** (`/ambulance/accidents`): Najm reference, damage, injuries, driver, harm; the same save opens a
+     Quality incident (sentinel when severe / death, with the RCA date).
+   - **Disinfection:** a trip with `need_isolation` sets `needs_disinfection` at Back in service; the vehicle page
+     records the terminal disinfection and clears it.
+   - **Dispatch** now refuses an expired registration / insurance / MVPI / operating permit, an open work order, a
+     due maintenance plan or an uncleared disinfection; trip start / end km are kept and must increase.
+4. **UI / i18n:** vehicle form and card (documents, odometer, maintenance, disinfection history), `maintenance.html`,
+   `fuel.html`, `accidents.html`, index links; 88 Arabic entries added, `i18n-missing` = 0.
+5. **Tests:** `test_ambulance_fleet_maintenance_fuel_accidents_and_disinfection` - expired MVPI blocks dispatch,
+   due plan blocks, open work order takes the vehicle out and completing frees it, fuel odometer must increase,
+   an accident opens an incident, an isolation trip forces disinfection and dispatch resumes after recording it.
+   The Arabic page count moved 9 -> 12 (maintenance / fuel / accidents are new GET pages).
+
+### Key Decisions
+- Document expiry blocks dispatch for all four documents (Istimara, insurance, MVPI / Fahas, operating permit);
+  the vehicle form warns 30 days ahead.
+- One odometer (vehicle) is the source; fuel entries, work orders and trip returns can only raise it.
+- A work order is the downtime record: opening sets Out of service, completing restores Available only when no
+  other open order remains.
+- Accidents create a normal Quality incident (category *Ambulance accident*) so the safety review stays in one place.
+
+### Current System State
+- Ambulance tests: 10 passed. Ambulance + dialysis + app-wide batch: 60 passed, 322 deselected.
+  `i18n-missing`: 0. `py_compile` clean.
+- Worktree uncommitted; no push. Full suite deferred to the end of the AMB group.
+
+### Next Steps
+- AMB-7 (reports and KPIs); then the full suite once and the group docs.
+
+## 80 - Session Handover - 2026-12-22 (OpenCode): AMB-7 reports and KPIs (AMB module complete)
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `e25143e` (AMB-1) plus the five defect
+  fixes (AMB-2 to AMB-7 uncommitted on top). User: "develop full AMB then only run full suite".
+- **Scope:** AMB-7, the last AMB part.
+
+### What Changed
+1. **`hms/ambulance.py`:** `_report_data()` aggregates a date range and `/ambulance/reports` renders it:
+   - **Times:** request to dispatch, dispatch to pick-up and total trip minutes (average / median); life-saving
+     requests completed within 24 h (percentage).
+   - **Volumes:** trips by level, source and destination (top 20).
+   - **Cancellations / diversions:** reasons and the 1937 reference.
+   - **Fleet:** per vehicle trips, busy hours, utilisation % (busy over calendar hours), readiness % (passed / all
+     checks), downtime days from work orders, fuel and maintenance cost, km covered and cost per km.
+   - **Crew hours:** distinct shift slots per crew member x 8 hours.
+   - **Quality:** deterioration events during transfer for the monthly morbidity / mortality review.
+2. **Output:** `/ambulance/reports/print` (print_base layout) and `/ambulance/reports/export.csv`
+   (`security.csv_writer`, formula-safe); both need the `print` action and are audited.
+3. **UI / i18n:** `reports.html`, `reports_print.html`, index link; 36 Arabic entries added, `i18n-missing` = 0.
+4. **Tests:** `test_ambulance_reports_and_kpis` - a completed life-saving trip, two fuel entries and a roster, then
+   the page shows the times / fleet / crew rows, the CSV has the sections and the print renders. Arabic page count
+   12 -> 14 (reports + reports print).
+
+### Key Decisions
+- Utilisation is busy trip hours over calendar hours of the period (vehicles are 24/7 resources); readiness is
+  passed checks over all checks; cost per km uses fuel + maintenance cost over the odometer span of the fuel rows.
+- Crew hours are 8 per rostered shift slot (rosters have no start / end clock times).
+- No schema change in this part.
+
+### Current System State
+- Ambulance tests: 11 passed. Ambulance + dialysis + app-wide batch: 61 passed, 322 deselected.
+  `i18n-missing`: 0. `py_compile` clean.
+- Worktree uncommitted; no push. **The AMB module is complete (AMB-1 to AMB-7).** Full suite is the last step.
+
+### Next Steps
+- Run the full suite once (about 45 minutes), record it here and in the other documents; commit / push only when
+  the user asks.
+
+### Final verification (AMB group)
+- Full suite after AMB-7: **383 passed** in 43 min 28 s (22 Dec, `--basetemp` on `D:`). The AMB group (AMB-2 to
+  AMB-7) is complete and verified; worktree uncommitted, no push.

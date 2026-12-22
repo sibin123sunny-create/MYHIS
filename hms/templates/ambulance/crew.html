@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("EMS crew") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("EMS crew") }}</h1>
+    <p class="muted">{{ tr("Staff profiles, licences and EMS certificates (BLS / ACLS / PALS / NRP) from HR training records.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('ambulance.rosters') }}">{{ tr("Rosters") }}</a>
+    <a class="btn ghost" href="{{ url_for('ambulance.index') }}">{{ tr("Back to Fleet") }}</a>
+  </div>
+</div>
+
+{% if current.get('id') and can('ambulance', 'edit') or not current.get('id') and can('ambulance', 'create') %}
+<section class="card">
+  <h2>{{ tr("Update EMS staff") if current.get('id') else tr("Add EMS staff") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    {% if current.get('id') %}<input type="hidden" name="id" value="{{ current.id }}">{% endif %}
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Employee") }}<b class="star">*</b></label>
+        <select name="user_id" required>
+          <option value="">{{ tr("Choose an employee") }}</option>
+          {% for e in employees %}
+          <option value="{{ e.id }}" {% if (current.get('user_id') or 0)|int == e.id %}selected{% endif %}>{{ e.full_name }}{% if e.employee_no %} ({{ e.employee_no }}){% endif %}{% if not e.active %} - {{ tr("Inactive") }}{% endif %}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="fld"><label>{{ tr("EMS role") }}<b class="star">*</b></label>
+        <select name="ems_role" required>{% for r in roles %}<option value="{{ r }}" {% if r == current.get('ems_role') %}selected{% endif %}>{{ tr(r) }}</option>{% endfor %}</select>
+      </div>
+      <div class="fld"><label>{{ tr("Driver licence no.") }}</label><input name="driver_licence_no" maxlength="40" value="{{ current.get('driver_licence_no') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Driver licence expiry") }}</label><input type="date" name="driver_licence_expiry" value="{{ current.get('driver_licence_expiry') or '' }}"></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="icu_nurse" value="1" {{ 'checked' if current.get('icu_nurse') else '' }}> {{ tr("ICU nurse") }}</label></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="nicu_nurse" value="1" {{ 'checked' if current.get('nicu_nurse') else '' }}> {{ tr("NICU nurse") }}</label></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="active" value="1" {{ 'checked' if current.get('active') else '' }}> {{ tr("Active") }}</label></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><textarea name="notes" rows="2" maxlength="500">{{ current.get('notes') or '' }}</textarea></div>
+    </div>
+    <p class="small muted">{{ tr("ICU / NICU nurse flags apply to the Nurse role. Clinical roles need a valid SCFHS licence; drivers need a driver licence expiry.") }}</p>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Save EMS staff") }}</button>
+      {% if current.get('id') %}<a class="btn ghost" href="{{ url_for('ambulance.crew') }}">{{ tr("Cancel") }}</a>{% endif %}
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("EMS staff") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Employee") }}</th><th>{{ tr("EMS role") }}</th><th>{{ tr("Qualifications") }}</th>
+      <th>{{ tr("Driver licence") }}</th><th>{{ tr("Certificates") }}</th><th>{{ tr("Competence today") }}</th>
+      <th>{{ tr("Active") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for x in rows %}
+      {% set s = x.s %}
+      <tr class="{{ 'inactive' if not s.active or not s.user_active }}">
+        <td><strong>{{ s.full_name }}</strong><div class="small muted">{{ s.employee_no or '' }}{% if s.designation %} · {{ s.designation }}{% endif %}</div></td>
+        <td>{{ tr(s.ems_role) }}</td>
+        <td>{% if s.icu_nurse %}<span class="badge">{{ tr("ICU nurse") }}</span>{% endif %} {% if s.nicu_nurse %}<span class="badge">{{ tr("NICU nurse") }}</span>{% endif %}</td>
+        <td class="small">{% if s.driver_licence_no %}<span class="mono">{{ s.driver_licence_no }}</span><br>{% endif %}{{ s.driver_licence_expiry or '—' }}</td>
+        <td class="small">{% for code in cert_codes %}{% set info = x.certs[code] %}
+          <span class="badge {% if info and info.expired %}s-cancelled{% elif info %}s-completed{% endif %}" title="{{ info.held_on if info else '' }}">{{ code }}{% if info %} {{ info.expires_on or 'OK' }}{% endif %}</span>
+        {% endfor %}</td>
+        <td class="small">{% if x.problems %}{% for p in x.problems %}<div class="muted">{{ tr(p) }}</div>{% endfor %}{% else %}<span class="badge s-completed">{{ tr("Ready") }}</span>{% endif %}</td>
+        <td>{{ tr("Yes") if s.active else tr("No") }}</td>
+        <td class="nowrap">{% if can('ambulance', 'edit') %}<a class="btn small ghost" href="{{ url_for('ambulance.crew', edit=s.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No EMS staff profiles yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

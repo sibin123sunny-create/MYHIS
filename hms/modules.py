@@ -330,7 +330,7 @@ MODULES = {
         "icon": "🚐",
         "menu": [
             {"key": "ambulance", "label": "Ambulance & Fleet", "endpoint": "ambulance.index",
-             "blueprints": ["ambulance"], "actions": ["view", "create", "edit", "print"]},
+             "blueprints": ["ambulance"], "actions": ["view", "create", "edit", "print", "override"]},
         ],
     },
     "ot": {
