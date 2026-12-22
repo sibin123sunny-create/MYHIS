@@ -256,7 +256,9 @@ instance/             dev database, uploads, logs (never committed)
    **Current state (21 Dec 2026):** everything (sections up to 74) is on `origin/main`, 376 tests, full suite passed;
    `vision.md` ≈ 72 % built. Front Office gaps that can be built now (listed for the user, not started): doctor
    schedules by weekday with leave / holidays blocking bookings, waitlist, family linking, VIP access control, referral
-   appointments, kiosk check-in, no-show report / rules. Next roadmap modules
+   appointments, kiosk check-in, no-show report / rules.
+   **Ambulance & Fleet (22 Dec):** full module planned (AMB-2 dispatch … AMB-7 KPIs) in `IMPLEMENTATION_PLAN.md` →
+   *AMB – Full Ambulance & Fleet module*; not started – build only when the user asks. Next roadmap modules
    (`vision.md` gaps): home healthcare & telemedicine, patient portal, biomedical assets; ambulance slices after AMB-1
    (dispatch / trip log, en-route care / handover / billing, maintenance / reports); dialysis follow-ups
    (monthly lab dashboard, peritoneal / home dialysis); follow-ups: attendance / rosters → payroll, end-of-service provision, fixed assets, lab analyser interface,

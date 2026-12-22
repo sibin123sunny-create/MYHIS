@@ -2809,7 +2809,7 @@ languages – without a new library.
 - **Done when:** an Arabic user sees the shell and menus in Arabic, mirrored, every page still renders, and the
   patient documents carry both languages.
 
-## AMB-1 — Ambulance & Fleet: fleet register and readiness checks (21 Dec — built, uncommitted)
+## AMB-1 — Ambulance & Fleet: fleet register and readiness checks (21 Dec — built, pushed as `e25143e`)
 
 Saudi-market choice recorded for this slice: **CBAHI / MOH operational readiness** for the hospital's own ambulances
 and support vehicles first – a register, a shift equipment / medication / safety / documentation checklist, a signed
@@ -2838,9 +2838,109 @@ integration or crew rostering; those belong to later slices. No stock movement o
 - **Done when:** an authorised user can register a vehicle, maintain the checklist, save and print a failed or passing
   check, and an Arabic user sees the whole flow RTL with English option values; anonymous → login and no privilege →
   403; `i18n-missing` prints nothing. **Status:** built; module, app-wide and full-suite checks passed (371 tests,
-  21 Dec); not committed (the user asked to finish AMB-1 before the five defect reports).
+  21 Dec); committed and pushed by OpenCode as `e25143e`.
 - **Later slices:** dispatch / trip log (vehicle status changes, assignment, trip numbers), en-route care and ER
   handover with transport billing, maintenance / reports.
+
+## AMB — Full Ambulance & Fleet module: plan (22 Dec 2026, user: "Plan full ambulance and fleet module")
+
+**Scope.** The hospital's *own* ambulances and support vehicles: inter-facility transfers (out to and in from other
+hospitals), discharge-home and intra-campus transport, event standby. Pre-hospital 997 emergency response belongs to
+the **Saudi Red Crescent Authority (SRCA)**: the HIS receives SRCA patients through the ER (handover recorded in
+AMB-4) but does not dispatch them.
+
+**Saudi sources checked (22 Dec 2026).**
+- **MOH Inter-facility Critical Care Transportation (IFCT) policy:**
+  - **Referral logging:** referrals are logged in the Medical Referral Center (**MRC / EHALA**) system and confirmed through **Life line 1937**.
+  - **Before leaving:** the patient is stabilised first, or the transferring physician documents why the benefit outweighs the risk; the receiving physician approves and the patient / relatives agree.
+  - **Team and records:** the medical team, ambulance and equipment match the patient's needs, and all notes / images / results go with the patient.
+  - **Responsibility:** the referring physician stays responsible until handover.
+  - **En route:** deterioration means calling 1937 and diverting to the nearest suitable facility.
+  - **Urgency:** life-saving requests are transferred within 24 hours.
+  - **Risk scoring:** the Risk Score for Transported Patients (RSTP) is recommended.
+- **CBAHI national priority "Patient Transfer" (PT):**
+  - **PT.1:** transfer policies for internal and external transfers, acceptance processes and structured handover (including ambulance EMS / EMT handover, PT.1.6), and transfer morbidity / mortality reviewed monthly (PT.1.7).
+  - **PT.7 (newborns):** go from the ambulance straight to the NICU, in an incubator with warming and temperature checks when < 28 days or at risk of hypothermia, with vital signs on arrival.
+- **Saudi EMS practice:**
+  - **Service levels:** BLS and ALS ambulances; critical-care transfers add a physician / ICU nurse per IFCT.
+  - **Crew:** EMTs and paramedics licensed by **SCFHS**; BLS / ACLS / PALS certification.
+- **Vehicle compliance (traffic rules):** registration (*Istimara*), compulsory motor insurance, periodic technical inspection (**MVPI / Fahas**), driver licence; accidents reported through **Najm**.
+
+**Recommended choices (no question needed).**
+- **External systems:** EHALA / MRC and 1937 references are typed and stored, not integrated (no public API). The same goes for Najm report numbers. GPS / AVL, SRCA CAD and a mobile app are out of scope; the pages work on a tablet in the ambulance (responsive, existing CSS).
+- **Transfer risk:** a computed checklist score (RSTP items) suggests the level (BLS / ALS / critical care) and the escort; the clinician may choose higher, never lower without a reason.
+- **Charges:** go through the existing ordering engine (`orders.place_services`) on the patient's encounter, so payer contracts, prior approval and patient share apply. Transport services in the Service Master carry SBS codes; private / external trips without an encounter get a self-pay invoice.
+- **Ambulance stock:** each vehicle may have its own inventory sub-store (`inv_stores.is_ambulance`); medicines given en route are issued first-expiry-first from that store; controlled drugs need a witness (as CP3).
+
+### AMB-2 — Transport requests and dispatch board
+- **Requests:** `amb_requests` (AMR… number), created from:
+  - ER disposition *Transferred out* and ICU / NICU / ADT *Transferred to another hospital* (prefilled);
+  - an inpatient discharge (*home transport*);
+  - the request page (inbound pick-up of an accepted referral, intra-campus, event standby).
+- **Request fields:**
+  - **Clinical:** type, urgency (*Life-saving < 24 h* / Urgent / Routine), level needed (BLS / ALS / Critical care), from / to (hospital, unit, address), and patient (MRN or unidentified).
+  - **References:** EHALA / MRC number, 1937 confirmation.
+  - **Acceptance and consent:** receiving physician and time, consent by patient / relative, and reason when the patient is not stable (IFCT).
+  - **Needs:** oxygen, ventilator, incubator, isolation.
+- **Dispatch board:**
+  - **Columns:** waiting requests by urgency and waiting time; vehicles with status and today's readiness result.
+  - **Assignment rule:** a vehicle is assignable only if *Available*, its latest shift check is *Pass*, and its level covers the request.
+  - **Trip:** `amb_trips` (AMT…), with time stamps Dispatched → At pick-up → Patient loaded → Arrived → Handover done → Back in service (or Cancelled with reason, Diverted with reason / 1937 reference).
+  - **Vehicle status:** follows the trip (*On trip* ↔ *Available*).
+- **Done when:** an ER transfer-out creates a request, it is dispatched to a passing vehicle with a crew, the times are stamped and the vehicle returns to Available; a failed-check vehicle is refused.
+
+### AMB-3 — Crew, shifts and competence
+- **Roster:** `amb_crew_shifts` assigns a crew per vehicle and shift (driver, EMT, paramedic, nurse, physician), picked from Personnel.
+- **Composition rules:**
+  - **BLS:** driver + EMT / paramedic.
+  - **ALS:** paramedic.
+  - **Critical care:** physician or ICU nurse plus paramedic (IFCT).
+  - **Neonatal:** NICU nurse and incubator.
+- **Competence checks:** SCFHS licence via `identity.licence_problem` (extended to EMS staff), BLS / ACLS / PALS / NRP certificate validity from HR5 training records, driver licence expiry. Expired → not rosterable (override reason by the EMS supervisor, audited).
+- **Dispatch link:** dispatch takes the vehicle's current crew; changes are logged.
+- **Done when:** an ALS request can't be dispatched with a BLS-only crew, and an expired licence blocks rostering.
+
+### AMB-4 — Transfer clinical record (ePCR) and handover
+- **Before departure:** a pre-transfer checklist (IFCT: stabilised, airway secured, lines, documents / images sent, receiving acceptance, consent, equipment, oxygen sufficiency computed from flow × time + 30 % reserve), plus the RSTP risk score with the suggested level.
+- **En route:**
+  - **Records:** vitals (reusing the vitals model, NEWS2 alerts), interventions, medicines given from the vehicle store (witness for controlled drugs), events.
+  - **Deterioration:** recorded with *Divert*, which needs a reason and the 1937 reference.
+  - **Newborns:** incubator temperature checks (CBAHI PT.7).
+- **Handover:** a structured ISBAR / ATMIST form with the receiver's name, role and signature time; for inbound and SRCA patients, the ER receiving nurse records the EMS handover.
+- **Print:** a bilingual transfer record goes with the patient; the record is linked to the patient chart.
+- **Done when:** a critical-care transfer can't depart with an incomplete checklist, and the handover closes the trip.
+
+### AMB-5 — Charges, ambulance stock and restocking
+- **Charge services:** transport services by type and level, with optional distance bands and waiting time (Service Master category *Ambulance*, SBS codes).
+- **Posting:** posted on the patient's encounter at trip completion via `orders.place_services` (IP → running account, OP → front office, insured → contracts / prior approval); private trips get a self-pay invoice.
+- **Vehicle stock:**
+  - **Sub-stores:** one per vehicle (`inv_stores.is_ambulance`, Stores & Taxes).
+  - **Checklist link:** readiness-check medication / consumable lines can link to Item Master items, so a short quantity shows the stock gap.
+  - **Restocking:** after a trip, restock = a store request to the main store (existing flow).
+  - **Expiry:** expired stock in a vehicle is flagged on the board.
+- **Done when:** a completed ALS transfer bills the right service to the patient's payer, and the medicines given leave the vehicle's stock.
+
+### AMB-6 — Fleet maintenance, fuel and compliance
+- **Odometer:** recorded per trip (start / end km), checked to only increase.
+- **Maintenance:**
+  - **Preventive plans:** by km and / or date; due / overdue alerts.
+  - **Work orders:** vendor, cost, downtime; *Out of service* while open; the cost links to a supplier invoice in payables.
+- **Fuel log:** litres, cost, card / receipt; cost per km.
+- **Document expiry:** Istimara registration, insurance, MVPI (Fahas) inspection and operating permit, with alerts (extends AMB-1's expiry warnings).
+- **Accidents:** Najm report number, damage, injuries; each also opens a Quality incident.
+- **Infection control:**
+  - **Disinfection:** after a trip with an isolation / infectious patient (from `patient_isolations`), the vehicle needs a recorded terminal disinfection before it is assignable again (as bed cleaning).
+- **Done when:** an overdue service or an expired Fahas / insurance makes the vehicle unassignable, and an infectious trip forces disinfection.
+
+### AMB-7 — Reports and KPIs
+- **Times:** request → dispatch, dispatch → pick-up, total trip time; life-saving requests within 24 h (IFCT).
+- **Volumes:** trips by type, level and destination; cancellations and diversions with reasons.
+- **Fleet:** vehicle utilisation and downtime, readiness-check compliance %, fuel and maintenance cost per km.
+- **Crew:** hours.
+- **Quality:** adverse events and deterioration during transfer for the monthly morbidity / mortality review (CBAHI PT.1.7).
+- **Output:** CSV and print, granted by hand.
+
+**Order and size.** AMB-2 → AMB-3 → AMB-4 → AMB-5 → AMB-6 → AMB-7, each about the size of AMB-1 (one part per push, with the module tests and app-wide checks; the full suite once at the end of the group). **Not in this plan:** air ambulance, GPS / AVL tracking, SRCA CAD / EHALA / Najm / Absher integrations (agreements needed), a native mobile app.
 
 ---
 

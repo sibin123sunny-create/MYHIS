@@ -256,6 +256,7 @@ LIS / PACS vendor interfaces.
 * **Status (21 Dec 2026):** ~25% built (AMB-1) – vehicle register, shared equipment / medication / safety / documentation readiness checklist, signed shift checks with derived Pass / Fail, snapshots, check history and printable check sheet; gaps: dispatch & emergency requests, trip logs, en-route care / ER handover and trip billing, maintenance / reports, GPS / AVL and crew rostering.
 * **Screens:** Ambulance Equipment & Medication Checklists (built); Fleet Register, Readiness Check History (built); Dispatch & Emergency Requests; Trip Logs, Paramedic Handover & Billing; Vehicle Maintenance.
 * **Flows:** Request → Dispatch → Pick-up & en-route vitals → ER handover → Trip billing.
+* **Plan (22 Dec 2026):** AMB-2 requests & dispatch board · AMB-3 crew, shifts & competence (SCFHS, BLS/ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock · AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – see `IMPLEMENTATION_PLAN.md` → *AMB – Full Ambulance & Fleet module*.
 
 ---
 
