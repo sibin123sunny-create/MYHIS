@@ -179,6 +179,7 @@ def icd10(iid=None):
         code = norm_code(f.get("code"))
         description = " ".join(f.get("description", "").split())[:250]
         active = 1 if f.get("active") else 0
+        snomed = norm_code(f.get("snomed_code")) or None
         from .codesets import DX_SYSTEMS
         system = f.get("code_system") if f.get("code_system") in DX_SYSTEMS else "ICD-10"
         errors = []
@@ -196,12 +197,12 @@ def icd10(iid=None):
                        "description": description, "active": active, "code_system": system}
         else:
             if iid:
-                db.execute("UPDATE icd10_codes SET code = ?, description = ?, active = ?, code_system = ? WHERE id = ?",
-                           (code, description, active, system, iid))
+                db.execute("UPDATE icd10_codes SET code = ?, description = ?, active = ?, code_system = ?, "
+                           "snomed_code = ? WHERE id = ?", (code, description, active, system, snomed, iid))
                 audit("update", "icd10_code", iid)
             else:
-                iid = db.execute("INSERT INTO icd10_codes (code, description, active, code_system) VALUES (?, ?, ?, ?)",
-                                 (code, description, active, system)).lastrowid
+                iid = db.execute("""INSERT INTO icd10_codes (code, description, active, code_system, snomed_code)
+                                    VALUES (?, ?, ?, ?, ?)""", (code, description, active, system, snomed)).lastrowid
                 audit("create", "icd10_code", iid)
             db.commit()
             flash(f"{code} saved.", "success")
@@ -353,12 +354,12 @@ def read_diagnoses(db, f):
                                       f.getlist("dx_remark")):
         if not iid.isdigit() or int(iid) in seen:
             continue
-        icd = db.execute("SELECT id, code, description, code_system FROM icd10_codes WHERE id = ?", (int(iid),)).fetchone()
+        icd = db.execute("SELECT id, code, description, code_system, snomed_code FROM icd10_codes WHERE id = ?", (int(iid),)).fetchone()
         if icd is None:
             continue
         seen.add(icd["id"])
         rows.append({"icd_id": icd["id"], "code": icd["code"], "description": icd["description"],
-                     "code_system": icd["code_system"],
+                     "code_system": icd["code_system"], "snomed_code": icd["snomed_code"],
                      "dx_type": typ if typ in DX_TYPES else "Secondary",
                      "certainty": cert if cert in CERTAINTY else "Provisional",
                      "remark": remark.strip()[:200] or None})
@@ -389,9 +390,9 @@ def save_entry(db, e, f):
     for i, r in enumerate(read_diagnoses(db, f)):
         prev = old.get(r["icd_id"])  # keep who first entered it, and when
         db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, icd_id, code, description, dx_type,
-                      certainty, remark, sort_order, created_by, created_at, code_system)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')), ?)""",
+                      certainty, remark, sort_order, created_by, created_at, code_system, snomed_code)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, datetime('now', 'localtime')), ?, ?)""",
                    (e["id"], e["patient_id"], r["icd_id"], r["code"], r["description"], r["dx_type"], r["certainty"],
                     r["remark"], i, prev["created_by"] if prev else g.user["id"], prev["created_at"] if prev else None,
-                    r["code_system"]))
+                    r["code_system"], r.get("snomed_code")))
     return summary

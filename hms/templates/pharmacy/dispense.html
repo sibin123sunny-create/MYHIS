@@ -6,7 +6,8 @@
   <div>
     <h1>{{ e.patient_name }}</h1>
     <p class="muted"><span class="mono">{{ e.mrn }}</span> · {{ age(e.date_of_birth) or '—' }} {{ tr("yrs") }}{% if e.gender %} / {{ tr(e.gender) }}{% endif %}
-      {{ tr("· visit") }} <span class="mono">{{ e.encounter_no }}</span> {{ e.encounter_at|nice_date }} · {{ e.doctor_name }} · {{ e.payer_type or tr('Self pay') }}</p>
+      {{ tr("· visit") }} <span class="mono">{{ e.encounter_no }}</span> {{ e.encounter_at|nice_date }} · {{ e.doctor_name }} · {{ e.payer_type or tr('Self pay') }}
+      {% if hc %}{% if can('homecare') %}· <a class="badge" href="{{ url_for('homecare.enrolment', eid=hc.id) }}">{{ tr("Home care") }} {{ hc.episode_no }}</a>{% else %}· <span class="badge">{{ tr("Home care") }}</span>{% endif %}{% endif %}</p>
   </div>
   <div class="actions">{% if can(menu, 'print') %}<a class="btn" href="{{ url_for(ep ~ '.prescription_print', eid=e.id) }}" target="_blank">{{ tr("Print prescription") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for(ep ~ '.index') }}">← {{ panel_name }}</a></div>
 </div>
@@ -124,13 +125,31 @@
     <thead><tr><th>{{ tr("Invoice") }}</th><th>{{ tr("Time") }}</th><th class="right">{{ tr("Net") }}</th><th class="right">{{ tr("Paid") }}</th><th>{{ tr("Status") }}</th></tr></thead>
     <tbody>
     {% for b in bills %}
-      <tr class="{{ 'inactive' if b.status == 'Cancelled' }}"><td><a class="mono" href="{{ url_for('pharmacy.view', bid=b.id) }}">{{ b.bill_no }}</a></td>
+      <tr class="{{ 'inactive' if b.status == 'Cancelled' }}"><td><a class="mono" href="{{ url_for('pharmacy.view', bid=b.id) }}">{{ b.bill_no }}</a>
+        {% if deliveries.get(b.id) %}{% if can('homecare') %}<a class="badge" href="{{ url_for('homecare.delivery', did=deliveries[b.id]) }}">{{ tr("Home delivery") }}</a>{% else %}<span class="badge">{{ tr("Home delivery") }}</span>{% endif %}{% endif %}</td>
         <td class="nowrap">{{ b.bill_at|nice_date }} {{ b.bill_at[11:16]|time12 }}</td>
         <td class="right">{{ '%.2f'|format(b.net) }}</td><td class="right">{{ '%.2f'|format(b.paid) }}</td>
         <td><span class="badge bill-{{ b.status|lower|replace(' ', '') }}">{{ tr(b.status) }}</span></td></tr>
     {% endfor %}
     </tbody>
   </table>
+</section>
+{% endif %}
+{% if rsd %}
+<section class="card">
+  <h2>{{ tr("SFDA track & trace (RSD)") }}</h2>
+  <p class="small muted">{{ tr("Dispense events wait for the RSD report (the SFDA establishment registration is an outside requirement).") }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Item") }}</th><th>{{ tr("GTIN") }}</th><th>{{ tr("Batch") }}</th><th>{{ tr("Expiry") }}</th>
+      <th class="right">{{ tr("Qty") }}</th><th>{{ tr("Event") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>
+    {% for x in rsd %}
+      <tr><td>{{ x.brand_name }}</td><td class="mono small">{{ x.gtin or '–' }}</td><td class="mono small">{{ x.batch_no or '–' }}</td>
+        <td class="small">{{ x.expiry_date or '–' }}</td><td class="right">{{ '%g'|format(x.qty) }}</td>
+        <td>{{ tr(x.event) }}</td><td><span class="badge">{{ tr(x.status) }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
 </section>
 {% endif %}
 {% endblock %}

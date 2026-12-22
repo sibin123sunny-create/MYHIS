@@ -1,0 +1,182 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Home care") }} {{ h.episode_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ h.episode_no }} {{ status_badge(h.status) }}</h1>
+    <p class="muted">{{ h.patient_name }} <span class="mono">· {{ h.mrn or '' }}</span> · {{ tr(h.care_level) }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('homecare.print_plan', eid=h.id) }}">{{ tr("Print care plan") }}</a>
+    <a class="btn ghost" href="{{ url_for('homecare.index') }}">{{ tr("Back to Home Healthcare") }}</a>
+  </div>
+</div>
+
+{% if h.status == 'Discharged' %}
+<div class="flash warning">{{ tr("Discharged") }} {{ h.closed_at[:16] if h.closed_at }} · {{ h.close_reason or '' }}</div>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Patient and enrolment") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Patient") }}</dt><dd>{{ h.patient_name }} ({{ h.mrn or '–' }}){% if h.date_of_birth %} · {{ h.date_of_birth }}{% endif %}</dd>
+    <dt>{{ tr("Care level") }}</dt><dd>{{ tr(h.care_level) }}</dd>
+    <dt>{{ tr("Referral source") }}</dt><dd>{{ h.referral_source or '–' }}</dd>
+    <dt>{{ tr("Primary diagnosis") }}</dt><dd>{{ h.diagnosis or '–' }}</dd>
+    <dt>{{ tr("Doctor") }}</dt><dd>{{ h.doctor_name or '–' }}</dd>
+    <dt>{{ tr("Coordinator") }}</dt><dd>{{ h.coordinator_name or '–' }}</dd>
+    <dt>{{ tr("Address") }}</dt><dd>{{ h.address or '–' }}</dd>
+    <dt>{{ tr("National Address") }}</dt><dd>{{ h.national_address or '–' }}</dd>
+    <dt>{{ tr("Phone") }}</dt><dd>{{ h.phone or h.patient_phone or '–' }}</dd>
+    <dt>{{ tr("Consent") }}</dt><dd>{% if h.consent_signed %}{{ tr("Signed") }} – {{ h.consent_by or '' }}
+      {% if h.consent_relation %}· {{ tr(h.consent_relation) }}{% endif %}{% if h.consent_method %}· {{ tr(h.consent_method) }}{% endif %}
+      {% if h.guardian_id_no %}· {{ h.guardian_id_type or '' }} {{ h.guardian_id_no }}{% endif %}
+      {% else %}<span class="badge s-cancelled">{{ tr("Not recorded") }}</span>{% endif %}</dd>
+    <dt>{{ tr("Clinician gender preference") }}</dt><dd>{{ tr(h.preferred_clinician_gender or 'No preference') }}</dd>
+    {% if h.hold_reason %}<dt>{{ tr("Hold reason") }}</dt><dd><span class="badge s-cancelled">{{ tr("On hold") }}</span> {{ h.hold_reason }}</dd>{% endif %}
+    <dt>{{ tr("Enrolled") }}</dt><dd>{{ h.enrolled_at[:16] }} · {{ h.created_by_name or '' }}</dd>
+    <dt>{{ tr("Notes") }}</dt><dd>{{ h.notes or '–' }}</dd>
+  </dl>
+</section>
+
+{% if can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Enrolment state") }}</h2>
+  <form method="post" action="{{ url_for('homecare.change_status', eid=h.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Status") }}</label>
+        <select name="status">{% for s in ['Active', 'On hold', 'Discharged'] %}{% if s != h.status %}<option value="{{ s }}">{{ tr(s) }}</option>{% endif %}{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Reason (needed to discharge)") }}</label><input name="reason" maxlength="500"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Change status") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Care plan") }}</h2>
+  {% if plan %}
+  <dl class="kv">
+    <dt>{{ tr("Goal") }}</dt><dd>{{ plan.goal }}</dd>
+    <dt>{{ tr("Visits per week") }}</dt><dd>{{ plan.frequency_per_week }}</dd>
+    <dt>{{ tr("Service") }}</dt><dd>{{ plan.service_name or '–' }}{% if plan.service_code %} <span class="mono muted">{{ plan.service_code }}</span>{% endif %}</dd>
+    <dt>{{ tr("Period") }}</dt><dd>{{ plan.start_date or '–' }} → {{ plan.end_date or '–' }}</dd>
+    <dt>{{ tr("Instructions") }}</dt><dd>{{ plan.instructions or '–' }}</dd>
+    <dt>{{ tr("Approved") }}</dt><dd>{{ plan.approved_at[:16] if plan.approved_at }} · {{ plan.approved_by_name or '' }}</dd>
+  </dl>
+  {% else %}
+  <p class="muted">{{ tr("No active care plan.") }}</p>
+  {% endif %}
+  {% if h.status == 'Active' and can('homecare', 'edit') %}
+  <details {{ 'open' if not plan }}>
+    <summary>{{ tr("New care plan (replaces the active one)") }}</summary>
+    <form method="post" action="{{ url_for('homecare.save_plan', eid=h.id) }}" class="form" style="margin-top:.5rem">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld span2"><label>{{ tr("Goal") }}<b class="star">*</b></label><input name="goal" maxlength="500" value="{{ plan.goal if plan else '' }}" required></div>
+        <div class="fld"><label>{{ tr("Visits per week") }}</label><input type="number" name="frequency_per_week" min="1" max="14" value="{{ plan.frequency_per_week if plan else 1 }}"></div>
+        <div class="fld"><label>{{ tr("Service") }}</label>
+          <select name="service_id"><option value="">{{ tr("None") }}</option>
+            {% for s in services %}<option value="{{ s.id }}" {% if plan and plan.service_id == s.id %}selected{% endif %}>{{ s.name }}</option>{% endfor %}
+          </select></div>
+        <div class="fld"><label>{{ tr("Start date") }}</label><input type="date" name="start_date" value="{{ plan.start_date if plan else '' }}"></div>
+        <div class="fld"><label>{{ tr("End date") }}</label><input type="date" name="end_date" value="{{ plan.end_date if plan else '' }}"></div>
+        <div class="fld span2"><label>{{ tr("Instructions") }}</label><textarea name="instructions" rows="2" maxlength="1000">{{ plan.instructions if plan else '' }}</textarea></div>
+      </div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save care plan") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Visits") }}</h2>
+  {% if h.status == 'Active' and can('homecare', 'edit') %}
+  <form method="post" action="{{ url_for('homecare.schedule_visit', eid=h.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Visit kind") }}</label>
+        <select name="kind">{% for k in visit_kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Scheduled at") }}<b class="star">*</b></label><input type="datetime-local" name="scheduled_at" required></div>
+      <div class="fld"><label>{{ tr("Assigned to") }}</label>
+        <select name="assigned_to"><option value="">{{ tr("None") }}</option>
+          {% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}
+        </select></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Schedule visit") }}</button></div>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Visit") }}</th><th>{{ tr("Scheduled") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Assigned") }}</th>
+      <th>{{ tr("Status") }}</th><th>{{ tr("NEWS2") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for v in visits %}
+      <tr>
+        <td class="mono">{{ v.visit_no }}</td>
+        <td class="nowrap small">{{ v.scheduled_at[:16] }}</td>
+        <td>{{ tr(v.kind) }}</td>
+        <td class="small">{{ v.assigned_name or '–' }}</td>
+        <td>{{ status_badge(v.status) }}</td>
+        <td class="small">{% if v.news2_score is not none %}{{ v.news2_score }} {{ v.news2_risk }}{% else %}–{% endif %}</td>
+        <td><a class="btn small" href="{{ url_for('homecare.visit', vid=v.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No visits yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Related records") }}</h2>
+  <p class="actions" style="justify-content:flex-start; flex-wrap:wrap;">
+    {% if can('emr_patients') %}<a class="btn small ghost" href="{{ url_for('emr.chart', pid=h.patient_id) }}">{{ tr("EMR chart") }}</a>{% endif %}
+    {% if can('billing') %}<a class="btn small ghost" href="{{ url_for('billing.index', q=h.mrn or '') }}">{{ tr("Billing / finance") }}</a>{% endif %}
+    {% if can('pharmacy') %}<a class="btn small ghost" href="{{ url_for('pharmacy.index', q=h.mrn or '') }}">{{ tr("Pharmacy") }}</a>{% endif %}
+    {% if can('lab_samplelog') %}<a class="btn small ghost" href="{{ url_for('lab.sample_log', q=h.mrn or '') }}">{{ tr("Laboratory samples") }}</a>{% endif %}
+    {% if can('telemedicine') %}<a class="btn small ghost" href="{{ url_for('telemedicine.index') }}">{{ tr("Telemedicine") }}</a>{% endif %}
+    <a class="btn small ghost" href="{{ url_for('homecare.visits') }}">{{ tr("Visit worklist") }}</a>
+  </p>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Pharmacy delivery") }}</h2>
+  <p class="small muted">{{ tr("Hand a dispensed pharmacy invoice to the home care team or a delivery person. Pre-payment is the default; cash can be collected at the door with collect on delivery.") }}</p>
+  {% if h.status == 'Active' and can('homecare', 'edit') %}
+  <form method="post" action="{{ url_for('homecare.create_delivery', eid=h.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Pharmacy invoice") }}</label>
+        <select name="bill_id" required><option value="">{{ tr("Choose an invoice") }}</option>
+          {% for b in pharmacy_bills %}<option value="{{ b.id }}">{{ b.bill_no }} · {{ '%.2f'|format(b.net - b.paid) }} {{ tr("due") }} · {{ b.status }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Courier / team") }}</label>
+        <select name="courier_id"><option value="">{{ tr("None") }}</option>
+          {% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}
+        </select></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Prepare delivery") }}</button></div>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Delivery") }}</th><th>{{ tr("Invoice") }}</th><th>{{ tr("Courier / team") }}</th>
+      <th>{{ tr("Status") }}</th><th>{{ tr("Prepared") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for x in deliveries %}
+      <tr>
+        <td class="mono">{{ x.delivery_no }}</td>
+        <td class="mono">{{ x.bill_no }}</td>
+        <td>{{ x.courier_name or '–' }}</td>
+        <td>{{ status_badge(x.status) }}</td>
+        <td class="small">{{ x.prepared_at[:16] }}</td>
+        <td><a class="btn small" href="{{ url_for('homecare.delivery', did=x.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No deliveries yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

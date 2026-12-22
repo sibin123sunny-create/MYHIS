@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Telemedicine") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Telemedicine") }}</h1>
+    <p class="muted">{{ tr("Video and phone consultations, with the patient's consent and the consultation note.") }}</p>
+  </div>
+  <div class="actions">
+    {% if can('telemedicine', 'create') %}<a class="btn primary" href="{{ url_for('telemedicine.new') }}">{{ tr("New session") }}</a>{% endif %}
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <label class="small muted" for="date">{{ tr("Date") }}</label>
+  <input id="date" type="date" name="date" value="{{ day }}">
+  <select name="status" aria-label="{{ tr('Status') }}">
+    <option value="">{{ tr("All statuses") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ tr(s) }} ({{ counts[s] }})</option>{% endfor %}
+  </select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <h2>{{ tr("Telemedicine appointments") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for a in appts %}
+      <tr>
+        <td class="nowrap">{{ a.appt_time }}</td>
+        <td>{{ a.patient_name or tr("Unregistered") }}<div class="small muted">{{ a.mrn or '' }}</div></td>
+        <td>{{ a.doctor_name }}</td>
+        <td>{{ status_badge(a.status) }}</td>
+        <td>{% if a.session_id %}<a class="btn small" href="{{ url_for('telemedicine.session', sid=a.session_id) }}">{{ tr("Open session") }}</a>
+          {% elif can('telemedicine', 'create') %}
+          <form method="post" class="inline" action="{{ url_for('telemedicine.from_appointment', aid=a.id) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <button class="btn small primary">{{ tr("Open session") }}</button>
+          </form>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5" class="muted">{{ tr("No telemedicine appointments on this day.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Session") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Mode") }}</th>
+      <th>{{ tr("Doctor") }}</th><th>{{ tr("Consent") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono">{{ r.session_no }}</td>
+        <td class="nowrap small">{{ r.scheduled_at[11:16] }}</td>
+        <td>{{ r.patient_name }}<div class="small muted">{{ r.mrn or '' }}</div></td>
+        <td>{{ tr(r.mode) }}</td>
+        <td class="small">{{ r.doctor_name or '–' }}</td>
+        <td>{% if r.consent_recorded %}<span class="badge s-completed">{{ tr("Yes") }}</span>{% else %}<span class="badge s-cancelled">{{ tr("No") }}</span>{% endif %}</td>
+        <td>{{ status_badge(r.status) }}</td>
+        <td><a class="btn small" href="{{ url_for('telemedicine.session', sid=r.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No sessions on this day.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Home care enrolment") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Home care enrolment") }}</h1>
+    <p class="muted">{{ tr("A signed consent is required before home care starts.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('homecare.index') }}">{{ tr("Back to Home Healthcare") }}</a></div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Patient") }}</h2>
+  {% if patient %}
+    <p><strong>{{ patient.full_name }}</strong> <span class="mono muted">{{ patient.mrn or '' }}</span>
+       {% if patient.phone %} · {{ patient.phone }}{% endif %}</p>
+  {% else %}
+    <form class="toolbar" method="get">
+      <input class="grow" type="search" name="mrn" value="" placeholder="{{ tr('Patient MRN') }}" aria-label="{{ tr('Patient MRN') }}">
+      <button class="btn">{{ tr("Find patient") }}</button>
+    </form>
+    <p class="small muted">{{ tr("Search the patient by MRN, or open this form from the patient screen.") }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Enrolment details") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="patient_id" value="{{ patient.id if patient else '' }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Care level") }}<b class="star">*</b></label>
+        <select name="care_level" required>{% for c in care_levels %}<option value="{{ c }}" {% if c == form.get('care_level') %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Referral source") }}</label><input name="referral_source" maxlength="120" value="{{ form.get('referral_source') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Doctor") }}</label>
+        <select name="doctor_id"><option value="">{{ tr("None") }}</option>
+          {% for d in doctors %}<option value="{{ d.id }}" {% if (form.get('doctor_id') or '')|string == d.id|string %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Coordinator") }}</label>
+        <select name="coordinator_id"><option value="">{{ tr("None") }}</option>
+          {% for s in staff %}<option value="{{ s.id }}" {% if (form.get('coordinator_id') or '')|string == s.id|string %}selected{% endif %}>{{ s.full_name }}</option>{% endfor %}
+        </select></div>
+      <div class="fld"><label>{{ tr("Phone") }}</label><input name="phone" maxlength="40" value="{{ form.get('phone') or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("Address") }}</label><input name="address" maxlength="500" value="{{ form.get('address') or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("National Address") }}</label><input name="national_address" maxlength="300" value="{{ form.get('national_address') or '' }}" placeholder="{{ tr('e.g. RRAA2929, Al Olaya, Riyadh 12211') }}"></div>
+      <div class="fld span2"><label>{{ tr("Primary diagnosis") }}</label><input name="diagnosis" maxlength="500" value="{{ form.get('diagnosis') or '' }}"></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="consent_signed" value="1" {{ 'checked' if form.get('consent_signed') }}> {{ tr("Signed consent on file") }}<b class="star">*</b></label></div>
+      <div class="fld"><label>{{ tr("Consent signed by") }}</label><input name="consent_by" maxlength="120" value="{{ form.get('consent_by') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Consent given by") }}</label>
+        <select name="consent_relation">{% for x in consent_relations %}<option value="{{ x }}" {% if x == form.get('consent_relation') %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Consent method") }}</label>
+        <select name="consent_method">{% for x in consent_methods %}<option value="{{ x }}" {% if x == form.get('consent_method') %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Guardian ID type") }}</label><input name="guardian_id_type" maxlength="40" value="{{ form.get('guardian_id_type') or '' }}" placeholder="{{ tr('National ID, Iqama, Passport') }}"></div>
+      <div class="fld"><label>{{ tr("Guardian ID number") }}</label><input name="guardian_id_no" maxlength="40" value="{{ form.get('guardian_id_no') or '' }}"></div>
+      <div class="fld"><label>{{ tr("Clinician gender preference") }}<b class="star">*</b></label>
+        <select name="preferred_clinician_gender">{% for x in gender_prefs %}<option value="{{ x }}" {% if x == form.get('preferred_clinician_gender') %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Notes") }}</label><textarea name="notes" rows="2" maxlength="1000">{{ form.get('notes') or '' }}</textarea></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Enrol") }}</button>
+      <a class="btn ghost" href="{{ url_for('homecare.index') }}">{{ tr("Cancel") }}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Home visit") }} {{ v.visit_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ v.visit_no }} {{ status_badge(v.status) }}</h1>
+    <p class="muted">{{ v.patient_name }} <span class="mono">· {{ v.mrn or '' }}</span> · {{ tr(v.kind) }} ·
+       {{ v.scheduled_at[:16] }}{% if v.assigned_name %} · {{ v.assigned_name }}{% endif %}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('homecare.enrolment', eid=v.enrolment_id) }}">{{ tr("Back to Home care") }}</a></div>
+</div>
+
+{% if v.news2_risk in ('Medium', 'High', 'Low-medium') %}
+<div class="flash warning">{{ tr("NEWS2") }} {{ v.news2_score if v.news2_score is not none else '–' }} {{ tr(v.news2_risk) }} –
+  {{ tr("review the patient urgently and consider escalation or transfer.") }}</div>
+{% endif %}
+
+{% if v.status in ('Scheduled', 'In progress') and can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Home sample collection and dispatch") }}</h2>
+  {% if sample %}
+  <p>{{ tr("Sample") }} <span class="mono">{{ sample.sample_no }}</span> · {{ tr(sample.status) }}
+     {% if v.cold_box_temp_c is not none %}· {{ tr("Cold box at collection") }} {{ v.cold_box_temp_c }} °C{% endif %}
+     {% if v.cold_box_handoff_c is not none %}· {{ tr("Hand-off") }} {{ v.cold_box_handoff_c }} °C{% endif %}</p>
+  {% if sample.status == 'Collected' %}
+  <form method="post" action="{{ url_for('homecare.visit_sample', vid=v.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="dispatch">
+    <div class="fgrid"><div class="fld"><label>{{ tr("Cold-box temperature at hand-off °C") }}</label><input type="number" name="cold_box_temp_c" step="0.1" min="-20" max="40"></div></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Dispatch sample to the laboratory") }}</button></div>
+  </form>
+  {% endif %}
+  {% elif pending_orders %}
+  <form method="post" action="{{ url_for('homecare.visit_sample', vid=v.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="collect">
+    <div class="table-wrap"><table>
+      <thead><tr><th>{{ tr("Select") }}</th><th>{{ tr("Test") }}</th><th>{{ tr("Sample type") }}</th><th>{{ tr("Priority") }}</th></tr></thead>
+      <tbody>
+      {% for o in pending_orders %}
+        <tr><td><input type="checkbox" name="order_id" value="{{ o.id }}" aria-label="{{ o.service_name }}"></td>
+          <td>{{ o.service_name }}</td><td>{{ o.sample_type or '–' }}</td><td>{{ tr(o.priority) }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <div class="fgrid"><div class="fld"><label>{{ tr("Cold-box temperature °C") }}</label><input type="number" name="cold_box_temp_c" step="0.1" min="-20" max="40"></div></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Collect the sample at home") }}</button></div>
+  </form>
+  {% else %}
+  <p class="muted">{{ tr("No laboratory test is waiting for a home collection.") }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if v.status in ('Scheduled', 'In progress') and can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Prescription") }}</h2>
+  {% if visit_encounter %}
+  {% set rx_action, rx_title, rx_button, rx_pid = url_for('homecare.visit_prescribe', vid=v.id), 'Prescribe', 'Send to pharmacy', v.patient_id %}
+  {% set rx_hidden = {} %}
+  {% include "emr/_rx_form.html" %}
+  {% else %}
+  <p class="muted">{{ tr("No open visit today: check the patient in at the front office to prescribe.") }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if v.status == 'Scheduled' and can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Check in") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="checkin">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Arrival note (address, access, who is present)") }}</label><input name="checkin_note" maxlength="300"></div>
+      <div class="fld"><label>{{ tr("GPS pin (latitude, longitude)") }}</label><input name="gps_pin" maxlength="60" placeholder="{{ tr('Paste the map or WhatsApp pin, e.g. 24.7136, 46.6753') }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Arrived at the patient") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if v.status in ('Scheduled', 'In progress') and can('homecare', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Visit note and vital signs") }}</h2>
+  <p class="small muted">{{ tr("The vital signs are scored with NEWS2 when the visit is completed.") }}</p>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="complete">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Respiration") }}</label><input type="number" name="resp_rate" min="0" max="120"></div>
+      <div class="fld"><label>{{ tr("SpO₂") }}</label><input type="number" name="spo2" min="0" max="100"></div>
+      <div class="fld"><label>{{ tr("Air or oxygen") }}</label>
+        <select name="oxygen"><option value="">{{ tr("Not recorded") }}</option>{% for o in oxygen %}<option value="{{ o }}">{{ tr(o) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Systolic BP") }}</label><input type="number" name="bp_systolic" min="0" max="400"></div>
+      <div class="fld"><label>{{ tr("Diastolic BP") }}</label><input type="number" name="bp_diastolic" min="0" max="300"></div>
+      <div class="fld"><label>{{ tr("Pulse") }}</label><input type="number" name="pulse" min="0" max="400"></div>
+      <div class="fld"><label>{{ tr("Consciousness") }}</label>
+        <select name="consciousness"><option value="">{{ tr("Not recorded") }}</option>{% for c in consciousness %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Temperature °C") }}</label><input type="number" name="temperature" step="0.1" min="25" max="45"></div>
+      <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input type="number" name="weight_kg" step="0.1" min="0" max="500"></div>
+      <div class="fld"><label>{{ tr("Next visit date") }}</label><input type="date" name="next_visit"></div>
+      <div class="fld"><label>{{ tr("Check-out GPS pin") }}</label><input name="gps_pin_out" maxlength="60" placeholder="{{ tr('latitude, longitude') }}"></div>
+      <div class="fld span2"><label>{{ tr("Visit note") }}<b class="star">*</b></label><textarea name="note" rows="3" maxlength="2000" required></textarea></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Complete visit") }}</button>
+      <button class="btn ghost" name="action" value="miss" formnovalidate>{{ tr("Mark missed") }}</button>
+      <button class="btn ghost" name="action" value="cancel" formnovalidate>{{ tr("Cancel visit") }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+{% if v.status == 'Completed' %}
+<section class="card">
+  <h2>{{ tr("Recorded") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Checked in") }}</dt><dd>{{ v.checked_in_at or '–' }}{% if v.checkin_lat is not none %} · <span class="mono">{{ v.checkin_lat }}, {{ v.checkin_lng }}</span>{% endif %}</dd>
+    <dt>{{ tr("Completed") }}</dt><dd>{{ v.completed_at or '–' }}{% if v.checkout_lat is not none %} · <span class="mono">{{ v.checkout_lat }}, {{ v.checkout_lng }}</span>{% endif %}</dd>
+    <dt>{{ tr("BP") }}</dt><dd>{{ v.bp_systolic if v.bp_systolic is not none else '–' }}/{{ v.bp_diastolic if v.bp_diastolic is not none else '–' }}</dd>
+    <dt>{{ tr("Pulse / respiration") }}</dt><dd>{{ v.pulse if v.pulse is not none else '–' }} / {{ v.resp_rate if v.resp_rate is not none else '–' }}</dd>
+    <dt>{{ tr("SpO₂ / oxygen") }}</dt><dd>{{ v.spo2 if v.spo2 is not none else '–' }} / {{ tr(v.oxygen) if v.oxygen else '–' }}</dd>
+    <dt>{{ tr("Temperature °C") }}</dt><dd>{{ v.temperature if v.temperature is not none else '–' }}</dd>
+    <dt>{{ tr("Weight (kg)") }}</dt><dd>{{ v.weight_kg if v.weight_kg is not none else '–' }}</dd>
+    <dt>{{ tr("NEWS2") }}</dt><dd>{{ v.news2_score if v.news2_score is not none else '–' }} {{ tr(v.news2_risk) }}</dd>
+    <dt>{{ tr("Visit note") }}</dt><dd>{{ v.note or '–' }}</dd>
+    <dt>{{ tr("Next visit") }}</dt><dd>{{ v.next_visit or '–' }}</dd>
+  </dl>
+</section>
+{% endif %}
+{% endblock %}

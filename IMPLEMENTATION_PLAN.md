@@ -2980,6 +2980,174 @@ AMB-4) but does not dispatch them.
 
 ---
 
+## HHC / TM — Home Healthcare and Telemedicine: plan (22 Dec 2026)
+
+**Why.** MOH is expanding home care and telehealth; CBAHI audits home-care files (consent, care plan, visit notes,
+medication reconciliation) and PDPL covers remote consent and video consults. They are **two separate modules**
+(user, 22 Dec), each with its own menu, blueprint and privilege.
+
+**Home Healthcare (HHC).**
+- **HHC-1 Enrolment, care plan and home visits.** Menu `homecare` (*Home Healthcare*, view / create / edit / print,
+  granted by hand). Enrolment from a patient (episode number, referral source, care level, diagnosis, address /
+  phone, signed consent, coordinator and doctor, Active / On hold / Discharged). One active care plan per enrolment
+  with goal, frequency and an optional Service Master service. Scheduled visits (nurse / doctor / physiotherapist /
+  laboratory / other) with an assigned user, status (Scheduled / In progress / Completed / Missed / Cancelled),
+  check-in, a visit note with vitals scored by NEWS2, and the next visit. Printable care plan.
+- **HHC-2 Home services from the EMR (22 Dec, user).** A doctor's lab or radiology order for a home-care patient
+  becomes a home service request: the lab sample (not yet collected) or the portable screening order appears in a
+  Home Healthcare queue, and a visit (kind Laboratory / Other) is scheduled and linked to it. Collecting at home
+  marks the sample collected by that clinician; the lab then processes it as usual. Portable screening keeps the
+  service order reference on the visit.
+- **HHC-3 Pharmacy delivery with invoice and cash collection (22 Dec, user).** Pharmacy dispenses as today (one OP
+  pharmacy invoice, insurance share applied). A *Deliver to home care* action hands the medicines to the HHC team or
+  a delivery person:
+  - **Record:** a delivery number, the pharmacy bill, the enrolment, the courier user or team, status *Prepared →
+    Out for delivery → Delivered*, delivered time and who received it.
+  - **Insurance:** the invoice already carries the insurer and patient share; the courier sees what to collect.
+  - **Cash:** the courier (or team) records the collection against the invoice (Cash / Card / Transfer) with the
+    normal cashier-shift rule, and the patient gets the receipt. The insurer part follows the existing claim flow.
+- **HHC-4 Routing and e-Prescription.** A day route list per clinician, GPS typed at check-in (no device
+  dependency), and the prescription from the visit reusing the EMR prescription engine.
+
+**Telemedicine (TM).**
+- **TM-1 Sessions.** Menu `telemedicine` (*Telemedicine*, view / create / edit / print). Booked session for a patient
+  (session number, Video / Phone, time, doctor, reason, meeting link, consent recorded with who gave it), started
+  only with the consent, ended with a note / recommendation / follow-up, or cancelled / no show. Printable summary.
+- **TM-2 Appointment, payment and the meeting link (22 Dec, user).** How it fits what exists: appointments are
+  booked by the front office (`appointments`), check-in creates the encounter and the consultation bill, and
+  payments are rows on that bill (cashier shift rule). Plan:
+  - **Booking:** a *Telemedicine* checkbox on the appointment (and a booking button in the Telemedicine module that
+    creates the appointment + session). The doctor's existing day list shows a *Telemedicine* badge and the session.
+  - **Payment gates the link:** the meeting link is released only when the consultation bill is fully paid (or the
+    patient share is zero under the insurance rules); until then it is hidden and marked *awaiting payment*. The
+    doctor sees the link in-app; the patient gets it on the printed appointment slip and through the notification
+    outbox (there is no SMS / WhatsApp gateway – the message waits for an integration, the print always works).
+  - **EMR entry:** the session is the normal EMR visit (the same encounter). The doctor documents, orders and
+    prescribes in the EMR; the telemedicine page keeps the logistics, the consent and a summary print.
+- **TM-3 Remote monitoring and follow-up.** Readings from home devices with alert thresholds and a follow-up
+  queue, linked to the patient chart.
+
+**Rules.** Consent is required before care or a consultation starts; a discharged enrolment stops further visits
+and closes the plan; vital signs are scored with the existing NEWS2 engine and a raised risk is shown as an alert
+(never hidden); every visit / session keeps who / when.
+
+**End-to-end flows.**
+1. **Telemedicine consultation.** Front office books a telemedicine appointment (doctor, date, slot) → the doctor's
+   list shows it → the patient checks in (encounter + consultation bill) → the patient pays (or the insurer covers
+   and only the share is due) → the meeting link is released to the doctor in-app and queued for the patient
+   (SMS / WhatsApp, also printed on the slip) → the doctor consults in the EMR (notes, orders, prescriptions) →
+   the session ends and the summary prints.
+2. **Home care.** Referral → enrolment with consent → care plan → scheduled visits → visit note with NEWS2 →
+   discharge (or hold).
+3. **Home diagnostic service.** The doctor orders a lab test or portable screening in the EMR for a home-care
+   patient → the order queues in Home Healthcare → a visit is scheduled and linked → the clinician collects at home
+   (the sample is marked collected) → the laboratory processes it as usual and the result reaches the EMR.
+4. **Home pharmacy delivery.** The doctor prescribes in the EMR → Pharmacy dispenses (one OP pharmacy invoice, the
+   insurance share applied) → *Deliver to home care* assigns the HHC team or a delivery person → the courier
+   delivers and collects the patient share (cash / card) when due → the receipt prints; the insurer part follows the
+   claim flow.
+
+**Data model.**
+- Built: `hc_enrolments`, `hc_care_plans`, `hc_visits`, `tm_sessions`, `tm_link_messages`; columns
+  `appointments.telemedicine`, `tm_sessions.appointment_id` / `link_released_at` / `link_printed_at`.
+- Planned: `hc_visits.sample_id` / `order_id` (home services), `hc_deliveries` (delivery_no, enrolment, pharmacy
+  bill, courier user, status, delivered_at, received_by, note), and `tm_monitor_readings` (patient, parameter,
+  value, read at, alert) for remote monitoring.
+
+**Integration points (existing engines).**
+- Appointments and front office: booking, check-in, encounter, consultation bill.
+- Contracts / patient share: `contracts.share_figures` decides what the patient owes; the meeting link and the
+  courier collection both use it.
+- Billing / cashier: `billing.pay_bill`, the cashier-shift rule; the receipt is the existing payment print.
+- EMR: `emr.chart`, the orders engine and prescriptions.
+- Laboratory: `lab_samples` (Collected → Dispatched → Accepted); a home collection is a collection done by the
+  HHC clinician.
+- Pharmacy: `pharmacy.dispense_page` and `issue_line`.
+- Notifications: there is no SMS / WhatsApp gateway – `tm_link_messages` waits as Queued for a future integration
+  (or the patient portal); the printed slip always works.
+
+**Rules and safety.**
+- Consent before care or a consultation, with who / when stored.
+- The meeting link is never shown to the patient before the patient share is settled; the doctor can still document the visit.
+- The queued message carries only time, doctor and link (PDPL minimisation) – no diagnosis.
+- A discharged enrolment can't schedule visits; open visits are cancelled on discharge.
+- NEWS2 Medium / High is always visible; a closed session can't be changed; a controlled drug still needs a witness.
+- Cash collection follows the cashier shift rule, the courier is recorded as the receiver, and the insurer part is
+  never collected from the patient.
+- One active plan per enrolment; one session per appointment (reopening finds the existing one).
+
+**Tests.** HHC-1 workflow (consent required, plan, visit with NEWS2, discharge stops scheduling), TM-1 workflow
+(consent to start, note to end, print), TM-2 (payment gates the link, the released message is queued, the slip
+prints it), access (anonymous → login, no privilege → 403) and Arabic pages for both modules.
+
+---
+
+## NPHIES-first and compliance upgrades for HHC / TM (22 Dec 2026, user)
+
+**Why.** Insured revenue in KSA runs through NPHIES (directly or through an intermediary such as Waseel), invoices must
+follow ZATCA Phase 2, identity and consent are legally significant (Nafath, PDPL), and patient money moves by mada /
+Apple Pay / STC Pay. This block records the user's requirements against what the HIS already has, and the build order.
+
+**Checked against the code (22 Dec 2026).**
+
+| Requirement | Status |
+|---|---|
+| NPHIES eligibility engine (messages, MockTransport / HttpTransport) | **built** (phase 50–51); enforced at encounter creation (ineligible → self pay or an override reason) |
+| Eligibility at booking, with policy class / deductible / co-pay from the response | **missing** |
+| Prior authorization before services, `preAuthRef` carried to the claim | **partial**: order-level preauth exists (`create_order_preauth`, held service orders, NPHIES prior-auth messages); not enforced for home care, diagnostics dispatch or pharmacy |
+| ZATCA Phase 2 generation: UBL XML, QR, ICV / PIH hash chain, Simplified / Standard, credit note on cancel, immutable invoices | **built** (phase 48) |
+| Fatoora clearance / reporting to ZATCA | **missing** (needs ZATCA onboarding) |
+| Split invoicing: patient share Simplified, insurer share Standard, reconciled with the NPHIES claim | **missing** (one live invoice per bill) |
+| Citizen VAT exemption (Saudi National ID) vs Iqama / passport | **built** (`einvoice.citizen_id`: nationality Saudi + Saudi National ID on file; medicines VATEX-SA-35) |
+| No edits / voids on an issued invoice; credit note instead | **built** for full cancels; **missing** partial credit / debit notes and automatic ones for failed deliveries |
+| Nafath SSO / verified digital consent | **missing** (external agreement); consent is recorded today (privacy consents, home care / telemedicine) |
+| PDPL: in-kingdom hosting, no raw PHI over WhatsApp | hosting is a deployment decision (documented); no WhatsApp integration exists, telemedicine messages carry only time / doctor / link |
+| Payment links (mada / Apple Pay / STC Pay) | **missing** (no gateway); payment modes are manual |
+| National Address + GPS pin for home visits | **missing** |
+| Bilingual patient communications | **built**: bilingual prints (`bi()`), complete Arabic; SMS / WhatsApp only as a Queued outbox |
+| Telemedicine: no printing, payment link before check-in, summary / e-Rx / sick leave digitally | **missing** (no patient app / gateway); the session summary and appointment slip print today |
+| Telemedicine: Nafath + telehealth consent gate before the link | **partial**: a consent flag gates the link (TM-2); Nafath is missing |
+| Telemedicine: MOH audit trail (credentials, location, date / time, activities, prescriptions in the EMR) | **partial**: EMR audit + session times + doctor; no credentials / location snapshot |
+| Telemedicine: no-show, doctor cancel, dropped call grace → reschedule / credit note | **partial**: statuses exist; no grace / reschedule / credit automation |
+| Home care: guardian / family verified consent | **partial**: consent signer is free text |
+| Home care: clinician gender preference | **missing** |
+| Home care: care-plan preauth with renewal alerts | **missing** |
+| Home care: GPS check-in / check-out, offline | **missing** (no mobile app; typed coordinates are possible) |
+| Home care: NEWS2 escalation (on-call → ER / Red Crescent, Hold – Hospitalized) | **partial**: NEWS2 is computed and shown; no escalation |
+| Home diagnostics: dispatch only after preauth / pre-pay | **missing** |
+| Home diagnostics: barcode, timestamps, cold-box temperature log, lab receipt | **partial**: barcode and collection / dispatch / acceptance timestamps exist; no cold-box log |
+| Home diagnostics: rejected sample → zero-charge re-collection linked to the order | **partial**: the new sample links the old one (`lab_samples.recollect_of`) and rejection statistics exist; no zero-charge rule |
+| Home pharmacy: SFDA RSD (GS1 DataMatrix scan + report) | **missing** (GS1 fields on Item Master and MAR scan exist; no RSD integration) |
+| Home pharmacy: controlled / cold-chain courier rules | **missing** |
+| Home pharmacy: NPHIES pharmacy fields (days supply, SFDA drug code) | **partial**: `drug_items.sfda_code` exists; days supply is not sent |
+| Home pharmacy: pre-payment, failed-delivery reversal (restock + credit note + claim reversal + RSD) | **missing** |
+| Wasfaty | **missing** (future, external) |
+
+**Build order (in-house first, external agreements later).**
+- **P1 (can build now):** split invoicing from the patient share (`share_figures`): the patient share as a Simplified
+  invoice and the insurer share as a Standard invoice, both reconciled to the bill; partial credit notes; the
+  eligibility check offered at appointment booking; preauth enforcement for home care visits, diagnostic dispatch and
+  pharmacy delivery; `preAuthRef` on the claim; home-care clinician gender preference, guardian / family consent
+  fields, typed GPS at check-in / check-out, NEWS2 escalation to *On hold – Hospitalized* with an on-call alert;
+  cold-box temperature log; zero-charge re-collection link; pharmacy delivery pre-payment gate, controlled / cold
+  chain delivery flags, failed-delivery reversal (restock + credit note).
+- **P2 (needs an outside agreement or gateway):** Nafath SSO, mada / Apple Pay / STC Pay payment links, ZATCA
+  Fatoora clearance / reporting, live NPHIES, SFDA RSD, Wasfaty, WhatsApp / patient portal secure links.
+
+**Built so far (22 Dec 2026).**
+- **P1:** split invoicing from the patient share (Simplified + Standard, reconciling to the bill), partial credit
+  notes, eligibility shown at booking with an on-demand check, home-care preauth guard, home sample collection /
+  dispatch with cold-box temperatures, pharmacy home delivery (pre-payment, cash collection, controlled-medicine ID
+  check, cold-chain bag, failed-delivery reversal), mandatory clinician gender preference, guardian consent fields,
+  GPS check-in / check-out, NEWS2 escalation to *On hold*, and *Home care* markers in the lab and pharmacy windows.
+- **P2 (buildable now):** mada / Apple Pay / STC Pay payment modes and payment links (a recorded payment closes
+  them), the Fatoora submission payload with a per-invoice attempt log, the Nafath request / outcome seam, the SFDA
+  RSD dispense-event queue, and the National Address on home-care enrolment.
+- **Waiting on outside parties:** live Nafath SSO, a payment gateway, ZATCA CSID clearance, CHI sandbox NPHIES,
+  SFDA RSD reporting, Wasfaty, and SMS / WhatsApp or the patient portal.
+
+---
+
 ## Future development plan (from 14 Dec 2026)
 
 Phases 0–58c, 59a–59d, M1 (ANC OPD) and M2 (antenatal risk, investigations, overdue visits) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
@@ -3034,6 +3202,8 @@ reports, vaccinations, summaries), MOH notifiable-disease reporting from diagnos
   phone) feeding Merge Records; undo a merge on screen; medical director / technical supervisor roles and secondment
   limits (MOH law).
 - **Dental:** external dental-lab charges to Payables; X-ray viewer / PACS link for dental images.
+
+**Status (22 Dec 2026): built.** Duplicate-patient candidates on the Merge page and undo a merge on screen; authority role and secondment limit date on the employee record; LOINC on services (also in the NPHIES claim item), SNOMED CT on diagnoses with the encounter snapshot and AR-DRG / MDC / weight on inpatient claims; consultation and bed price lists; the insurer master address (Standard-invoice buyer prefill); recovery codes for two-step sign-in; external dental-lab invoices in Payables and PACS viewer links on dental images. Still outside-dependent: QR enrolment (a QR image library), LDAP / SSO (the hospital directory).
 
 ### Track C — roadmap modules (`CLAUDE.md` target roadmap)
 

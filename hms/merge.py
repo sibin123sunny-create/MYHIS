@@ -93,6 +93,10 @@ MOVE = [
     ("dialysis_orders", "patient_id", "dialysis orders"),
     ("dialysis_approvals", "patient_id", "dialysis insurance approvals"),
     ("amb_requests", "patient_id", "ambulance transport requests"),
+    ("hc_enrolments", "patient_id", "home care enrolments"),
+    ("tm_sessions", "patient_id", "telemedicine sessions"),
+    ("nafath_requests", "patient_id", "Nafath verification requests"),
+    ("tm_monitor_readings", "patient_id", "telemedicine monitoring readings"),
 ]
 # Patient columns that stay as they are: the merge's own bookkeeping.
 NOT_MOVED = {("patients", "merged_into_id"), ("patient_merges", "keep_id"), ("patient_merges", "dup_id")}
@@ -217,6 +221,72 @@ def safety_warnings(db, pid, moved):
     return out
 
 
+def candidates(db, limit=50):
+    """Possible duplicate patients already on file: the same ID document number, or the same
+    name + birth date + phone."""
+    groups = []
+    for r in db.execute("""SELECT d.doc_value, d.doc_type, COUNT(DISTINCT d.patient_id) AS n
+                           FROM patient_documents d JOIN patients p ON p.id = d.patient_id
+                           WHERE d.deleted = 0 AND p.deleted = 0 AND p.merged_into_id IS NULL
+                           GROUP BY d.doc_value HAVING n > 1 ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():
+        rows = db.execute("""SELECT DISTINCT p.id, p.mrn, p.full_name, p.date_of_birth, p.phone
+                             FROM patient_documents d JOIN patients p ON p.id = d.patient_id
+                             WHERE d.deleted = 0 AND d.doc_value = ? AND p.deleted = 0 AND p.merged_into_id IS NULL
+                             ORDER BY p.id""", (r["doc_value"],)).fetchall()
+        groups.append({"kind": f"Same ID ({r['doc_type'] or 'document'})", "key": r["doc_value"], "rows": rows})
+    for r in db.execute("""SELECT lower(full_name) AS k, date_of_birth, phone, COUNT(*) AS n FROM patients
+                           WHERE deleted = 0 AND merged_into_id IS NULL AND phone IS NOT NULL AND phone != ''
+                           GROUP BY lower(full_name), date_of_birth, phone HAVING n > 1
+                           ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():
+        rows = db.execute("""SELECT id, mrn, full_name, date_of_birth, phone FROM patients
+                             WHERE deleted = 0 AND merged_into_id IS NULL AND lower(full_name) = ?
+                               AND COALESCE(date_of_birth, '') = COALESCE(?, '') AND phone = ? ORDER BY id""",
+                          (r["k"], r["date_of_birth"], r["phone"])).fetchall()
+        groups.append({"kind": "Same name + birth date + phone",
+                       "key": f"{rows[0]['full_name']} · {rows[0]['date_of_birth'] or ''} · {rows[0]['phone']}",
+                       "rows": rows})
+    return groups
+
+
+@bp.route("/<int:mid>/undo", methods=("POST",))
+@requires("patient_merge", "merge")
+def undo(mid):
+    """Undo a merge: the moved rows go back to the duplicate and its record reopens. Fields the merge filled on
+    the kept record stay filled, and later edits to the moved rows are kept."""
+    db = get_db()
+    m = db.execute("SELECT * FROM patient_merges WHERE id = ?", (mid,)).fetchone()
+    if m is None:
+        abort(404)
+    back = url_for("merge.page")
+    if "undone_at" in m.keys() and m["undone_at"]:
+        raise RuleError("This merge was already undone.", back=back)
+    keep, dup = _patient(db, m["keep_id"]), _patient(db, m["dup_id"])
+    if keep is None or dup is None:
+        raise RuleError("One of the records no longer exists.", back=back)
+    if dup["merged_into_id"] != keep["id"]:
+        raise RuleError(f"{dup['mrn']} is no longer merged into {keep['mrn']}.", back=back)
+    reason = (request.form.get("reason") or "").strip()[:300]
+    if not reason:
+        raise RuleError("Enter why the merge is undone.", back=back)
+    allowed = {(t, c) for t, c, _ in MOVE}
+    n = 0
+    for key, ids in (json.loads(m["moved"] or "{}")).items():
+        table, col = key.split(".", 1)
+        if (table, col) not in allowed or not ids:
+            continue
+        marks = ",".join("?" * len(ids))
+        db.execute(f"UPDATE {table} SET {col} = ? WHERE id IN ({marks})", [dup["id"], *ids])
+        n += len(ids)
+    db.execute("""UPDATE patients SET deleted = 0, deleted_at = NULL, deleted_by = NULL, merged_into_id = NULL,
+                  merged_at = NULL, merged_by = NULL, merge_reason = NULL WHERE id = ?""", (dup["id"],))
+    db.execute("""UPDATE patient_merges SET undone_at = datetime('now', 'localtime'), undone_by = ?, undo_note = ?
+                  WHERE id = ?""", (g.user["id"], reason, mid))
+    audit("merge_undo", "patient", dup["id"], f"merge {mid}")
+    db.commit()
+    flash(f"Merge undone: {n} record(s) moved back to {dup['mrn']} and its record reopened.", "success")
+    return redirect(back)
+
+
 @bp.route("/", methods=("GET", "POST"))
 @requires("patient_merge", "view")
 def page():
@@ -249,6 +319,7 @@ def page():
     return render_template("patients/merge.html", keep=keep, dup=dup, keep_mrn=src.get("keep_mrn", ""),
                            dup_mrn=src.get("dup_mrn", ""), problems=problems(db, keep, dup) if keep and dup else [],
                            keep_counts=counts(db, keep["id"]) if keep else [], dup_counts=counts(db, dup["id"]) if dup else [],
+                           candidates=candidates(db),
                            history=db.execute("""SELECT m.*, u.full_name AS by_name FROM patient_merges m
                                                  LEFT JOIN users u ON u.id = m.merged_by
                                                  ORDER BY m.id DESC LIMIT 20""").fetchall())

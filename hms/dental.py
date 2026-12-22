@@ -511,11 +511,14 @@ def add_image(pid):
         raise RuleError("Images must be JPG, PNG or WEBP (or a PDF report). DICOM files need a PACS viewer.")
     name = f"dental-{pid}-{secrets.token_hex(8)}.{ext}"
     up.save(os.path.join(current_app.config["UPLOAD_DIR"], name))
+    pacs = (f.get("pacs_url") or "").strip()[:500] or None
+    if pacs and not pacs.startswith(("http://", "https://")):
+        raise RuleError("The PACS link must start with http:// or https://.")
     iid = db.execute("""INSERT INTO dental_images (patient_id, encounter_id, kind, teeth, taken_on, notes, file, original_name,
-                                                 uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                                 uploaded_by, pacs_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                      (pid, e["id"], kind, ",".join(map(str, teeth)) or None, taken.isoformat(),
                       f.get("notes", "").strip()[:300] or None, name, os.path.basename(up.filename)[:120],
-                      g.user["id"])).lastrowid
+                      g.user["id"], pacs)).lastrowid
     audit("upload", "dental_image", iid)
     db.commit()
     flash(f"{kind} added" + (f" for teeth {', '.join(map(str, teeth))}." if teeth else "."), "success")

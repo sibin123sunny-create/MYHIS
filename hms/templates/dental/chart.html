@@ -105,6 +105,7 @@
     <figure>{% if im.file.rsplit('.', 1)[-1].lower() == 'pdf' %}<a class="dg-pdf" href="{{ url_for('dental.image', iid=im.id) }}" target="_blank">{{ tr("📄 PDF") }}</a>
       {% else %}<a href="{{ url_for('dental.image', iid=im.id) }}" target="_blank"><img src="{{ url_for('dental.image', iid=im.id) }}" alt="{{ im.kind }}{{ ' teeth ' ~ im.teeth if im.teeth }}" loading="lazy"></a>{% endif %}
       <figcaption><strong>{{ tr(im.kind) }}</strong>{% if im.teeth %} · {{ im.teeth|replace(',', ', ') }}{% endif %}<br><span class="small muted">{{ im.taken_on|nice_date }}{% if im.notes %} · {{ im.notes }}{% endif %}</span>
+        {% if im.pacs_url %}<a class="small" href="{{ im.pacs_url }}" target="_blank" rel="noopener noreferrer">{{ tr("PACS viewer") }}</a>{% endif %}
         {% if can_edit and can('emr_patients', 'consult') %}<form method="post" action="{{ url_for('dental.delete_image', iid=im.id) }}" data-confirm="{{ tr('Remove this image (entered in error)?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="eid" value="{{ e.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</figcaption></figure>
   {% else %}<p class="muted">{{ tr("No images.") }}</p>{% endfor %}</div>
   {% if can_edit and can('emr_patients', 'consult') %}
@@ -114,6 +115,7 @@
     <input name="teeth" maxlength="120" placeholder="{{ tr('Teeth (e.g. 36, 37)') }}" aria-label="{{ tr('Teeth') }}">
     <input type="date" name="taken_on" value="{{ today() }}" max="{{ today() }}" aria-label="{{ tr('Date taken') }}">
     <input type="file" name="file" accept=".jpg,.jpeg,.png,.webp,.pdf" required aria-label="{{ tr('Image file') }}">
+    <input name="pacs_url" maxlength="500" placeholder="{{ tr('PACS viewer link (optional)') }}" aria-label="{{ tr('PACS viewer link (optional)') }}">
     <input name="notes" maxlength="300" placeholder="{{ tr('Notes') }}" aria-label="{{ tr('Notes') }}">
     <button class="btn">{{ tr("Upload") }}</button>
   </form>

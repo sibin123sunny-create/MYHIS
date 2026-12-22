@@ -18,6 +18,15 @@
     <label>{{ tr("Employee no.") }} <input name="employee_no" value="{{ e.employee_no or '' }}" maxlength="30"></label>
     <label>{{ tr("Designation") }} <input name="designation" value="{{ e.designation or '' }}" maxlength="80" placeholder="{{ tr('e.g. Consultant, Staff Nurse, Physiotherapist') }}"></label>
     <label>{{ tr("Phone") }} <input name="phone" type="tel" value="{{ e.phone or '' }}" maxlength="20"></label>
+    <label>{{ tr("Gender") }}
+      <select name="gender"><option value="">{{ tr("Not recorded") }}</option>
+        {% for x in ['Male', 'Female'] %}<option value="{{ x }}" {% if e.gender == x %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}
+      </select></label>
+    <label>{{ tr("Authority role") }}
+      <select name="authority_role"><option value="">{{ tr("None") }}</option>
+        {% for x in ['Medical director', 'Technical supervisor'] %}<option value="{{ x }}" {% if e.authority_role == x %}selected{% endif %}>{{ tr(x) }}</option>{% endfor %}
+      </select></label>
+    <label>{{ tr("Secondment until") }} <input type="date" name="secondment_until" value="{{ e.secondment_until or '' }}"></label>
     <label>{{ tr("Email") }} <input name="email" type="email" value="{{ e.email or '' }}" maxlength="120"></label>
   </div>
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if e.active }}> {{ tr("Active employee") }}</label>

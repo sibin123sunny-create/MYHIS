@@ -13,6 +13,30 @@
 {% block content %}
 <div class="head"><h1>{{ tr("Merge patient records") }}</h1></div>
 <p class="muted">{{ tr("The duplicate's visits, orders, bills, results, allergies, documents and IVF links move to the record kept; empty fields of the kept record are filled from the duplicate. The duplicate is closed: its MRN still finds the kept record. A merge can't be undone here (the moved rows are logged).") }}</p>
+
+{% if candidates %}
+<section class="card">
+  <h2>{{ tr("Possible duplicates on file") }}</h2>
+  <p class="small muted">{{ tr("The same ID document number, or the same name, birth date and phone. Check each pair before merging.") }}</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Why") }}</th><th>{{ tr("Records") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for grp in candidates %}
+      <tr>
+        <td>{{ tr(grp.kind) }}<div class="small muted mono">{{ grp.key }}</div></td>
+        <td>{% for x in grp.rows %}<div>{{ x.full_name }} <span class="mono small">{{ x.mrn }}</span>
+            <span class="small muted">{{ x.date_of_birth or '' }} {{ x.phone or '' }}</span></div>{% endfor %}</td>
+        <td class="nowrap">
+          {% for x in grp.rows[1:] %}
+          <a class="btn small" href="{{ url_for('merge.page', keep=grp.rows[0].id, dup=x.id) }}">{{ tr("Compare") }} {{ grp.rows[0].mrn }} / {{ x.mrn }}</a>
+          {% endfor %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
 <form class="toolbar" method="get">
   <label>{{ tr("Keep (MRN)") }} <input name="keep_mrn" value="{{ keep.mrn if keep else keep_mrn }}" required></label>
   <label>{{ tr("Duplicate to merge into it (MRN)") }} <input name="dup_mrn" value="{{ dup.mrn if dup else dup_mrn }}" required></label>
@@ -31,7 +55,14 @@
   {% endif %}
 {% endif %}
 {% if history %}<section class="card"><h2>{{ tr("Recent merges") }}</h2>
-  <div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Kept") }}</th><th>{{ tr("Merged") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th></tr></thead>
+  <div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Kept") }}</th><th>{{ tr("Merged") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th><th></th></tr></thead>
     <tbody>{% for m in history %}<tr><td class="nowrap">{{ m.merged_at|nice_date }} {{ m.merged_at[11:16] }}</td><td><a class="mono" href="{{ url_for('patients.view', pid=m.keep_id) }}">{{ m.keep_mrn }}</a></td>
-      <td class="mono">{{ m.dup_mrn }}</td><td class="small">{{ m.reason }}</td><td class="small">{{ m.by_name or '' }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+      <td class="mono">{{ m.dup_mrn }}</td><td class="small">{{ m.reason }}</td><td class="small">{{ m.by_name or '' }}</td>
+      <td>{% if m.undone_at %}<span class="badge">{{ tr("Undone") }}</span> <span class="small muted">{{ m.undone_at[:16] }}</span>
+          {% elif can('patient_merge', 'merge') %}
+          <form method="post" class="inline" action="{{ url_for('merge.undo', mid=m.id) }}" data-confirm="{{ tr('Move the merged records back and reopen the duplicate?') }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <input name="reason" maxlength="300" placeholder="{{ tr('Why undo') }}" aria-label="{{ tr('Why undo') }}" style="width:8rem">
+            <button class="btn small ghost">{{ tr("Undo") }}</button>
+          </form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
 {% endblock %}

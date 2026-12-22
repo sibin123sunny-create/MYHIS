@@ -56,6 +56,31 @@ def move_samples(db, ids, frm, to, who_col, at_col):
     return n
 
 
+def collect_orders(db, rows, user_id):
+    """Create one sample per (encounter, sample type) for the given billed orders; returns [(sample id, no)].
+    A re-collected order links the rejected sample it replaces. The caller commits."""
+    made, groups = [], {}
+    for o in rows:
+        groups.setdefault((o["encounter_id"], o["sample_type"] or "Unspecified"), []).append(o)
+    for (eid, stype), tests in groups.items():
+        no = next_no(db, "lab_samples", "sample_no", "SMP")
+        redo = [o["id"] for o in tests if o["work_note"]]
+        prev = db.execute(f"""SELECT MAX(t.sample_id) FROM lab_sample_tests t JOIN lab_samples s ON s.id = t.sample_id
+                              WHERE s.status = 'Rejected' AND t.order_id IN ({','.join('?' * len(redo))})""",
+                          redo).fetchone()[0] if redo else None
+        sid = db.execute("""INSERT INTO lab_samples (sample_no, patient_id, encounter_id, sample_type, collected_by,
+                                                     recollect_of)
+                            VALUES (?, ?, ?, ?, ?, ?)""",
+                         (no, tests[0]["patient_id"], eid, stype, user_id, prev)).lastrowid
+        for o in tests:
+            db.execute("""UPDATE service_orders SET work_status = 'Collected', sample_id = ?, work_note = NULL
+                          WHERE id = ?""", (sid, o["id"]))
+            db.execute("INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id) VALUES (?, ?)", (sid, o["id"]))
+        audit("collect", "lab_sample", sid)
+        made.append((sid, no))
+    return made
+
+
 # ---------------- sample collection ----------------
 
 @bp.route("/collection", methods=("GET", "POST"))
@@ -71,26 +96,7 @@ def collection():
         elif len(rows) != len(chosen):
             flash("Some tests were collected or cancelled meanwhile; check the list again.", "error")
         else:
-            made = []
-            groups = {}
-            for o in rows:
-                groups.setdefault((o["encounter_id"], o["sample_type"] or "Unspecified"), []).append(o)
-            for (eid, stype), tests in groups.items():
-                no = next_no(db, "lab_samples", "sample_no", "SMP")
-                redo = [o["id"] for o in tests if o["work_note"]]
-                prev = db.execute(f"""SELECT MAX(t.sample_id) FROM lab_sample_tests t JOIN lab_samples s ON s.id = t.sample_id
-                                      WHERE s.status = 'Rejected' AND t.order_id IN ({','.join('?' * len(redo))})""",
-                                  redo).fetchone()[0] if redo else None
-                sid = db.execute("""INSERT INTO lab_samples (sample_no, patient_id, encounter_id, sample_type, collected_by,
-                                                             recollect_of)
-                                    VALUES (?, ?, ?, ?, ?, ?)""", (no, tests[0]["patient_id"], eid, stype,
-                                                                    g.user["id"], prev)).lastrowid
-                for o in tests:
-                    db.execute("""UPDATE service_orders SET work_status = 'Collected', sample_id = ?, work_note = NULL
-                                  WHERE id = ?""", (sid, o["id"]))
-                    db.execute("INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id) VALUES (?, ?)", (sid, o["id"]))
-                audit("collect", "lab_sample", sid)
-                made.append((sid, no))
+            made = collect_orders(db, rows, g.user["id"])
             db.commit()
             flash(f"Sample{'s' if len(made) > 1 else ''} {', '.join(n for _, n in made)} collected.", "success")
             return redirect(url_for("lab.collection", printed=",".join(str(s) for s, _ in made)))
@@ -156,6 +162,17 @@ def sample_label(sid):
     return print_labels(get_db(), [sid])
 
 
+def _hc_sample_links(db, rows):
+    """{sample id: visit / episode link} for samples collected by Home Healthcare (display only)."""
+    if not rows:
+        return {}
+    marks = ",".join("?" * len(rows))
+    return {x["sample_id"]: x for x in db.execute(
+        f"""SELECT v.sample_id, v.id AS visit_id, h.id AS enrolment_id, h.episode_no
+            FROM hc_visits v JOIN hc_enrolments h ON h.id = v.enrolment_id
+            WHERE v.sample_id IN ({marks})""", [r["id"] for r in rows]).fetchall()}
+
+
 # ---------------- dispatch and acceptance ----------------
 
 @bp.route("/dispatch", methods=("GET", "POST"))
@@ -172,7 +189,8 @@ def dispatch():
         return redirect(url_for("lab.dispatch"))
     q = request.args.get("q", "").strip()
     rows, tests = samples(db, "Collected", q)
-    return render_template("diag/lab_samples.html", rows=rows, tests=tests, q=q, stage="dispatch")
+    return render_template("diag/lab_samples.html", rows=rows, tests=tests, q=q, stage="dispatch",
+                           hc_links=_hc_sample_links(db, rows))
 
 
 @bp.route("/acceptance", methods=("GET", "POST"))
@@ -191,7 +209,7 @@ def acceptance():
     rows, tests = samples(db, "Dispatched", q)
     from .fields import lookups
     return render_template("diag/lab_samples.html", rows=rows, tests=tests, q=q, stage="acceptance",
-                           reject_reasons=lookups()["sample_reject_reason"])
+                           reject_reasons=lookups()["sample_reject_reason"], hc_links=_hc_sample_links(db, rows))
 
 
 def read_reject_reason(f):

@@ -439,6 +439,54 @@ EXTRA_COLUMNS = [
     ("amb_vehicles", "needs_disinfection", "INTEGER NOT NULL DEFAULT 0"),
     ("amb_trips", "start_km", "INTEGER"),
     ("amb_trips", "end_km", "INTEGER"),
+    # TM-2: a telemedicine appointment and the meeting link released after payment.
+    ("appointments", "telemedicine", "INTEGER NOT NULL DEFAULT 0"),
+    ("tm_sessions", "appointment_id", "INTEGER REFERENCES appointments(id)"),
+    ("tm_sessions", "link_released_at", "TEXT"),
+    ("tm_sessions", "link_printed_at", "TEXT"),
+    # Home care P1: clinician gender matching, guardian consent, GPS proof of visit and the hold reason.
+    ("users", "gender", "TEXT"),
+    ("users", "authority_role", "TEXT"),      # Medical director | Technical supervisor
+    ("users", "secondment_until", "TEXT"),    # MOH secondment limit: the end of the placement
+    ("patient_merges", "undone_at", "TEXT"),
+    ("patient_merges", "undone_by", "INTEGER REFERENCES users(id)"),
+    ("patient_merges", "undo_note", "TEXT"),
+    ("hc_enrolments", "preferred_clinician_gender", "TEXT"),
+    ("hc_enrolments", "consent_relation", "TEXT"),
+    ("hc_enrolments", "guardian_id_type", "TEXT"),
+    ("hc_enrolments", "guardian_id_no", "TEXT"),
+    ("hc_enrolments", "consent_method", "TEXT"),
+    ("hc_enrolments", "hold_reason", "TEXT"),
+    ("hc_enrolments", "national_address", "TEXT"),  # Saudi National Address for home visits (GPS is on the visit)
+    ("hc_visits", "checkin_lat", "REAL"),
+    ("hc_visits", "checkin_lng", "REAL"),
+    ("hc_visits", "checkout_lat", "REAL"),
+    ("hc_visits", "checkout_lng", "REAL"),
+    ("hc_visits", "sample_id", "INTEGER REFERENCES lab_samples(id)"),  # home collection/dispatch
+    ("hc_visits", "cold_box_temp_c", "REAL"),      # collection temperature
+    ("hc_visits", "cold_box_handoff_c", "REAL"),   # temperature at the lab hand-off
+    ("drug_items", "requires_cold", "INTEGER NOT NULL DEFAULT 0"),  # HHC-3: refrigerated delivery
+    ("einvoices", "portion", "TEXT"),  # P1 split invoicing: 'Patient' share / 'Insurer' share (NULL = whole bill)
+    # OT Track B: what a payer's surgery package covers beyond a single non-bilateral procedure.
+    ("price_list_surgery_packages", "stay_days", "INTEGER NOT NULL DEFAULT 0"),
+    ("price_list_surgery_packages", "room_category_id", "INTEGER REFERENCES ip_bed_categories(id)"),
+    ("price_list_surgery_packages", "multi_procedures", "INTEGER NOT NULL DEFAULT 0"),
+    ("price_list_surgery_packages", "bilateral", "INTEGER NOT NULL DEFAULT 0"),
+    # Insurer master: the address a Standard tax invoice prints (VAT number is already there).
+    ("nphies_payers", "address", "TEXT"),
+    # Dental Track B: the external lab invoice in Payables and the PACS link of an image.
+    ("dental_lab_orders", "supplier_invoice_id", "INTEGER REFERENCES supplier_invoices(id)"),
+    ("dental_images", "pacs_url", "TEXT"),
+    # Code sets Track B: LOINC on whole lab tests / panels.
+    ("services", "loinc_code", "TEXT"),
+    # SNOMED CT on the diagnosis master and its snapshot in the encounter.
+    ("icd10_codes", "snomed_code", "TEXT"),
+    ("encounter_diagnoses", "snomed_code", "TEXT"),
+    # AR-DRG grouping variables on an inpatient claim (the grouper itself is licensed software).
+    ("insurance_claims", "drg_code", "TEXT"),
+    ("insurance_claims", "drg_description", "TEXT"),
+    ("insurance_claims", "drg_weight", "REAL"),
+    ("insurance_claims", "mdc", "TEXT"),
 ]
 
 

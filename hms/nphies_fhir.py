@@ -18,6 +18,7 @@ SYS_PAYER_LIC = "http://nphies.sa/license/payer-license"
 SYS_PRACTITIONER_LIC = "http://nphies.sa/license/practitioner-license"
 SYS_SBS = "http://nphies.sa/terminology/CodeSystem/services"
 SYS_SFDA = "http://nphies.sa/terminology/CodeSystem/medication-codes"
+SYS_LOINC = "http://loinc.org"
 SYS_ICD10AM = "http://hl7.org/fhir/sid/icd-10-am"
 SYS_ICD10 = "http://hl7.org/fhir/sid/icd-10"
 SYS_MSG_EVENTS = "http://nphies.sa/terminology/CodeSystem/ksa-message-events"
@@ -299,6 +300,9 @@ def build_claim_bundle(db, settings, payer_row, patient, policy, items, diagnose
         if code:
             sys_uri = SYS_SFDA if cs == "SFDA" else SYS_SBS
             coding.append({"system": sys_uri, "code": code, "display": it.get("description") or code})
+        if (it.get("loinc_code") or "").strip():
+            coding.append({"system": SYS_LOINC, "code": it["loinc_code"].strip(),
+                           "display": it.get("description") or it["loinc_code"]})
         entry = {
             "sequence": idx,
             "productOrService": {"coding": coding, "text": it.get("description") or "Healthcare item"},

@@ -159,7 +159,20 @@ def issue_line(db, bid, bill_no, store_id, item, qty, description, mrn, medicati
     taken = issue_fefo(db, store_id, item["id"], qty, "Dispense", bill_no, bid, mrn)
     db.executemany("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, ?)",
                    [(line_id, b, q) for b, q in taken])
+    queue_rsd(db, line_id, item, taken)
     return line_id
+
+
+def queue_rsd(db, bill_item_id, item, taken):
+    """Queue the SFDA Drug Track & Trace (RSD) dispense events of a bill line. The RSD report needs the
+    establishment registration, so the rows wait as Queued (Not applicable when the item has no GTIN)."""
+    gtin = item["barcode"] if "barcode" in item.keys() else None
+    for batch_id, q in taken:
+        b = db.execute("SELECT batch_no, expiry_date FROM stock_batches WHERE id = ?", (batch_id,)).fetchone()
+        db.execute("""INSERT INTO rsd_events (bill_item_id, item_id, gtin, batch_no, expiry_date, event, qty, status)
+                      VALUES (?, ?, ?, ?, ?, 'Dispense', ?, ?)""",
+                   (bill_item_id, item["id"], gtin, b["batch_no"], b["expiry_date"], q,
+                    "Queued" if gtin else "Not applicable"))
 
 
 @bp.route("/store", methods=("GET", "POST"))
@@ -331,6 +344,14 @@ def dispense_page(e, panel):
     others = [m for m in meds if m not in pending]
     bills = db.execute("""SELECT * FROM bills WHERE encounter_id = ? AND bill_type = 'Pharmacy'
                           ORDER BY id DESC""", (eid,)).fetchall()
+    hc = db.execute("""SELECT id, episode_no FROM hc_enrolments WHERE patient_id = ? AND status = 'Active'
+                       ORDER BY id DESC LIMIT 1""", (e["patient_id"],)).fetchone()
+    deliveries = {x["bill_id"]: x["id"] for x in db.execute(
+        """SELECT d.id, d.bill_id FROM hc_deliveries d JOIN bills b ON b.id = d.bill_id
+           WHERE b.encounter_id = ? AND d.status != 'Cancelled'""", (eid,)).fetchall()}
+    rsd = db.execute("""SELECT r.*, i.brand_name FROM rsd_events r JOIN drug_items i ON i.id = r.item_id
+                        JOIN bill_items bi ON bi.id = r.bill_item_id JOIN bills b ON b.id = bi.bill_id
+                        WHERE b.encounter_id = ? ORDER BY r.id DESC LIMIT 50""", (eid,)).fetchall()
     issued = []
     if panel == "IP":  # what was issued onto the IP account, with the lines that can still be returned
         issued = db.execute("""SELECT i.*, m.drug, m.id AS med_id FROM bill_items i JOIN medications m ON m.id = i.medication_id
@@ -340,6 +361,7 @@ def dispense_page(e, panel):
                            panel_name=PANELS[panel], adm=adm, acct_error=acct_error, issued=issued, pending=pending, others=others, brands=brands, qty=qty,
                            bills=bills, billable=any(brands.values()), stock=stock, store=store, prices=prices,
                            stores=stores, allergies=allergies, alerts=alerts, allergy_nka=allergy_check(db, e["patient_id"]),
+                           hc=hc, deliveries=deliveries, rsd=rsd,
                            prescribed_overrides=prescribe_overrides(db, [m["id"] for m in pending]),
                            verify={m["id"]: dispense_problem(db, m) for m in pending},
                            cd_meds={m["id"] for m in pending if m["generic_id"] and is_controlled(db, generic_id=m["generic_id"])},

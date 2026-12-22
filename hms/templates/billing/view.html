@@ -106,12 +106,30 @@
 {% if ei.settings.enabled or ei.rows %}
 <section class="card" id="einvoice">
   <h2>{{ tr("Tax invoice (ZATCA)") }}</h2>
-  {% for r, t, buyer in ei.rows %}
-  <p>{{ tr('Credit note') if r.doc_type == '381' else tr(r.kind ~ ' tax invoice') }} <span class="mono">{{ r.number }}</span> · {{ r.issued_at|nice_date }} {{ r.issued_at[11:16] }}
+  {% for r, t, buyer in ei.rows %}{% set sub = ei.subs.get(r.id) %}
+  <p>{{ tr('Credit note') if r.doc_type == '381' else tr(r.kind ~ ' tax invoice') }} <span class="mono">{{ r.number }}</span>{% if r.portion %} · {{ tr(r.portion) }}{% endif %} · {{ r.issued_at|nice_date }} {{ r.issued_at[11:16] }}
     · {{ tr("counter %(n)s", n=r.icv) }} · {{ tr("VAT %(vat)s of %(total)s", vat='%.2f'|format(t.vat), total='%.2f'|format(t.payable)) }}{% if r.reason %} · {{ r.reason }}{% endif %}
-    · <a href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">{{ tr("XML") }}</a></p>
+    {% if r.doc_type == '388' %}· <span class="badge">{{ tr("ZATCA") }}: {{ tr(sub.status) if sub else tr("Not sent") }}</span>{% endif %}
+    · <a href="{{ url_for('billing.einvoice_xml', eid=r.id) }}">{{ tr("XML") }}</a>
+    {% if r.doc_type == '388' and can('billing', 'edit') and (sub.status if sub else '') not in ('Reported', 'Cleared') %}
+    <form method="post" class="inline" action="{{ url_for('billing.einvoice_submit', eid=r.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Submit to ZATCA") }}</button></form>
+    {% endif %}</p>
   {% endfor %}
   {% if ei.live %}<p class="small muted">{{ tr("The bill's amounts are fixed by the invoice; payments can still be recorded. Cancelling the bill issues a credit note.") }}</p>
+  {% if can('billing', 'edit') %}
+  <details>
+    <summary>{{ tr("Issue a credit note") }}</summary>
+    <form class="form" method="post" action="{{ url_for('billing.einvoice_credit', bid=b.id) }}">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fgrid">
+        <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="amount" min="0.01" step="0.01"></div>
+        <div class="fld span2"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="200"></div>
+      </div>
+      <div class="form-actions"><button class="btn">{{ tr("Issue credit note") }}</button></div>
+    </form>
+  </details>
+  {% endif %}
   {% elif ei.settings.enabled and b.status != 'Cancelled' and can('billing', 'edit') %}
     {% if ei.problem %}<p class="small muted">{{ ei.problem }}</p>{% else %}
     <form class="form" method="post" action="{{ url_for('billing.einvoice_issue', bid=b.id) }}" data-confirm="Issue the tax invoice? The bill's amounts can't change afterwards."><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -120,8 +138,64 @@
       <div class="row2"><label>{{ tr("Buyer name (standard)") }} <input name="buyer_name" maxlength="120"></label><label>{{ tr("Buyer VAT number") }} <input name="buyer_vat" maxlength="15" class="mono"></label></div>
       <label>{{ tr("Buyer address") }} <input name="buyer_address" maxlength="200"></label>
       <div class="form-actions"><button class="btn primary">{{ tr("Issue tax invoice") }}</button></div>
-    </form>{% endif %}
+    </form>
+    {% if b.patient_share %}
+    <hr>
+    <p class="small muted">{{ tr("Split invoicing: the patient share as a Simplified invoice, the insurer share as a Standard invoice (both reconcile to this bill).") }}</p>
+    <form class="form" method="post" action="{{ url_for('billing.einvoice_issue', bid=b.id) }}" data-confirm="Issue the patient share invoice?">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="portion" value="Patient">
+      <p>{{ tr("Patient share") }}: <strong>{{ '%.2f'|format(b.patient_share) }}</strong></p>
+      <div class="form-actions"><button class="btn">{{ tr("Issue patient share invoice (Simplified)") }}</button></div>
+    </form>
+    <form class="form" method="post" action="{{ url_for('billing.einvoice_issue', bid=b.id) }}" data-confirm="Issue the insurer share invoice?">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <input type="hidden" name="portion" value="Insurer">
+      <input type="hidden" name="kind" value="Standard">
+      <div class="row2"><label>{{ tr("Buyer name (standard)") }} <input name="buyer_name" maxlength="120"></label><label>{{ tr("Buyer VAT number") }} <input name="buyer_vat" maxlength="15" class="mono"></label></div>
+      <label>{{ tr("Buyer address") }} <input name="buyer_address" maxlength="200"></label>
+      <p>{{ tr("Insurer share") }}: <strong>{{ '%.2f'|format(b.net - b.patient_share) }}</strong></p>
+      <div class="form-actions"><button class="btn">{{ tr("Issue insurer invoice (Standard)") }}</button></div>
+    </form>
+    {% endif %}
+    {% endif %}
   {% endif %}
-</section>
 {% endif %}
+</section>
+<section class="card" id="payment-links">
+  <h2>{{ tr("Online payment links") }}</h2>
+  <p class="small muted">{{ tr("Record a mada / Apple Pay / STC Pay payment link for the patient. The gateway sends and confirms it once one is integrated; a payment recorded here closes it.") }}</p>
+  {% if can('billing', 'edit') and b.status != 'Cancelled' and balance > 0 %}
+  <form class="form" method="post" action="{{ url_for('billing.payment_link', bid=b.id) }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Amount") }}</label><input type="number" name="amount" min="0.01" step="0.01" value="{{ '%.2f'|format(balance) }}"></div>
+      <div class="fld"><label>{{ tr("Channel") }}</label><select name="channel">{% for c in channels %}<option value="{{ c }}">{{ c }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Mobile") }}</label><input name="phone" maxlength="30" value="{{ b.phone or '' }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Create payment link") }}</button></div>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Link") }}</th><th class="right">{{ tr("Amount") }}</th><th>{{ tr("Channel") }}</th><th>{{ tr("Mobile") }}</th>
+      <th>{{ tr("Status") }}</th><th>{{ tr("Created") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for l in links %}
+      <tr class="{{ 'inactive' if l.status != 'Pending' }}">
+        <td class="mono">{{ l.link_no }}</td><td class="right">{{ '%.2f'|format(l.amount) }}</td>
+        <td>{{ l.channel }}</td><td>{{ l.phone or '–' }}</td>
+        <td><span class="badge {{ 's-completed' if l.status == 'Paid' else ('s-cancelled' if l.status in ('Cancelled', 'Expired') else '') }}">{{ tr(l.status) }}</span>
+          {% if l.paid_at %}<div class="small muted">{{ l.paid_at[:16] }}</div>{% endif %}</td>
+        <td class="small">{{ l.created_at[:16] }} · {{ l.by_name or '' }}</td>
+        <td>{% if l.status == 'Pending' and can('billing', 'edit') %}
+          <form method="post" class="inline" action="{{ url_for('billing.payment_link_cancel', lid=l.id) }}">
+            <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>
+        {% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No payment links.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
 {% endblock %}

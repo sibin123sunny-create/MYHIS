@@ -1,0 +1,72 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Operation note") }} {{ r.request_no }}{% endblock %}
+{% block subtitle %}{{ r.request_no }} · {{ r.patient_name }}{% endblock %}
+{% block sheet %}
+<div class="head"><h1>{{ bi("Operation note") }}</h1></div>
+
+<section>
+  <h2>{{ bi("Patient and operation") }}</h2>
+  <dl class="kv bi">
+    <dt>{{ bi("Patient") }}</dt><dd>{{ r.patient_name }} ({{ r.mrn or '–' }}){% if r.gender %} · {{ bi(r.gender) }}{% endif %}</dd>
+    <dt>{{ bi("Request") }}</dt><dd>{{ r.request_no }}{% if r.encounter_no %} · {{ bi("visit") }} {{ r.encounter_no }}{% endif %}</dd>
+    <dt>{{ bi("Planned date") }}</dt><dd>{{ r.planned_date }}</dd>
+    <dt>{{ bi("Theatre") }}</dt><dd>{{ r.theatre_name or '–' }}</dd>
+    <dt>{{ bi("Surgeon") }}</dt><dd>{{ r.surgeon_name }}{% if r.assistant_name %} · {{ bi("assistant") }} {{ r.assistant_name }}{% endif %}</dd>
+    <dt>{{ bi("Anaesthesia") }}</dt><dd>{{ ana.type_name or r.anaesthesia_name or '–' }}{% if ana.by_name %} · {{ ana.by_name }}{% endif %}</dd>
+    {% if ana.airway %}<dt>{{ bi("Airway") }}</dt><dd>{{ bi(ana.airway) }} {{ ana.airway_detail or '' }}</dd>{% endif %}
+    {% if ana.agents %}<dt>{{ bi("Agents") }}</dt><dd>{{ ana.agents }}</dd>{% endif %}
+    <dt>{{ bi("In room") }}</dt><dd>{{ c.in_room_at or '–' }} → {{ c.out_of_room_at or '–' }}</dd>
+    <dt>{{ bi("Incision / end") }}</dt><dd>{{ c.incision_at or '–' }} → {{ c.surgery_end_at or '–' }}</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>{{ bi("Procedures performed") }}</h2>
+  <table>
+    <thead><tr><th>{{ bi("Procedure") }}</th><th>{{ bi("Side") }}</th></tr></thead>
+    <tbody>
+    {% for p in done %}
+      <tr><td>{{ p.name }} ({{ p.code }})</td><td>{{ bi(p.side) }}</td></tr>
+    {% else %}
+      <tr><td colspan="2" class="muted">{{ bi("No procedure recorded.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>{{ bi("Operation note") }}</h2>
+  <p><strong>{{ bi("Findings") }}:</strong> {{ c.findings or '–' }}</p>
+  <p><strong>{{ bi("Procedure details") }}:</strong> {{ c.details or '–' }}</p>
+  <p><strong>{{ bi("Complications") }}:</strong> {{ c.complications or '–' }}</p>
+  <p><strong>{{ bi("Implants") }}:</strong> {{ c.implants or '–' }}</p>
+  <p><strong>{{ bi("Specimens") }}:</strong> {{ c.specimens or '–' }}</p>
+  <p><strong>{{ bi("Drains") }}:</strong> {{ c.drains or '–' }}</p>
+</section>
+
+<section>
+  <h2>{{ bi("Anaesthesia record") }}</h2>
+  <dl class="kv bi">
+    <dt>{{ bi("Anaesthesia time") }}</dt><dd>{{ ana.anaesthesia_start or '–' }} → {{ ana.anaesthesia_end or '–' }}</dd>
+    <dt>{{ bi("Fluids / blood") }}</dt><dd>{{ bi("Crystalloid") }} {{ c.crystalloid_ml or 0 }} ml · {{ bi("Colloid") }} {{ c.colloid_ml or 0 }} ml ·
+      {{ bi("Blood") }} {{ c.blood_units_given or 0 }} {{ bi("units") }} · {{ bi("Loss") }} {{ c.blood_loss_ml or 0 }} ml · {{ bi("Urine") }} {{ c.urine_ml or 0 }} ml</dd>
+    <dt>{{ bi("Note") }}</dt><dd>{{ ana.anaesthesia_note or '–' }}</dd>
+  </dl>
+</section>
+
+{% if c.recovery_note or c.recovery_out_at %}
+<section>
+  <h2>{{ bi("Recovery") }}</h2>
+  <p>{{ c.recovery_in_at or '–' }} → {{ c.recovery_out_at or '–' }} · {{ bi(c.destination or '') }}</p>
+  <p>{{ c.recovery_note or '' }}</p>
+</section>
+{% endif %}
+
+<section>
+  <dl class="kv bi">
+    <dt>{{ bi("Operation note by") }}</dt><dd>{{ c.op_note_at or '–' }}</dd>
+    <dt>{{ bi("Sign out") }}</dt><dd>{{ c.sign_out or '–' }}</dd>
+  </dl>
+  <p class="foot">{{ bi("Surgeon signature") }}: ____________________ &nbsp;&nbsp; {{ bi("Date") }}: ____________</p>
+</section>
+{% endblock %}

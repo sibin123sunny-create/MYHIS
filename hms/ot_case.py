@@ -119,6 +119,9 @@ def case(rid):
                            anaesthesia=anaesthesia_types(db), services=surgery_services(db),
                            sides=["N/A", "Left", "Right", "Bilateral"], minutes=actual_minutes(c),
                            now=datetime.now().strftime("%Y-%m-%dT%H:%M"), cssd_packs=cssd_packs(db, rid),
+                           histo_services=db.execute("""SELECT v.id, v.code, v.name FROM services v
+                               JOIN service_subcategories sc ON sc.id = v.subcategory_id
+                               WHERE v.active = 1 AND sc.name IN ('Histopathology', 'Cytology') ORDER BY v.name""").fetchall(),
                            implants=implant_uses(db, rid),
                            loaners=db.execute("SELECT id, loaner_no, name FROM cssd_loaners WHERE ot_request_id = ?",
                                               (rid,)).fetchall())
@@ -158,6 +161,69 @@ def cssd_use(rid):
     audit("cssd_use", "ot_case", c["id"], f"{n} packs used")
     db.commit()
     flash(f"{n} packs recorded as used on the patient.", "success")
+    return redirect(back)
+
+
+@bp.route("/<int:rid>/note/print")
+@requires("ot_case", "view")
+def note_print(rid):
+    """The operation note, printable for the file."""
+    from .ot import get_request
+    db = get_db()
+    r = get_request(rid)
+    c = get_case(db, rid)
+    if c is None:
+        abort(404)
+    done = db.execute("SELECT * FROM ot_case_procedures WHERE case_id = ? ORDER BY id", (c["id"],)).fetchall()
+    ana = db.execute("""SELECT c2.anaesthesia_start, c2.anaesthesia_end, c2.anaesthesia_note, c2.agents, c2.airway,
+                               c2.airway_detail, t.name AS type_name, u.full_name AS by_name
+                        FROM ot_cases c2 LEFT JOIN ot_anaesthesia_types t ON t.id = c2.anaesthesia_type_id
+                        LEFT JOIN users u ON u.id = c2.anaesthesia_by WHERE c2.id = ?""", (c["id"],)).fetchone()
+    audit("print", "ot_case", c["id"])
+    db.commit()
+    return render_template("ot/note_print.html", r=r, c=c, done=done, ana=ana, patient_print=True)
+
+
+@bp.route("/<int:rid>/specimen", methods=("POST",))
+@requires("ot_case", "edit")
+def send_specimen(rid):
+    """Send a surgical specimen to histopathology as a billed laboratory order (the pathology module receives it)."""
+    from .orders import place_services
+    from .ot import get_request
+    db = get_db()
+    r = get_request(rid)
+    c = get_case(db, rid)
+    back = url_for("otcase.case", rid=rid) + "#specimen"
+    if c is None:
+        raise RuleError("Open the theatre case first.", back=back)
+    e = db.execute("SELECT * FROM encounters WHERE id = ? AND status != 'Cancelled'",
+                   (r["encounter_id"],)).fetchone() if r["encounter_id"] else None
+    if e is None:
+        raise RuleError("The surgery request has no open visit: check the patient in first.", back=back)
+    sid = request.form.get("service_id", type=int)
+    site = request.form.get("site", "").strip()[:120]
+    svc = db.execute("""SELECT v.* FROM services v JOIN service_subcategories sc ON sc.id = v.subcategory_id
+                        WHERE v.id = ? AND v.active = 1 AND sc.name IN ('Histopathology', 'Cytology')""",
+                     (sid,)).fetchone() if sid else None
+    if svc is None:
+        raise RuleError("Choose a histopathology or cytology service.", back=back)
+    if not site:
+        raise RuleError("Enter the specimen site.", back=back)
+    _no, placed, errors = place_services(db, e, [(svc["id"], 1, "Routine", f"Surgical specimen: {site}")])
+    if not placed:
+        raise RuleError("; ".join(errors), back=back)
+    if e["encounter_type"] == "IP":
+        from .ipd import post_orders
+        post_orders(db, e, placed)
+    else:
+        from .billing import bill_order, new_bill, recalc
+        bid = new_bill(db, r["patient_id"], e, "Services")
+        for oid in placed:
+            bill_order(db, bid, oid)
+        recalc(db, bid)
+    audit("order", "ot_case", c["id"], f"specimen {svc['code']} site={site}")
+    db.commit()
+    flash(f"{svc['name']} ordered: the laboratory receives the specimen for {site}.", "success")
     return redirect(back)
 
 

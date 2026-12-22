@@ -557,6 +557,17 @@ def receive_back(oid):
                (_now(), g.user["id"], cost, note or None, oid))
     event(db, oid, "Received back from the external lab", f"Cost {cost:.2f}" + (f" · {note}" if note else ""))
     audit("receive_back", "dental_lab_order", oid)
+    if o["vendor_id"] and not (o["supplier_invoice_id"] if "supplier_invoice_id" in o.keys() else None):
+        # the external lab's charge becomes a payable invoice (approved and paid in Payables)
+        from .payables import create_service_invoice
+        try:
+            iid = create_service_invoice(db, o["vendor_id"], f"DLAB-{o['order_no']}", date.today().isoformat(), cost,
+                                         f"Dental laboratory case {o['order_no']}", g.user["id"])
+        except RuleError as exc:
+            flash(f"The lab cost was recorded but not booked in Payables: {exc}", "warning")
+        else:
+            db.execute("UPDATE dental_lab_orders SET supplier_invoice_id = ? WHERE id = ?", (iid, oid))
+            flash("The external lab charge was booked as a supplier invoice in Payables.", "success")
     db.commit()
     return _to_case(oid, "Finished work received back. Check it, then send it to the doctor.")
 

@@ -730,6 +730,13 @@ def new():
         approval_no = f.get("approval_no", "").strip()[:80] or (pa_row["approval_no"] if pa_row else None)
         dx_codes = f.get("diagnosis_codes", "").strip()[:300] or None
         notes = f.get("clinical_notes", "").strip()[:500] or None
+        drg_code = f.get("drg_code", "").strip()[:20] or None
+        drg_desc = f.get("drg_description", "").strip()[:200] or None
+        mdc = f.get("mdc", "").strip()[:20] or None
+        try:
+            drg_weight = round(float(f.get("drg_weight") or 0), 4) or None
+        except ValueError:
+            raise RuleError("The DRG weight must be a number.", back=back)
         submit_now = f.get("action") == "submit"
         sub_ref = f.get("submission_ref", "").strip()[:80] or None
         sub_on = (f.get("submitted_on") or date.today().isoformat()).strip()
@@ -742,12 +749,12 @@ def new():
         cid = db.execute(
             """INSERT INTO insurance_claims
                (claim_no, patient_id, insurance_id, ins_company, ins_policy_number, ins_plan, ins_membership_no,
-                preauth_id, approval_no, diagnosis_codes, clinical_notes, status, submission_ref,
-                submitted_on, submitted_at, submitted_by, resubmitted_from_id, created_by)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                preauth_id, approval_no, diagnosis_codes, clinical_notes, drg_code, drg_description, drg_weight, mdc,
+                status, submission_ref, submitted_on, submitted_at, submitted_by, resubmitted_from_id, created_by)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (next_no(db, "insurance_claims", "claim_no", "CLM"), pid, pol["id"],
              pol["ins_company"] or "Insurance", pol["ins_policy_number"] or "—", pol["ins_plan"],
-             pol["ins_membership_no"], pa_id, approval_no, dx_codes, notes,
+             pol["ins_membership_no"], pa_id, approval_no, dx_codes, notes, drg_code, drg_desc, drg_weight, mdc,
              "Submitted" if submit_now else "Draft", sub_ref if submit_now else None,
              sub_on if submit_now else None, now_str if submit_now else None,
              g.user["id"] if submit_now else None, orig_claim["id"] if orig_claim else None, g.user["id"])).lastrowid

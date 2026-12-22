@@ -298,21 +298,33 @@ def mfa():
     if request.method == "POST":
         ip = request.remote_addr or ""
         wait = locked_minutes(db, user["username"], ip)
-        step = None if wait else S.check_code(secret, request.form.get("code"), user["mfa_last_step"])
+        code = (request.form.get("code") or "").strip()
+        step = None if wait else S.check_code(secret, code, user["mfa_last_step"])
+        recovery = False
+        if not wait and step is None and not enrolling:  # a one-time recovery code works instead of the app code
+            recovery = S.use_recovery_code(db, user["id"], code)
+            if recovery:
+                audit("mfa_recovery_used", "user", user["id"])
         if wait:
             flash(f"Too many failed sign-in attempts. Try again in {wait} minute{'s' if wait != 1 else ''}.", "error")
-        elif step is None:
+        elif step is None and not recovery:
             record_attempt(db, user["username"], ip, False)
             audit("mfa_failed", "user", user["id"])
             db.commit()
-            flash("That code is not right (or was already used). Enter the current 6-digit code from the app.", "error")
+            flash("That code is not right (or was already used). Enter the current 6-digit code from the app, "
+                  "or a recovery code.", "error")
         else:
             record_attempt(db, user["username"], ip, True)
             if enrolling:
                 db.execute("UPDATE users SET mfa_secret = ?, mfa_enabled_at = datetime('now', 'localtime') WHERE id = ?",
                            (secret, user["id"]))
                 audit("mfa_enrol", "user", user["id"])
-            db.execute("UPDATE users SET mfa_last_step = ? WHERE id = ?", (step, user["id"]))
+                codes = S.new_recovery_codes(db, user["id"])
+                audit("mfa_recovery_codes", "user", user["id"], "8 codes")
+                flash("Two-step sign-in is on. Save these recovery codes (each works once): " + ", ".join(codes),
+                      "warning")
+            if step is not None:
+                db.execute("UPDATE users SET mfa_last_step = ? WHERE id = ?", (step, user["id"]))
             user = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
             return start_session(db, user, pend.get("next") or "")
     return render_template("mfa.html", enrolling=enrolling, key=S.grouped(secret) if enrolling else None,
@@ -338,11 +350,14 @@ def mfa_setup():
             db.execute("""UPDATE users SET mfa_secret = ?, mfa_last_step = ?, mfa_enabled_at = datetime('now', 'localtime')
                           WHERE id = ?""", (secret, step, g.user["id"]))
             audit("mfa_enrol", "user", g.user["id"])
+            codes = S.new_recovery_codes(db, g.user["id"])
+            audit("mfa_recovery_codes", "user", g.user["id"], "8 codes")
             db.commit()
             session.pop("mfa_new_secret", None)
             user = db.execute("SELECT * FROM users WHERE id = ?", (g.user["id"],)).fetchone()
             session["pw"] = user_stamp(user)  # this session continues; others end
-            flash("Two-step sign-in is on: you will be asked for a code from the app each time you sign in.", "success")
+            flash("Two-step sign-in is on: you will be asked for a code from the app each time you sign in. "
+                  "Save these recovery codes (each works once): " + ", ".join(codes), "warning")
             return redirect(url_for("auth.account"))
     return render_template("mfa_setup.html", key=S.grouped(secret), uri=S.otpauth_uri(secret, g.user["username"]))
 

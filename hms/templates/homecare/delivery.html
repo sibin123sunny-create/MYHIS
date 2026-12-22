@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Home delivery") }} {{ d.delivery_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ d.delivery_no }} {{ status_badge(d.status) }}</h1>
+    <p class="muted">{{ d.patient_name }} <span class="mono">· {{ d.mrn or '' }}</span> · {{ d.episode_no }} ·
+       {{ tr("Invoice") }} <span class="mono">{{ d.bill_no }}</span> · {{ d.courier_name or tr("No courier") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('homecare.enrolment', eid=d.enrolment_id) }}">{{ tr("Back to Home care") }}</a></div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Invoice") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Invoice") }}</dt><dd class="mono">{{ d.bill_no }} · {{ d.bill_status }}{% if d.payer_type %} · {{ tr(d.payer_type) }}{% endif %}</dd>
+    <dt>{{ tr("Total / paid") }}</dt><dd>{{ '%.2f'|format(d.net) }} / {{ '%.2f'|format(d.paid) }}</dd>
+    <dt>{{ tr("Balance") }}</dt><dd><strong>{{ '%.2f'|format(balance) }}</strong></dd>
+    <dt>{{ tr("Controlled medicines") }}</dt><dd>{% if controlled %}<span class="badge s-cancelled">{{ controlled|join(', ') }}</span>{% else %}–{% endif %}</dd>
+    <dt>{{ tr("Refrigerated items") }}</dt><dd>{% if cold %}<span class="badge">{{ cold|join(', ') }}</span>{% else %}–{% endif %}</dd>
+    <dt>{{ tr("Prepared") }}</dt><dd>{{ d.prepared_at[:16] }} · {{ d.created_by_name or '' }}</dd>
+    {% if d.dispatched_at %}<dt>{{ tr("Dispatched") }}</dt><dd>{{ d.dispatched_at[:16] }}{% if d.tracking_no %} · {{ tr("Tracking no.") }} <span class="mono">{{ d.tracking_no }}</span>{% endif %}</dd>{% endif %}
+    {% if d.delivered_at %}<dt>{{ tr("Delivered") }}</dt><dd>{{ d.delivered_at[:16] }} · {{ tr("Received by") }} {{ d.received_by or '' }}</dd>{% endif %}
+    {% if d.failure_reason %}<dt>{{ tr("Failure reason") }}</dt><dd>{{ d.failure_reason }}</dd>{% endif %}
+  </dl>
+  <p class="small">
+    {% if d.cold_chain %}<span class="badge s-completed">{{ tr("Cold chain bag") }}</span>{% endif %}
+    {% if d.id_verified %}<span class="badge s-completed">{{ tr("Recipient ID verified") }}</span>{% endif %}
+    {% if d.collect_on_delivery %}<span class="badge">{{ tr("Collect on delivery") }}</span>{% endif %}
+  </p>
+</section>
+
+{% if d.status in ('Prepared', 'Out for delivery') and can('homecare', 'edit') %}
+{% if d.status == 'Prepared' %}
+<section class="card">
+  <h2>{{ tr("Delivery options") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="flags">
+    <div class="fgrid">
+      <div class="fld"><label class="small"><input type="checkbox" name="cold_chain" value="1" {{ 'checked' if d.cold_chain }}> {{ tr("Temperature-monitored bag") }}</label></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="id_verified" value="1" {{ 'checked' if d.id_verified }}> {{ tr("Recipient ID verified by the pharmacist") }}</label></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="collect_on_delivery" value="1" {{ 'checked' if d.collect_on_delivery }}> {{ tr("Collect the payment on delivery") }}</label></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Save options") }}</button></div>
+  </form>
+</section>
+{% endif %}
+<section class="card">
+  <h2>{{ tr("Actions") }}</h2>
+  {% if d.status == 'Prepared' %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid"><div class="fld"><label>{{ tr("Courier tracking no.") }}</label><input name="tracking_no" maxlength="60"></div></div>
+    <div class="form-actions"><button class="btn primary" name="action" value="dispatch">{{ tr("Dispatch the delivery") }}</button></div>
+  </form>
+  {% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Received by") }}</label><input name="received_by" maxlength="120"></div>
+      {% if balance > 0.005 %}
+      <div class="fld"><label>{{ tr("Amount collected") }}</label><input type="number" name="amount" min="0" step="0.01" value="{{ '%.2f'|format(balance) }}"></div>
+      <div class="fld"><label>{{ tr("Mode") }}</label>
+        <select name="mode">{% for m in ['Cash', 'Card', 'UPI', 'Bank transfer'] %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></div>
+      {% endif %}
+    </div>
+    <div class="form-actions">
+      <button class="btn primary" name="action" value="delivered">{{ tr("Mark delivered") }}</button>
+    </div>
+  </form>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid"><div class="fld span2"><label>{{ tr("Why did the delivery fail?") }}</label><input name="failure_reason" maxlength="500"></div></div>
+    <div class="form-actions">
+      <button class="btn" name="action" value="failed" data-confirm="{{ tr('Cancel the invoice, issue the credit note and return the stock?') }}">{{ tr("Failed delivery (reverse the invoice)") }}</button>
+      <button class="btn ghost" name="action" value="cancel">{{ tr("Cancel delivery") }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

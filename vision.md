@@ -7,7 +7,8 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 ## Build status (21 Dec 2026, end of day)
 
 Overall about **72 %** of this catalogue is built (average of the 36 modules' **Status** lines; each estimates the share
-of the module's listed screens that exist). `main` at the 21 Dec evening push; 376 tests (full suite 376 passed).
+of the module's listed screens that exist; not recomputed after OpenCode's 22 Dec work on ambulance, home care and
+telemedicine, which raises it). 397 tests (22 Dec).
 
 | Section | Built |
 |---|---|
@@ -21,7 +22,7 @@ Built on 20–21 Dec: clinical pharmacy, histopathology, microbiology, mortuary,
 payer contracts and patient share, the finance front end (receipts, advances, corporate credit, reconciliation, petty
 cash), the general ledger (GL1–GL4), HR & payroll (HR1–HR6), laboratory quality control, dietary & nutrition, dialysis
 (with D1–D3), the AMB-1 ambulance fleet register / readiness checks, and fixes of five finance / HR defects. Not started:
-Home Healthcare & Telemedicine, Biomedical & Assets, Patient Portal. Waiting on outside parties: ZATCA Fatoora
+Biomedical & Assets, Patient Portal. Waiting on outside parties: ZATCA Fatoora
 onboarding, live CHI / NPHIES, national platforms (Yaqeen, Nafath, Wasfaty, SeHE, Raqeem, HESN, Qiwa / Mudad / GOSI),
 LIS / PACS vendor interfaces.
 
@@ -127,7 +128,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Home Healthcare & Telemedicine
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (22 Dec 2026):** ~70% built (by OpenCode, 22 Dec) – Home Healthcare: enrolment with consent (guardian fields), care plan, visits with GPS check-in / out and NEWS2 escalation to On hold, clinician gender preference, home sample collection with cold-box temperatures, pharmacy home delivery (pre-payment / collect on delivery, cold chain, controlled-drug ID check, failed-delivery reversal), preauth guard; Telemedicine: sessions with consent, telemedicine appointments, meeting link released after payment, notes, print, remote monitoring readings. Gaps: routing (HHC-4), e-prescription from the visit, TM-3 follow-up queue, live video / SMS / WhatsApp / Nafath (need gateways or agreements).
 * **Screens:** Home Care Enrolment & Care Plan; Mobile Nurse/Doctor Visit Routing & GPS Check-in; Remote Patient Monitoring (RPM); Video Teleconsultation; e-Prescription & Courier Pharmacy Dispatch.
 * **Flows:** Referral/Booking → Video consult or Home visit → Vitals & notes → e-Rx / Lab collection → Follow-up.
 * **Saudi Alignment:** **MOH** Telehealth regulations; **Wasfaty** e-prescribing; **SDAIA PDPL** remote consent & encrypted video.
@@ -253,7 +254,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Ambulance & Fleet Management
 
-* **Status (21 Dec 2026):** ~25% built (AMB-1) – vehicle register, shared equipment / medication / safety / documentation readiness checklist, signed shift checks with derived Pass / Fail, snapshots, check history and printable check sheet; gaps: dispatch & emergency requests, trip logs, en-route care / ER handover and trip billing, maintenance / reports, GPS / AVL and crew rostering.
+* **Status (22 Dec 2026):** ~85% built (AMB-1 to AMB-7, by OpenCode, 21–22 Dec) – fleet register and readiness checks, transport requests and dispatch board, crew rostering with competence checks, transfer record (ePCR) and handover, vehicle stock and transport charges, maintenance / fuel / compliance, KPIs; gaps: GPS / AVL, EHALA / SRCA / Najm integrations, air ambulance.
 * **Screens:** Ambulance Equipment & Medication Checklists (built); Fleet Register, Readiness Check History (built); Dispatch & Emergency Requests; Trip Logs, Paramedic Handover & Billing; Vehicle Maintenance.
 * **Flows:** Request → Dispatch → Pick-up & en-route vitals → ER handover → Trip billing.
 * **Plan (22 Dec 2026):** AMB-2 requests & dispatch board · AMB-3 crew, shifts & competence (SCFHS, BLS/ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock · AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – see `IMPLEMENTATION_PLAN.md` → *AMB – Full Ambulance & Fleet module*.

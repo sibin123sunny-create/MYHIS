@@ -174,6 +174,9 @@ def index(sid=None):
         d["sbs_code"], err = code_check(db, "SBS", f.get("sbs_code"))
         if err:
             errors.append(err)
+        d["loinc_code"], err = code_check(db, "LOINC", f.get("loinc_code"))
+        if err:
+            errors.append(err)
         if not CODE_RE.fullmatch(d["code"]):
             errors.append("Code: up to 20 letters, digits, dash or underscore.")
         elif db.execute("SELECT 1 FROM services WHERE code = ? AND id != ?", (d["code"], sid or -1)).fetchone():

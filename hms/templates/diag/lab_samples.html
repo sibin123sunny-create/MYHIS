@@ -28,7 +28,8 @@
     {% for s in rows %}
       <tr>
         <td><input type="checkbox" name="sample_id" value="{{ s.id }}" data-sample-no="{{ s.sample_no }}" aria-label="Sample {{ s.sample_no }}"></td>
-        <td><strong class="mono">{{ s.sample_no }}</strong><div class="muted small">{{ s.sample_type }}</div></td>
+        <td><strong class="mono">{{ s.sample_no }}</strong><div class="muted small">{{ s.sample_type }}</div>
+          {% if hc_links.get(s.id) %}{% if can('homecare') %}<a class="badge" href="{{ url_for('homecare.visit', vid=hc_links[s.id].visit_id) }}">{{ tr("Home care") }} {{ hc_links[s.id].episode_no }}</a>{% else %}<span class="badge">{{ tr("Home care") }}</span>{% endif %}{% endif %}</td>
         <td>{{ s.patient_name }}<div class="muted small"><span class="mono">{{ s.mrn }}</span> · {{ age(s.date_of_birth) or '—' }} {{ tr("yrs") }}{% if s.gender %} / {{ tr(s.gender) }}{% endif %}</div></td>
         <td>{% for t in tests.get(s.id, []) %}<div>{{ t.service_name }}{% if t.priority != 'Routine' %} <span class="badge prio-{{ t.priority|lower }}">{{ tr(t.priority) }}</span>{% endif %}</div>{% endfor %}</td>
         <td class="small">{{ s.collected_at|nice_date }} {{ s.collected_at[11:16]|time12 }}<div class="muted">{{ s.collected_by_name or '' }}</div>

@@ -1,0 +1,26 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Telemedicine summary") }} {{ s.session_no }}{% endblock %}
+{% block subtitle %}{{ s.session_no }} · {{ s.patient_name }}{% endblock %}
+{% block sheet %}
+<div class="head"><h1>{{ bi("Telemedicine consultation summary") }}</h1></div>
+<section>
+  <dl class="kv bi">
+    <dt>{{ bi("Session") }}</dt><dd>{{ s.session_no }}</dd>
+    <dt>{{ bi("Patient") }}</dt><dd>{{ s.patient_name }} ({{ s.mrn or '–' }})</dd>
+    <dt>{{ bi("Mode") }}</dt><dd>{{ bi(s.mode) }}</dd>
+    <dt>{{ bi("Scheduled") }}</dt><dd>{{ s.scheduled_at[:16] }}</dd>
+    <dt>{{ bi("Doctor") }}</dt><dd>{{ s.doctor_name or '–' }}</dd>
+    <dt>{{ bi("Reason") }}</dt><dd>{{ s.reason or '–' }}</dd>
+    <dt>{{ bi("Consent") }}</dt><dd>{% if s.consent_recorded %}{{ bi("Recorded") }} – {{ s.consent_by or '' }}{% else %}{{ bi("Not recorded") }}{% endif %}</dd>
+    <dt>{{ bi("Started") }}</dt><dd>{{ s.started_at or '–' }}</dd>
+    <dt>{{ bi("Ended") }}</dt><dd>{{ s.ended_at or '–' }}</dd>
+    <dt>{{ bi("Status") }}</dt><dd>{{ bi(s.status) }}</dd>
+  </dl>
+</section>
+<section>
+  <h2>{{ bi("Consultation") }}</h2>
+  <p><strong>{{ bi("Note") }}:</strong> {{ s.note or '–' }}</p>
+  <p><strong>{{ bi("Recommendation") }}:</strong> {{ s.recommendation or '–' }}</p>
+  <p><strong>{{ bi("Follow-up") }}:</strong> {{ s.follow_up or '–' }}</p>
+</section>
+{% endblock %}

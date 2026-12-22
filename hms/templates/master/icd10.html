@@ -52,6 +52,7 @@
       <label><span>{{ tr("Code") }}<b class="star">*</b></span><input name="code" value="{{ current.code or '' }}" required maxlength="10" placeholder="e.g. J06.9" class="mono"></label>
       <label><span>{{ tr("Description") }}<b class="star">*</b></span><textarea name="description" rows="3" required maxlength="250">{{ current.description or '' }}</textarea></label>
       <label>{{ tr("System") }} <select name="code_system">{% for s in systems %}<option {{ 'selected' if current.code_system == s }}>{{ s }}</option>{% endfor %}</select></label>
+      <label>{{ tr("SNOMED CT code") }} <input name="snomed_code" value="{{ current.snomed_code or '' }}" maxlength="40" class="mono" placeholder="{{ tr('optional, for findings and problems') }}"></label>
       <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
       <div class="form-actions">
         {% if iid %}<a class="btn ghost" href="{{ url_for('clinicalmaster.icd10', q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}

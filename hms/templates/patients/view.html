@@ -57,6 +57,38 @@
     </section>
     {% endif %}
     {% if F.section_visible('medical', cfg) %}<section class="card"><h2>{{ tr("Medical & notes") }}</h2>{{ kv_section('medical') }}</section>{% endif %}
+    <section class="card">
+      <h2>{{ tr("Nafath identity verification") }}</h2>
+      <p class="small muted">{{ tr("Nafath (Absher) confirms the patient's identity for registration, home care and telehealth consent. The SSO integration needs the hospital's Nafath agreement; until then the identity desk records the outcome, and a passport / ID scan stays the fallback.") }}</p>
+      {% if can('patients', 'edit') %}
+      <form method="post" action="{{ url_for('patients.nafath_request', pid=p.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="fgrid"><div class="fld"><label>{{ tr("Purpose") }}</label>
+          <select name="purpose">{% for x in nafath_purposes %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div></div>
+        <div class="form-actions"><button class="btn">{{ tr("Request Nafath verification") }}</button></div>
+      </form>
+      {% endif %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>{{ tr("Request") }}</th><th>{{ tr("Purpose") }}</th><th>{{ tr("Transaction") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Requested") }}</th><th></th></tr></thead>
+        <tbody>
+        {% for n in nafath_rows %}
+          <tr><td class="mono">{{ n.request_no }}</td><td>{{ tr(n.purpose) }}</td><td class="mono small">{{ n.transaction_id or '–' }}</td>
+            <td><span class="badge {{ 's-completed' if n.status == 'Verified' else ('s-cancelled' if n.status in ('Rejected', 'Expired') else '') }}">{{ tr(n.status) }}</span>
+              {% if n.note %}<div class="small muted">{{ n.note }}</div>{% endif %}</td>
+            <td class="small">{{ n.requested_at[:16] }} · {{ n.by_name or '' }}</td>
+            <td>{% if n.status == 'Pending' and can('patients', 'edit') %}
+              <form method="post" class="inline" action="{{ url_for('patients.nafath_outcome', rid=n.id) }}">
+                <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                <select name="status">{% for x in nafath_outcomes %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
+                <input name="note" maxlength="300" placeholder="{{ tr('Note') }}">
+                <button class="btn small">{{ tr("Record") }}</button>
+              </form>{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="6" class="muted">{{ tr("No Nafath requests.") }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </section>
     <p class="muted small">{{ tr("Registered %(date)s", date=p.created_at|nice_date) }}{% if p.updated_at %} · {{ tr("updated %(date)s", date=p.updated_at|nice_date) }}{% endif %}</p>
     {% if can('patients', 'delete') %}
     <form method="post" action="{{ url_for('patients.delete', pid=p.id) }}"

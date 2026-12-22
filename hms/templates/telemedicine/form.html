@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New telemedicine session") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("New telemedicine session") }}</h1>
+    <p class="muted">{{ tr("Record the patient's consent; it is required before the consultation starts.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('telemedicine.index') }}">{{ tr("Back to Telemedicine") }}</a></div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Patient") }}</h2>
+  {% if patient %}
+    <p><strong>{{ patient.full_name }}</strong> <span class="mono muted">{{ patient.mrn or '' }}</span>
+       {% if patient.phone %} · {{ patient.phone }}{% endif %}</p>
+  {% else %}
+    <form class="toolbar" method="get">
+      <input class="grow" type="search" name="mrn" value="" placeholder="{{ tr('Patient MRN') }}" aria-label="{{ tr('Patient MRN') }}">
+      <button class="btn">{{ tr("Find patient") }}</button>
+    </form>
+    <p class="small muted">{{ tr("Search the patient by MRN, or open this form from the patient screen.") }}</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>{{ tr("Session") }}</h2>
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="mrn" value="{{ patient.mrn if patient else (form.get('mrn') or '') }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Mode") }}<b class="star">*</b></label>
+        <select name="mode">{% for m in modes %}<option value="{{ m }}" {% if m == form.get('mode') %}selected{% endif %}>{{ tr(m) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Scheduled at") }}<b class="star">*</b></label><input type="datetime-local" name="scheduled_at" value="{{ form.get('scheduled_at') or '' }}" required></div>
+      <div class="fld"><label>{{ tr("Doctor") }}</label>
+        <select name="doctor_id"><option value="">{{ tr("None") }}</option>
+          {% for d in doctors %}<option value="{{ d.id }}" {% if (form.get('doctor_id') or '')|string == d.id|string %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}
+        </select></div>
+      <div class="fld span2"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="500" value="{{ form.get('reason') or '' }}"></div>
+      <div class="fld span2"><label>{{ tr("Meeting link (video tool)") }}</label><input name="meeting_link" maxlength="500" value="{{ form.get('meeting_link') or '' }}"></div>
+      <div class="fld"><label class="small"><input type="checkbox" name="consent_recorded" value="1" {{ 'checked' if form.get('consent_recorded') }}> {{ tr("Consent recorded") }}</label></div>
+      <div class="fld"><label>{{ tr("Consent given by") }}</label><input name="consent_by" maxlength="120" value="{{ form.get('consent_by') or '' }}"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("Book session") }}</button>
+      <a class="btn ghost" href="{{ url_for('telemedicine.index') }}">{{ tr("Cancel") }}</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

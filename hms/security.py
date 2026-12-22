@@ -238,6 +238,33 @@ def grouped(secret):
     return " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
 
 
+def _code_hash(code):
+    return hashlib.sha256(code.encode()).hexdigest()
+
+
+def new_recovery_codes(db, user_id, n=8):
+    """Replace the user's one-time recovery codes; returns the plain codes (shown once). The caller commits."""
+    import secrets
+    db.execute("DELETE FROM mfa_recovery_codes WHERE user_id = ?", (user_id,))
+    codes = [secrets.token_hex(5).upper() for _ in range(n)]
+    db.executemany("INSERT INTO mfa_recovery_codes (user_id, code_hash) VALUES (?, ?)",
+                   [(user_id, _code_hash(c)) for c in codes])
+    return codes
+
+
+def use_recovery_code(db, user_id, code):
+    """Consume a recovery code (each works once). Returns True when it was valid."""
+    code = (code or "").strip().upper().replace(" ", "").replace("-", "")
+    if not code:
+        return False
+    r = db.execute("SELECT id FROM mfa_recovery_codes WHERE user_id = ? AND code_hash = ? AND used_at IS NULL",
+                   (user_id, _code_hash(code))).fetchone()
+    if r is None:
+        return False
+    db.execute("UPDATE mfa_recovery_codes SET used_at = datetime('now', 'localtime') WHERE id = ?", (r["id"],))
+    return True
+
+
 # ---------------------------------------------------------------- Audit Trail page
 
 bp = Blueprint("audittrail", __name__, url_prefix="/admin/audit")

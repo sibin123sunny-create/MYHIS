@@ -58,7 +58,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **376 tests** (`.venv/Scripts/python -m pytest -q`, about 42 minutes, all in `tests/test_app.py`). Last full suite:
+- **397 tests** (`.venv/Scripts/python -m pytest -q`, about 42 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -154,7 +154,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (376 tests)
+tests/test_app.py     every test (397 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3527,3 +3527,134 @@ Don't start these until the user says so.
 ### Final verification (AMB group)
 - Full suite after AMB-7: **383 passed** in 43 min 28 s (22 Dec, `--basetemp` on `D:`). The AMB group (AMB-2 to
   AMB-7) is complete and verified; worktree uncommitted, no push.
+
+## 81 - Session Handover - 2026-12-22 (OpenCode): TM-2, home care P1 clinical items, HHC-3 delivery
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `eebbcee` (AMB-1..7 pushed). User:
+  "build TM-2 then P1 then P2 then continue Home Healthcare & Telemedicine then only run full suite".
+- **Scope:** telemedicine TM-2, Home Healthcare P1 items and HHC-3 pharmacy delivery. Worktree uncommitted.
+
+### What Changed
+1. **TM-2 (telemedicine):** `appointments.telemedicine` checkbox and badges; the telemedicine day list; a session
+   opened from the appointment (`tm_sessions.appointment_id`); the meeting link released only when the patient share
+   is settled (`contracts.share_figures` for insured, the bill balance for self pay), then a patient message is
+   queued (`tm_link_messages`, SMS/WhatsApp – no gateway yet) and the appointment slip prints the link; the session
+   links the EMR chart of the same encounter. `test_telemedicine_appointment_payment_and_meeting_link`.
+2. **Home care P1:** `users.gender` (employee form) and `hc_enrolments.preferred_clinician_gender` (mandatory) are
+   checked when scheduling; guardian/family consent (relation, method, guardian ID); GPS check-in / check-out pins on
+   the visit; a NEWS2 Medium/High visit completion puts the enrolment On hold with the reason (on-call alert,
+   ER / Red Crescent protocol) and `hold_reason` shows on the card. Extended `test_homecare_enrolment_plan_visits_and_discharge`.
+3. **HHC-3 (pharmacy delivery):** `hc_deliveries`; prepare a delivery from a pharmacy invoice of the patient;
+   dispatch refuses an unpaid invoice unless collect-on-delivery, a collected shift is open, controlled medicines
+   have a pharmacist ID check and refrigerated items use a temperature-monitored bag (`drug_items.requires_cold`);
+   the courier collects the balance at the door (payments row, receipt); a failed delivery cancels the invoice
+   through `billing.cancel` (credit note, refund, stock returned to batches).
+   `test_homecare_pharmacy_delivery_prepayment_and_failed_reversal`.
+
+### Current System State
+- Homecare + telemedicine tests: 5 passed. `i18n-missing`: 0. No full suite yet (user instruction: at the end).
+
+### Next Steps
+- Remaining P1: split Simplified/Standard invoicing with partial credit notes, eligibility at booking, preauth
+  enforcement + preAuthRef on claims, cold-box temperature log on laboratory visits.
+- Then the buildable P2 parts, then HHC-2 / HHC-4 and TM-3; the full suite at the end.
+
+## 82 - Session Handover - 2026-12-22 (OpenCode): home sample collection, cross-module markers
+
+### What Changed
+1. **Home Healthcare sample flow (HHC-2):** `hc_visits.sample_id`; a visit collects pending laboratory orders
+   (shared `lab.collect_orders`, extracted from the collection route), dispatches the sample to the laboratory and
+   records cold-box temperatures at collection and hand-off (2–8 °C warning). `test_homecare_home_sample_collection_and_dispatch`.
+2. **Cross-module differentiation:** the lab dispatch and acceptance windows badge a sample as *Home care* with the
+   episode and link the visit; the pharmacy dispense screen shows the active home-care episode and a *Home delivery*
+   badge on invoices with a delivery; the home-care card links EMR chart, billing, pharmacy, lab samples, telemedicine
+   and the visit worklist.
+3. **Eligibility at booking:** the appointment page lists the patient's policies with eligibility status, note and time, and a *Check eligibility now* button (`ins_eligibility` create) that runs `contracts.check_patient`.
+4. **Preauth enforcement (home care):** scheduling a visit is refused when the insurer's contract requires approval
+   for the plan service and no valid approved preauth exists (`preAuthRef` is already carried into claims by
+   `build_for_claim`).
+5. **Employee gender** (`users.gender`) on the employee form for the clinician gender preference.
+6. **HHC-3 pharmacy delivery:** `hc_deliveries`; pre-payment default, collect-on-delivery with the cashier rule,
+   controlled-medicine ID check, cold-chain bag for refrigerated items (`drug_items.requires_cold`), courier cash
+   collection, failed delivery reversed through `billing.cancel` (credit note, refund, stock returned).
+
+### Current System State
+- Homecare + telemedicine + lab / pharmacy / billing / einvoice / appointments / employees batch: 38 passed.
+  `i18n-missing`: 0. No full suite yet (user instruction: at the end).
+
+## 83 - Session Handover - 2026-12-22 (OpenCode): OT Track B follow-ups
+
+### What Changed
+1. **Operation-note print:** `otcase.note_print` (`/ot/case/<rid>/note/print`) with `ot/note_print.html` (print_base); linked from the case page.
+2. **Specimens to histopathology:** `otcase.send_specimen` places a billed order for a Histopathology / Cytology service on the request encounter (IP account, or an OP Services bill), so the pathology module receives the specimen with the patient and the OT case.
+3. **CSSD instrument trays:** already integrated (AMB-era CSSD work): packs issued for the OT request, confirmed used on the case, reservations and loaners; nothing new was needed (verified in `ot_case.cssd_use`, `cssd.process.case_target`).
+4. **Surgery packages:** `price_list_surgery_packages` gains `stay_days`, `room_category_id`, `multi_procedures`, `bilateral` (`EXTRA_COLUMNS`); `price_lists.surgery_package` is room-category aware and `ot_tariff.package_for` honours the flags; the package line and snapshot show the stay days; the price-list surgery tab edits the settings.
+5. **Tests:** `test_ot_operation_note_print_and_specimen_order`, `test_ot_surgery_package_multi_bilateral_room_and_stay`; the OT / price-list / Arabic / route batch: 29 passed. `i18n-missing`: 0.
+
+### (Section 83 ended here – OpenCode stopped without "Current System State" / "Next Steps"; see section 84.)
+
+## 84 · Session Handover — 2026-12-22 (Claude Code → next agent): OpenCode's uncommitted work completed and pushed
+
+### Session Metadata
+- **Date:** 2026-12-22 night. **Outgoing agent:** Claude Code. **Branch:** `main`. **Base:** `eebbcee` (AMB-2 to AMB-7,
+  pushed by OpenCode) with 59 changed and 11 new files left uncommitted by OpenCode (last edit 21:37, then idle).
+  User: "Complete anything left by opencode".
+
+### What OpenCode left uncommitted (sections 81–83, plus work it never wrote up)
+- **Home Healthcare HHC-1 to HHC-3, Telemedicine TM-1 / TM-2** (sections 81–82; `homecare.py`, `telemedicine.py`).
+- **NPHIES-first / compliance P1 and buildable P2** (plan entry in `IMPLEMENTATION_PLAN.md`): split ZATCA invoices
+  (patient share Simplified, insurer share Standard, `einvoices.portion`) and partial credit notes; payment links
+  (`payment_links`: mada / Apple Pay / STC Pay modes, closed by a recorded payment); Fatoora submission payload with an
+  attempt log (`einvoice_submissions`); Nafath request / outcome record on the patient (`nafath.py`, `nafath_requests`
+  – no live SSO); SFDA RSD dispense-event queue (`rsd_events`); National Address on enrolment.
+- **OT Track B** (section 83): operation-note print, specimens to histopathology, surgery packages by room category /
+  stay / multiple / bilateral procedures.
+- **Not written up by OpenCode (found in the diff):** payer prices for consultations and beds (`price_list_consultations`,
+  `price_list_beds`), two-step sign-in recovery codes (`mfa_recovery_codes`), merge-candidate list, dental external-lab
+  charge booked as a supplier invoice and the PACS link on dental images, LOINC on whole lab services, SNOMED CT on the
+  ICD-10 master and copied with the diagnosis, AR-DRG fields on claims, the insurer address on the NPHIES payer
+  (printed on Standard invoices), LOINC coding in NPHIES claim items.
+
+### What Claude Code did
+- Waited until the folder was idle (no file changed for > 5 min), then checked instead of rewriting: every new feature
+  already has a test (14 new tests, others extended – SNOMED, LOINC, DRG, dental supplier invoice / PACS).
+- Checks: new and app-wide tests **70 passed**; `i18n-missing` 0; **full suite 397 passed (47 min 26 s)**.
+- Docs: DATABASE (3 missing tables described; table count 445), TESTING / CLAUDE / AGENTS / handoff counts (397), vision
+  (Home Healthcare & Telemedicine ~70 %, Ambulance ~85 %), README (22 Dec work), this section, daily log.
+
+### Current System State
+- **Full suite: 397 passed (47 min 26 s, temporary files on D:).** Pushed to `main`.
+
+### Next Steps
+- Development stays paused; build only on request. Only one agent should work in this folder at a time (OpenCode and
+  Claude Code both worked here on 21–22 Dec).
+- Open items from OpenCode's plan: HHC-4 routing / e-prescription, TM-3 follow-up queue; P2 items needing outside
+  parties (Nafath SSO, payment gateway, ZATCA CSID / Fatoora, CHI sandbox, SFDA RSD, Wasfaty, SMS / WhatsApp).
+
+## 84 - Session Handover - 2026-12-22 (OpenCode): Home care / telemedicine and Track B
+
+### Session Metadata
+- **Date:** 2026-12-22. **Agent:** OpenCode. **Branch:** `main`. **Base:** `eebbcee` (AMB-1..7 pushed). User:
+  "make Home Healthcare & Telemedicine separate", "build TM-2 then P1 then P2 ...", "check for this",
+  "run Full Suite test after Track B completed", "Close every task".
+- **Scope:** the two new modules (Home Healthcare, Telemedicine) with the P1 / P2 compliance parts, and every Track B follow-up.
+
+### What Changed
+1. **Two separate modules (user):** `homecare.py` (HHC-1: enrolment with consent, care plan, visits with NEWS2, GPS, gender preference, guardian consent, escalation, home sample collection / dispatch, prescription, pharmacy delivery, route list) and `telemedicine.py` (TM-1 / TM-2 / TM-3: sessions, telemedicine appointments with payment-gated meeting link, EMR link, queued messages, remote monitoring). Each has its own menu, blueprint and privilege.
+2. **P1:** split Simplified / Standard invoicing from the patient share with partial credit notes; eligibility shown at booking; home-care preauth guard (`preAuthRef` already carried into claims); cold-box temperatures; pharmacy home delivery with pre-payment, cash collection, controlled-medicine ID check, cold-chain bag and failed-delivery reversal through `billing.cancel`.
+3. **P2 (buildable parts):** mada / Apple Pay / STC Pay payment modes and payment-link records; Fatoora payload and submission log (`einvoice_submissions`); Nafath request / outcome seam; SFDA RSD dispense-event queue; National Address on home care.
+4. **Track B:**
+   - Billing / insurance: insurer master address, Standard-invoice buyer prefill, consultation and bed price lists.
+   - Security: recovery codes for two-step sign-in.
+   - Code sets: LOINC on services (and NPHIES claim items), SNOMED CT on diagnoses with the encounter snapshot, AR-DRG / MDC / weight on claims.
+   - Identity: duplicate-patient candidates on the merge page, undo a merge on screen, authority role and secondment limit date.
+   - Dental: external lab invoice in Payables, PACS viewer link.
+5. **Docs:** `IMPLEMENTATION_PLAN.md` (HHC/TM plan, compliance matrix, Track B statuses), `DATABASE.md`, `API.md`, `CLAUDE.md`, `vision.md`, `AGENTS.md`, `GEMINI.md`, this handoff.
+
+### Current System State
+- Full suite after Track B: **395 passed, 2 failed** (both from one LOINC join in `nphies.build_for_claim`), fixed and re-verified: the two tests pass (per the user: re-run from the failed test, not the whole suite).
+- `i18n-messages`: 0 missing texts. Worktree was uncommitted at the start of this close-out.
+
+### Next Steps
+- Remaining roadmap modules: Biomedical & Assets, Patient Portal; outside-dependent: Nafath SSO, payment gateway, ZATCA CSID clearance, CHI sandbox, SFDA RSD, Wasfaty, WhatsApp / portal.

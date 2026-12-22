@@ -1,0 +1,53 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Home care plan") }} {{ h.episode_no }}{% endblock %}
+{% block subtitle %}{{ h.episode_no }} · {{ h.patient_name }}{% endblock %}
+{% block sheet %}
+<div class="head"><h1>{{ bi("Home care plan") }}</h1></div>
+
+<section>
+  <h2>{{ bi("Patient") }}</h2>
+  <dl class="kv bi">
+    <dt>{{ bi("Name") }}</dt><dd>{{ h.patient_name }} ({{ h.mrn or '–' }})</dd>
+    <dt>{{ bi("Care level") }}</dt><dd>{{ bi(h.care_level) }}</dd>
+    <dt>{{ bi("Diagnosis") }}</dt><dd>{{ h.diagnosis or '–' }}</dd>
+    <dt>{{ bi("Address") }}</dt><dd>{{ h.address or '–' }}</dd>
+    <dt>{{ bi("Phone") }}</dt><dd>{{ h.phone or h.patient_phone or '–' }}</dd>
+    <dt>{{ bi("Doctor") }}</dt><dd>{{ h.doctor_name or '–' }}</dd>
+    <dt>{{ bi("Coordinator") }}</dt><dd>{{ h.coordinator_name or '–' }}</dd>
+    <dt>{{ bi("Enrolled") }}</dt><dd>{{ h.enrolled_at[:16] }}</dd>
+    <dt>{{ bi("Consent") }}</dt><dd>{% if h.consent_signed %}{{ bi("Signed") }} – {{ h.consent_by or '' }}{% else %}{{ bi("Not recorded") }}{% endif %}</dd>
+    <dt>{{ bi("Status") }}</dt><dd>{{ bi(h.status) }}</dd>
+  </dl>
+</section>
+
+<section>
+  <h2>{{ bi("Care plan") }}</h2>
+  {% if plan %}
+  <dl class="kv bi">
+    <dt>{{ bi("Goal") }}</dt><dd>{{ plan.goal }}</dd>
+    <dt>{{ bi("Visits per week") }}</dt><dd>{{ plan.frequency_per_week }}</dd>
+    <dt>{{ bi("Service") }}</dt><dd>{{ plan.service_name or '–' }}</dd>
+    <dt>{{ bi("Period") }}</dt><dd>{{ plan.start_date or '–' }} → {{ plan.end_date or '–' }}</dd>
+    <dt>{{ bi("Instructions") }}</dt><dd>{{ plan.instructions or '–' }}</dd>
+    <dt>{{ bi("Approved") }}</dt><dd>{{ plan.approved_at[:16] if plan.approved_at }} · {{ plan.approved_by_name or '' }}</dd>
+  </dl>
+  {% else %}<p class="muted">{{ bi("No active care plan.") }}</p>{% endif %}
+</section>
+
+<section>
+  <h2>{{ bi("Recent visits") }}</h2>
+  <table>
+    <thead><tr><th>{{ bi("Visit") }}</th><th>{{ bi("Scheduled") }}</th><th>{{ bi("Kind") }}</th><th>{{ bi("Status") }}</th>
+      <th>{{ bi("NEWS2") }}</th><th>{{ bi("Note") }}</th></tr></thead>
+    <tbody>
+    {% for v in visits %}
+      <tr><td>{{ v.visit_no }}</td><td>{{ v.scheduled_at[:16] }}</td><td>{{ bi(v.kind) }}</td><td>{{ bi(v.status) }}</td>
+        <td>{{ v.news2_score if v.news2_score is not none else '–' }} {{ bi(v.news2_risk) if v.news2_risk else '' }}</td>
+        <td>{{ v.note or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ bi("No visits yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

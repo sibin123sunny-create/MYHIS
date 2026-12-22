@@ -333,6 +333,24 @@ MODULES = {
              "blueprints": ["ambulance"], "actions": ["view", "create", "edit", "print", "override"]},
         ],
     },
+    "homecare": {
+        "title": "Home Healthcare",
+        "desc": "Home care enrolment, care plans and home visits",
+        "icon": "🏠",
+        "menu": [
+            {"key": "homecare", "label": "Home Healthcare", "endpoint": "homecare.index",
+             "blueprints": ["homecare"], "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
+    "telemedicine": {
+        "title": "Telemedicine",
+        "desc": "Video / phone consultations with consent and notes",
+        "icon": "🎥",
+        "menu": [
+            {"key": "telemedicine", "label": "Telemedicine", "endpoint": "telemedicine.index",
+             "blueprints": ["telemedicine"], "actions": ["view", "create", "edit", "print"]},
+        ],
+    },
     "ot": {
         "title": "Operation Theatre",
         "desc": "Surgery requests with estimates, pre-anaesthesia check, theatre schedule, surgery records and charges",

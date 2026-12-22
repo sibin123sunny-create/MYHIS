@@ -82,6 +82,7 @@
     <div id="slots" class="slots"><span class="muted small">{{ tr("Choose a doctor and date to see free slots.") }}</span></div>
   </div>
   <label>{{ tr("Reason for visit") }} <input name="reason" value="{{ form.reason or '' }}" maxlength="200" placeholder="{{ tr('e.g. Fever, follow-up') }}"></label>
+  <label class="check"><input type="checkbox" name="telemedicine" value="1" {{ 'checked' if form.telemedicine }}> {{ tr("Telemedicine appointment (video / phone consultation)") }}</label>
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('appointments.view', aid=aid) if editing else url_for('appointments.index') }}">{{ tr("Cancel") }}</a>
     <button class="btn primary">{{ tr('Save new time') if editing else tr('Book appointment') }}</button>

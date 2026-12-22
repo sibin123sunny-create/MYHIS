@@ -34,6 +34,7 @@
       {% if c.preauth_no %}<dt>{{ tr("Pre-authorisation") }}</dt><dd><a class="mono" href="{{ url_for('preauth.view', paid=c.preauth_id) }}">{{ c.preauth_no }}</a>{% if c.preauth_approved is not none %} {{ tr("(approved") }} {{ '%.2f'|format(c.preauth_approved) }}){% endif %}</dd>{% endif %}
       {% if c.approval_no %}<dt>{{ tr("Approval no.") }}</dt><dd class="mono">{{ c.approval_no }}</dd>{% endif %}
       {% if c.diagnosis_codes %}<dt>{{ tr("Diagnoses") }}</dt><dd>{{ c.diagnosis_codes }}</dd>{% endif %}
+      {% if c.drg_code %}<dt>{{ tr("AR-DRG") }}</dt><dd><span class="mono">{{ c.drg_code }}</span> {{ c.drg_description or '' }}{% if c.mdc %} · {{ tr("MDC") }} {{ c.mdc }}{% endif %}{% if c.drg_weight %} · {{ tr("weight") }} {{ c.drg_weight }}{% endif %}</dd>{% endif %}
       {% if c.clinical_notes %}<dt>{{ tr("Notes") }}</dt><dd>{{ c.clinical_notes }}</dd>{% endif %}
       {% if c.submitted_at %}<dt>{{ tr("Submitted") }}</dt><dd>{{ (c.submitted_on or c.submitted_at)|nice_date }}{% if c.submission_ref %} {{ tr("· ref") }} <span class="mono">{{ c.submission_ref }}</span>{% endif %}{% if c.submitted_by_name %} · {{ c.submitted_by_name }}{% endif %}</dd>{% endif %}
       {% if c.settled_at %}<dt>{{ tr("Settled") }}</dt><dd>{{ c.settled_at|nice_date }}{% if c.settled_by_name %} · {{ c.settled_by_name }}{% endif %}</dd>{% endif %}

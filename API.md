@@ -501,6 +501,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/ot/case/<int:rid>/cssd` | `otcase.cssd_use` | ot_case | Confirm the CSSD packs issued for the operation (`edit`): ticked `pack_id` → Used on the case (patient traceability), the rest Returned unused. |
 | POST | `/ot/case/<int:rid>/implant` | `otcase.implant` | ot_case | Record an implant placed (`edit`): `udi` (GS1: GTIN, expiry, lot, serial; Item Master matched by GTIN) or `description`, `lot` / `serial` (one required), `expiry` (expired refused), `qty`, `site`, `loaner_id`; linked to the OT charge line of the same item. |
 | POST | `/ot/case/<int:rid>/implant/<int:uid>/remove` | `otcase.implant_remove` | ot_case | Mark an implant record entered in error (`edit`, `reason`); kept, left out of the register. |
+| GET | `/ot/case/<int:rid>/note/print` | `otcase.note_print` | ot_case | The printable operation note (procedures, findings, details, implants, specimens, anaesthesia record, recovery, signature lines). |
+| POST | `/ot/case/<int:rid>/specimen` | `otcase.send_specimen` | ot_case (edit) | Send a surgical specimen to histopathology as a billed laboratory order (`service_id` of a Histopathology / Cytology service, `site`); the pathology module receives it. |
 | POST | `/ot/case/<int:rid>/<step>` | `otcase.save` | ot_case | Record a step (edit), in order: `sign_in` (WHO checks, in_room_at; ward sent or emergency), `time_out` (checks, antibiotic given + detail / na, incision_at), `anaesthesia` (anaesthesia_type_id, airway, airway_detail, agents, start / end, fluids, blood, losses, urine), `vitals` (at, bp, pulse, spo2, etco2 / pain + aldrete in recovery), `op_note` (service_id[] / side[] done, findings, details, complications, implants, specimens, drains, surgery_end_at), `sign_out` (checks, counts correct / discrepancy + note, out_of_room_at), `recovery` (destination, recovery_out_at, note; last Aldrete ≥ 9 unless ICU). |
 | GET | `/ot/billing/` | `otbill.index` | ot_billing | Operations signed out: to charge, and charged (total, bill). |
 | GET,POST | `/ot/billing/<int:rid>` | `otbill.charge` | ot_billing | The final charge from the operation record (`ot_tariff.compute` with actual values); POST (edit): amount_<i> per line, reason when a line differs; posted once onto the IP account (admitted, no final bill) or a day-case Services bill. |
@@ -558,7 +560,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
 | GET | `/appointments/` | `appointments.index` | appointments | Index |
-| GET | `/appointments/<int:aid>` | `appointments.view` | appointments | View |
+| GET | `/appointments/<int:aid>` | `appointments.view` | appointments | View (with the insurance eligibility of the patient's policies) |
+| POST | `/appointments/<int:aid>/eligibility` | `appointments.check_eligibility` | ins_eligibility (create) | Run the eligibility check of every policy now (NPHIES when switched on, else local). |
 | POST | `/appointments/<int:aid>/link-patient` | `appointments.link_existing` | appointments | The caller turned out to be a registered patient: use that record. |
 | GET | `/appointments/<int:aid>/print` | `appointments.print_slip` | appointments | Printable appointment slip for the patient. |
 | GET,POST | `/appointments/<int:aid>/reschedule` | `appointments.reschedule` | appointments | Reschedule |
@@ -654,8 +657,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/billing/<int:bid>/discount` | `billing.discount` | billing | Discount |
 | POST | `/billing/<int:bid>/pay` | `billing.pay` | billing | Pay |
 | GET | `/billing/<int:bid>/print` | `billing.print_bill` | billing | Print bill (with the tax invoice / credit note block, Arabic labels, VAT per category, QR data) |
-| POST | `/billing/<int:bid>/einvoice` | `billing.einvoice_issue` | billing | Issue the bill as a ZATCA tax invoice (edit): `kind` Simplified / Standard (`buyer_name`, `buyer_vat` 15 digits 3…3, `buyer_address`); refused when off, already invoiced, cancelled, an IP account before clearance, an IVF bill of an open cycle, or a Saudi citizen without a Saudi National ID |
+| POST | `/billing/<int:bid>/einvoice` | `billing.einvoice_issue` | billing | Issue the bill as a ZATCA tax invoice (edit): `kind` Simplified / Standard (`buyer_name`, `buyer_vat` 15 digits 3…3, `buyer_address`); `portion` Patient (share, Simplified) or Insurer (share, Standard) for split invoicing; refused when off, already invoiced, cancelled, an IP account before clearance, an IVF bill of an open cycle, or a Saudi citizen without a Saudi National ID |
+| POST | `/billing/<int:bid>/einvoice/credit` | `billing.einvoice_credit` | billing (edit) | A partial or full credit note (`amount`, `reason`) against the bill's live tax invoice |
 | GET | `/billing/einvoice/<int:eid>.xml` | `billing.einvoice_xml` | billing | The invoice / credit note XML (download, audited) |
+| POST | `/billing/einvoice/<int:eid>/submit` | `billing.einvoice_submit` | billing (edit) | Submit the issued invoice to ZATCA (reporting / clearance) once onboarding is complete; the attempt is logged |
+| POST | `/billing/<int:bid>/payment-link` | `billing.payment_link` | billing (edit) | Record an online payment link (mada / Apple Pay / STC Pay) with its patient message; a payment on the bill closes it |
+| POST | `/billing/payment-link/<int:lid>/cancel` | `billing.payment_link_cancel` | billing (edit) | Cancel a pending payment link |
 | GET,POST | `/billing/new` | `billing.new` | billing | New invoice for ordered services: pick the patient, tick the unbilled services, save. |
 | POST | `/billing/cancellations/bill/<int:bid>/line` | `billcancel.cancel_line` | billing (cancel) | Cancel one line of an outpatient services / consultation / pharmacy bill (reason list, refund mode); above the approval limit or on an earlier day's bill it waits for a supervisor unless the user has billing:approve (BC). |
 | GET, POST | `/billing/cancellations/` | `billcancel.index` | billing (view; approve to decide) | Pending line cancellations (approve / reject, not by the requester) and the cancellations & refunds report (period, reasons; ?format=csv audited). |
@@ -729,7 +736,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/lab/reports/<int:eid>/print` | `lab.report_print` | lab_reports | Report print |
 | GET | `/patients/` | `patients.index` | patients | Index (a merged duplicate's MRN finds the record kept) |
 | GET,POST | `/patients/merge/` | `merge.page` | patient_merge | Compare two records (`?keep=` / `?dup=` ids or `keep_mrn` / `dup_mrn`) with the rows that will move and any refusal; POST (merge): keep, dup, reason, confirm=1 – moves every patient row (`merge.MOVE`), fills blanks, closes the duplicate, logs `patient_merges`. |
-| GET | `/patients/<int:pid>` | `patients.view` | patients | View |
+| POST | `/patients/merge/<int:mid>/undo` | `merge.undo` | patient_merge (merge) | Undo a logged merge (`reason`): the moved rows go back to the duplicate and its record reopens; fields filled on the kept record stay filled. |
+| GET | `/patients/<int:pid>` | `patients.view` | patients | View (with the Nafath verification requests) |
+| POST | `/patients/<int:pid>/nafath` | `patients.nafath_request` | patients (edit) | Open a Nafath identity verification request (`purpose`) |
+| POST | `/patients/nafath/<int:rid>/outcome` | `patients.nafath_outcome` | patients (edit) | Record the Nafath outcome (Verified / Rejected / Expired) until the SSO integration is live |
 | POST | `/patients/<int:pid>/delete` | `patients.delete` | patients | Soft delete: the record, its appointments and photo stay in the database with |
 | GET,POST | `/patients/<int:pid>/edit` | `patients.edit` | patients | Edit |
 | GET | `/patients/<int:pid>/photo` | `patients.photo` | patients | Photo |
@@ -993,6 +1003,36 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/ambulance/reports` | `ambulance.reports` | ambulance | KPIs for a date range: response / trip times, life-saving within 24 h, volumes by level / source / destination, cancellations and diversions, fleet utilisation / readiness / downtime / cost per km, crew hours and deterioration during transfer. |
 | GET | `/ambulance/reports/print` | `ambulance.reports_print` | ambulance (print) | Printable ambulance KPI report (audited). |
 | GET | `/ambulance/reports/export.csv` | `ambulance.reports_csv` | ambulance (print) | CSV export of the same KPIs (formula-safe, audited). |
+
+#### Home Healthcare (HHC-1)
+
+| Method | Path | Endpoint | Privilege | Purpose |
+|---|---|---|---|---|
+| GET | `/homecare/` | `homecare.index` | homecare | Home care enrolments by status / search, with open visit counts. |
+| GET,POST | `/homecare/new` | `homecare.enrol` | homecare (POST `create`) | Enrol a patient (search by MRN): care level, referral, diagnosis, address / phone, consent, doctor and coordinator. |
+| GET | `/homecare/<int:eid>` | `homecare.enrolment` | homecare | Enrolment card: patient details, state change, care plan and visits. |
+| POST | `/homecare/<int:eid>/plan` | `homecare.save_plan` | homecare (edit) | Save a care plan (goal, visits per week, optional Service Master service, dates, instructions); replaces the active one. |
+| POST | `/homecare/<int:eid>/visit` | `homecare.schedule_visit` | homecare (edit) | Schedule a visit (kind, date / time, assigned clinician); refused when the enrolment is not Active. |
+| POST | `/homecare/<int:eid>/status` | `homecare.change_status` | homecare (edit) | Active / On hold / Discharged (reason required); discharge closes the plan and cancels open visits. |
+| GET | `/homecare/visits` | `homecare.visits` | homecare | The day's visit worklist (date and kind filters). |
+| GET | `/homecare/route` | `homecare.route` | homecare | The day's visits per clinician in time order, with address, National Address, phone and check-in pin. |
+| GET,POST | `/homecare/visit/<int:vid>` | `homecare.visit` | homecare (POST `edit`) | Visit page: check in, complete with a note and vital signs (NEWS2), mark missed / cancel. |
+| POST | `/homecare/visit/<int:vid>/sample` | `homecare.visit_sample` | homecare (edit) | Home sample collection (creates the lab sample from the pending orders, reusing the laboratory engine) and dispatch of the sample to the laboratory, with cold-box temperatures. |
+| POST | `/homecare/visit/<int:vid>/prescribe` | `homecare.visit_prescribe` | homecare (edit) | Prescribe from the visit with the EMR engine (allergy / interaction checks); the medicine goes to the pharmacy of the patient's open visit. |
+| POST | `/homecare/<int:eid>/delivery` | `homecare.create_delivery` | homecare (edit) | Prepare a pharmacy delivery from an open pharmacy invoice of the patient. |
+| GET,POST | `/homecare/delivery/<int:did>` | `homecare.delivery` | homecare (POST `edit`) | Delivery page: options (cold chain, ID verified, collect on delivery), dispatch, mark delivered (collecting the balance), or fail (cancels the invoice with a credit note and returns the stock). |
+| GET | `/homecare/<int:eid>/print` | `homecare.print_plan` | homecare (print) | Printable care plan with recent visits (audited). |
+
+#### Telemedicine (TM-1)
+
+| Method | Path | Endpoint | Privilege | Purpose |
+|---|---|---|---|---|
+| GET | `/telemedicine/` | `telemedicine.index` | telemedicine | The day's sessions (status filter) with consent and status, and the telemedicine appointments. |
+| POST | `/telemedicine/from-appointment/<int:aid>` | `telemedicine.from_appointment` | telemedicine (create) | Open (or create) the session of a telemedicine appointment. |
+| GET,POST | `/telemedicine/new` | `telemedicine.new` | telemedicine (POST `create`) | Book a session (patient by MRN, Video / Phone, time, doctor, reason, meeting link, consent). |
+| GET,POST | `/telemedicine/<int:sid>` | `telemedicine.session` | telemedicine (POST `edit`) | Session page: record consent, start, end with a note / recommendation / follow-up, cancel or no show. |
+| POST | `/telemedicine/<int:sid>/reading` | `telemedicine.add_reading` | telemedicine (edit) | Record a home-device reading (`parameter`, `value`, `source`), flagged against the thresholds (TM-3). |
+| GET | `/telemedicine/<int:sid>/print` | `telemedicine.print_session` | telemedicine (print) | Printable consultation summary (audited). |
 
 #### Dietary & Nutrition
 

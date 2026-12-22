@@ -246,7 +246,7 @@ LOOKUP_CATEGORIES = {
     "policy_order": ("Policy order", ["Primary", "Secondary", "Tertiary"]),
     "payer_type": ("Encounter payer", ["Self pay", "Insurance", "Corporate"]),
     "referral_source": ("Referral source", ["Self", "Doctor", "Hospital", "Health camp", "Other"]),
-    "payment_mode": ("Payment mode", ["Cash", "Card", "UPI", "Bank transfer", "Insurance / corporate credit"]),
+    "payment_mode": ("Payment mode", ["Cash", "Card", "mada", "Apple Pay", "STC Pay", "UPI", "Bank transfer", "Insurance / corporate credit"]),
     "med_route": ("Medication route", ["Oral", "IV", "IM", "SC", "Topical", "Inhalation", "Eye drops",
                                        "Ear drops", "Nasal", "Rectal", "Other"]),
     "med_frequency": ("Medication frequency", ["OD (once daily)", "BD (twice daily)", "TDS (three times daily)",

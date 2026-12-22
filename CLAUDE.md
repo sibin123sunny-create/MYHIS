@@ -101,7 +101,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~42 min, 376 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~42 min, 397 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -253,6 +253,17 @@ The module list further down is the full target roadmap; this section records wh
   `test_ambulance_fleet_maintenance_fuel_accidents_and_disinfection`; ambulance + dialysis + app-wide batch 60 passed.
   Arabic complete.
 - **Ambulance & Fleet (AMB-7, 22 Dec):** reports and KPIs - `/ambulance/reports` for a date range: response / trip times (average / median), life-saving within 24 h, volumes by level / source / destination, cancellations and diversions, per-vehicle utilisation / readiness / downtime / fuel + maintenance cost per km, crew hours and deterioration events. CSV export (formula-safe, audited) and a printable report under the `print` action. Test: `test_ambulance_reports_and_kpis`; ambulance + dialysis + app-wide batch 61 passed. Arabic complete. **The AMB module is complete (AMB-1 to AMB-7); full suite 383 passed (43 min 28 s, 22 Dec).**
+- **Home Healthcare (HHC-1, 22 Dec):** `homecare.py` (blueprint `homecare` /homecare, menu *Home Healthcare*, view /
+  create / edit / print, granted by hand) – two separate modules with Telemedicine (user, 22 Dec). Enrolment with a
+  signed consent (required), care level, doctor / coordinator and Active / On hold / Discharged state; one active
+  care plan (goal, visits per week, optional Service Master service); scheduled visits per clinician, check-in,
+  completion with a note and vital signs scored by NEWS2 (raised risk shown as an alert), missed / cancelled;
+  printable care plan. Discharge closes the plan and cancels open visits. Tests:
+  `test_homecare_enrolment_plan_visits_and_discharge`, `test_homecare_and_telemedicine_pages_in_arabic`; Arabic complete.
+- **Telemedicine (TM-1, 22 Dec):** `telemedicine.py` (blueprint `telemedicine` /telemedicine, menu *Telemedicine*) –
+  sessions booked by patient MRN (Video / Phone, time, doctor, reason, meeting link), consent recorded before
+  starting, consultation note / recommendation / follow-up to end, cancel / no show, printable summary. Test:
+  `test_telemedicine_session_consent_and_notes`.
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor

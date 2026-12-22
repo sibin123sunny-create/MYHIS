@@ -15,17 +15,18 @@ Cancelling an encounter cancels its bills (only once any money collected has bee
 from datetime import date
 
 from .db import finite_float
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
 from . import price_lists
-from .diagnostics import started_message, started_services
+from .diagnostics import next_no, started_message, started_services
 from .modules import requires
 
 bp = Blueprint("billing", __name__, url_prefix="/billing")
 
 STATUSES = ["Unpaid", "Partly paid", "Paid", "Cancelled"]
 BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP", "IVF", "Dialysis", "Ambulance"]
+PAYMENT_CHANNELS = ("mada", "Apple Pay", "STC Pay")
 
 
 PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB", "IVF": "IVB", "Dialysis": "DLB",
@@ -41,10 +42,14 @@ def next_bill_no(db, year=None, bill_type="Consultation"):
 
 
 def consultation_line(db, e):
-    """Description and fee of the visit's consultation: the doctor's fee for the encounter type (Master → Encounter
-    Types, set per doctor); visits from before encounter types use the doctor's consultation fee."""
+    """Description and fee of the visit's consultation: the payer price list for the encounter type, else the
+    doctor's fee for the encounter type (Master → Encounter Types), else the doctor's consultation fee."""
     d = db.execute("SELECT full_name, consultation_fee FROM doctors WHERE id = ?", (e["doctor_id"],)).fetchone()
+    pl = price_lists.for_encounter(db, e)
     if e["encounter_type_id"]:
+        fee = price_lists.consultation_fee(db, pl, e["encounter_type_id"])
+        if fee is not None:
+            return f"Consultation ({e['encounter_type_name']}) – {d['full_name']}", float(fee)
         f = db.execute("SELECT fee FROM doctor_fees WHERE doctor_id = ? AND encounter_type_id = ?",
                        (e["doctor_id"], e["encounter_type_id"])).fetchone()
         if f is not None:
@@ -377,9 +382,12 @@ def pay_bill(b, back):
         flash(collect_problem(get_db()), "error")
     else:
         db = get_db()
-        db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
-                   (bid, round(amount, 2), mode, request.form.get("reference", "").strip()[:100] or None,
-                    g.user["id"]))
+        pay_id = db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
+                            (bid, round(amount, 2), mode, request.form.get("reference", "").strip()[:100] or None,
+                             g.user["id"])).lastrowid
+        # a desk / gateway payment closes the bill's pending payment links
+        db.execute("""UPDATE payment_links SET status = 'Paid', paid_at = datetime('now', 'localtime'), payment_id = ?
+                      WHERE bill_id = ? AND status = 'Pending'""", (pay_id, bid))
         recalc(db, bid)
         audit("payment", "bill", bid)
         db.commit()
@@ -457,8 +465,11 @@ def cancel_bill_view(b, back):
 def view_page(b, ep, menu):
     from .fields import lookups
     items, pays = bill_lines(b["id"])
+    links = get_db().execute("""SELECT l.*, u.full_name AS by_name FROM payment_links l
+                                LEFT JOIN users u ON u.id = l.created_by
+                                WHERE l.bill_id = ? ORDER BY l.id DESC""", (b["id"],)).fetchall()
     return render_template("billing/view.html", b=b, items=items, pays=pays, modes=lookups()["payment_mode"],
-                           cancel_reasons=lookups()["bill_cancel_reason"],
+                           cancel_reasons=lookups()["bill_cancel_reason"], links=links, channels=PAYMENT_CHANNELS,
                            balance=round(b["net"] - b["paid"], 2), ep=ep, menu=menu)
 
 
@@ -481,6 +492,54 @@ def discount(bid):
     return discount_bill(get_bill(bid), url_for("billing.view", bid=bid))
 
 
+@bp.route("/<int:bid>/payment-link", methods=("POST",))
+@requires("billing", "edit")
+def payment_link(bid):
+    """Record an online payment link (mada / Apple Pay / STC Pay) and its patient message. A gateway sends and
+    confirms it once one is integrated; a payment recorded at the desk closes it."""
+    db = get_db()
+    b = get_bill(bid)
+    amount = request.form.get("amount", type=finite_float)
+    channel = request.form.get("channel")
+    phone = (request.form.get("phone") or b["phone"] or "").strip()[:30]
+    balance = round((b["net"] or 0) - (b["paid"] or 0), 2)
+    if b["status"] == "Cancelled":
+        flash("This bill is cancelled.", "error")
+    elif not amount or amount <= 0 or amount > balance + 0.005:
+        flash(f"Enter an amount up to the balance ({balance:.2f}).", "error")
+    elif channel not in PAYMENT_CHANNELS:
+        flash("Choose the payment channel.", "error")
+    else:
+        no = next_no(db, "payment_links", "link_no", "PL")
+        text = f"Hayah Hospital: pay {amount:.2f} SAR for invoice {b['bill_no']} by {channel}."
+        lid = db.execute("""INSERT INTO payment_links (link_no, bill_id, amount, channel, phone, text, created_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                         (no, bid, round(amount, 2), channel, phone or None, text, g.user["id"])).lastrowid
+        audit("create", "payment_link", lid, f"{no} {channel} {amount:.2f}")
+        db.commit()
+        flash(f"Payment link {no} created ({channel}). It is sent and confirmed by the gateway once one is integrated.",
+              "success")
+    return redirect(url_for("billing.view", bid=bid))
+
+
+@bp.route("/payment-link/<int:lid>/cancel", methods=("POST",))
+@requires("billing", "edit")
+def payment_link_cancel(lid):
+    db = get_db()
+    link = db.execute("SELECT * FROM payment_links WHERE id = ?", (lid,)).fetchone()
+    if link is None:
+        abort(404)
+    if link["status"] == "Pending":
+        db.execute("""UPDATE payment_links SET status = 'Cancelled', cancelled_at = datetime('now', 'localtime'),
+                      cancelled_by = ? WHERE id = ?""", (g.user["id"], lid))
+        audit("cancel", "payment_link", lid)
+        db.commit()
+        flash("Payment link cancelled.", "success")
+    else:
+        flash("Only a pending payment link can be cancelled.", "error")
+    return redirect(url_for("billing.view", bid=link["bill_id"]))
+
+
 @bp.route("/<int:bid>/cancel", methods=("POST",))
 @requires("billing", "cancel")
 def cancel_view(bid):
@@ -490,25 +549,61 @@ def cancel_view(bid):
 @bp.route("/<int:bid>/einvoice", methods=("POST",))
 @requires("billing", "edit")
 def einvoice_issue(bid):
-    """Issue the bill as a ZATCA tax invoice (simplified to the patient, or standard to a company with its VAT number)."""
+    """Issue the bill as a ZATCA tax invoice (simplified to the patient, standard to a company with its VAT number),
+    or one portion of it: the patient share (Simplified) or the insurer share (Standard)."""
     from . import einvoice
     b = get_bill(bid)
     f = request.form
     kind = "Standard" if f.get("kind") == "Standard" else "Simplified"
+    portion = f.get("portion") if f.get("portion") in ("Patient", "Insurer") else None
     buyer = {"name": " ".join(f.get("buyer_name", "").split())[:120], "vat_number": f.get("buyer_vat", "").strip(),
              "address": f.get("buyer_address", "").strip()[:200]}
     db = get_db()
-    eid = einvoice.issue(db, bid, kind, buyer)
+    if portion == "Insurer" and not buyer["name"]:  # the insurer master fills the Standard invoice's buyer
+        from .nphies import payer_for
+        pol = db.execute("SELECT ins_company FROM patient_insurance WHERE id = ?",
+                         (b["insurance_id"],)).fetchone() if b["insurance_id"] else None
+        pay = payer_for(db, pol["ins_company"]) if pol else None
+        if pay is not None:
+            buyer = {"name": pay["payer_name"] or pay["company"], "vat_number": pay["vat_number"] or "",
+                     "address": (pay["address"] if "address" in pay.keys() else None) or ""}
+    eid = einvoice.issue(db, bid, kind, buyer, portion=portion)
     db.commit()
     no = db.execute("SELECT number FROM einvoices WHERE id = ?", (eid,)).fetchone()[0]
     flash(f"Tax invoice {no} issued for {b['bill_no']}. Its amounts are now fixed.", "success")
     return redirect(url_for("billing.view", bid=bid))
 
 
+@bp.route("/<int:bid>/einvoice/credit", methods=("POST",))
+@requires("billing", "edit")
+def einvoice_credit(bid):
+    """A (partial) credit note for the bill's live invoice."""
+    import json
+
+    from . import einvoice
+    db = get_db()
+    get_bill(bid)
+    inv = einvoice.live_invoice(db, bid)
+    amount = request.form.get("amount", type=finite_float)
+    reason = (request.form.get("reason") or "").strip()[:200]
+    if inv is None:
+        flash("There is no live tax invoice to credit.", "error")
+    elif not amount or amount <= 0:
+        flash("Enter the credit amount.", "error")
+    elif not reason:
+        flash("Enter why the invoice is credited.", "error")
+    else:
+        eid = einvoice.issue(db, bid, inv["kind"], json.loads(inv["buyer"]), doc_type="381", reason=reason,
+                             ref=inv, amount=amount)
+        db.commit()
+        no = db.execute("SELECT number FROM einvoices WHERE id = ?", (eid,)).fetchone()[0]
+        flash(f"Credit note {no} issued ({amount:.2f}).", "success")
+    return redirect(url_for("billing.view", bid=bid))
+
+
 @bp.route("/einvoice/<int:eid>.xml")
 @requires("billing", "view")
 def einvoice_xml(eid):
-    from flask import Response
     db = get_db()
     r = db.execute("SELECT * FROM einvoices WHERE id = ?", (eid,)).fetchone()
     if r is None:
@@ -517,6 +612,21 @@ def einvoice_xml(eid):
     db.commit()
     return Response(r["xml"], mimetype="application/xml",
                     headers={"Content-Disposition": f'attachment; filename="{r["number"]}.xml"'})
+
+
+@bp.route("/einvoice/<int:eid>/submit", methods=("POST",))
+@requires("billing", "edit")
+def einvoice_submit(eid):
+    """Submit the issued invoice to ZATCA (reporting / clearance) once onboarding is complete."""
+    from . import einvoice
+    db = get_db()
+    row = db.execute("SELECT bill_id FROM einvoices WHERE id = ?", (eid,)).fetchone()
+    if row is None:
+        abort(404)
+    note = einvoice.fatoora_submit(db, eid)
+    db.commit()
+    flash(note or "Submitted to ZATCA.", "error" if note else "success")
+    return redirect(url_for("billing.view", bid=row["bill_id"]))
 
 
 @bp.route("/<int:bid>/print")

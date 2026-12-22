@@ -2435,6 +2435,21 @@ CREATE TABLE IF NOT EXISTS price_list_surgery_packages (
     price      REAL    NOT NULL CHECK (price >= 0),
     UNIQUE (list_id, service_id)
 );
+-- Payer prices for the consultation (per encounter type) and the bed day (per bed category)
+CREATE TABLE IF NOT EXISTS price_list_consultations (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id           INTEGER NOT NULL REFERENCES price_lists(id),
+    encounter_type_id INTEGER NOT NULL REFERENCES encounter_types(id),
+    price             REAL    NOT NULL CHECK (price >= 0),
+    UNIQUE (list_id, encounter_type_id)
+);
+CREATE TABLE IF NOT EXISTS price_list_beds (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    list_id         INTEGER NOT NULL REFERENCES price_lists(id),
+    bed_category_id INTEGER NOT NULL REFERENCES ip_bed_categories(id),
+    price           REAL    NOT NULL CHECK (price >= 0),
+    UNIQUE (list_id, bed_category_id)
+);
 CREATE TABLE IF NOT EXISTS price_list_packages (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     list_id         INTEGER NOT NULL REFERENCES price_lists(id),
@@ -6687,3 +6702,249 @@ CREATE TABLE IF NOT EXISTS amb_disinfections (
     note       TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_amb_disinfections_vehicle ON amb_disinfections(vehicle_id, done_at);
+
+-- HHC-1: home healthcare enrolments, their care plan and the scheduled / completed home visits.
+CREATE TABLE IF NOT EXISTS hc_enrolments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_no    TEXT    NOT NULL UNIQUE,                         -- HHC2026000001
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id  INTEGER REFERENCES encounters(id),
+    referral_source TEXT,
+    care_level    TEXT    NOT NULL
+                  CHECK (care_level IN ('Skilled nursing', 'Physiotherapy', 'Palliative', 'Medical', 'Postpartum')),
+    diagnosis     TEXT,
+    address       TEXT,
+    phone         TEXT,
+    consent_signed INTEGER NOT NULL DEFAULT 0,
+    consent_by    TEXT,
+    doctor_id     INTEGER REFERENCES doctors(id),
+    coordinator_id INTEGER REFERENCES users(id),
+    status        TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'On hold', 'Discharged')),
+    enrolled_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    closed_at     TEXT,
+    close_reason  TEXT,
+    notes         TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hc_enrolments_patient ON hc_enrolments(patient_id);
+CREATE INDEX IF NOT EXISTS ix_hc_enrolments_status ON hc_enrolments(status);
+
+CREATE TABLE IF NOT EXISTS hc_care_plans (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrolment_id      INTEGER NOT NULL REFERENCES hc_enrolments(id),
+    goal              TEXT    NOT NULL,
+    frequency_per_week INTEGER NOT NULL DEFAULT 1,
+    service_id        INTEGER REFERENCES services(id),
+    service_name      TEXT,
+    instructions      TEXT,
+    start_date        TEXT,
+    end_date          TEXT,
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT,
+    active            INTEGER NOT NULL DEFAULT 1,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hc_care_plans_enrolment ON hc_care_plans(enrolment_id, active);
+
+CREATE TABLE IF NOT EXISTS hc_visits (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    enrolment_id  INTEGER NOT NULL REFERENCES hc_enrolments(id),
+    visit_no      TEXT    NOT NULL UNIQUE,                         -- HCV2026000001
+    kind          TEXT    NOT NULL CHECK (kind IN ('Nurse', 'Doctor', 'Physiotherapist', 'Laboratory', 'Other')),
+    scheduled_at  TEXT    NOT NULL,
+    assigned_to   INTEGER REFERENCES users(id),
+    status        TEXT    NOT NULL DEFAULT 'Scheduled'
+                  CHECK (status IN ('Scheduled', 'In progress', 'Completed', 'Missed', 'Cancelled')),
+    checked_in_at TEXT,
+    checkin_note  TEXT,
+    completed_at  TEXT,
+    bp_systolic   INTEGER,
+    bp_diastolic  INTEGER,
+    pulse         INTEGER,
+    temperature   REAL,
+    resp_rate     INTEGER,
+    spo2          INTEGER,
+    oxygen        TEXT,
+    consciousness TEXT,
+    weight_kg     REAL,
+    news2_score   INTEGER,
+    news2_risk    TEXT,
+    note          TEXT,
+    next_visit    TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by    INTEGER REFERENCES users(id),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hc_visits_enrolment ON hc_visits(enrolment_id, scheduled_at);
+CREATE INDEX IF NOT EXISTS ix_hc_visits_day ON hc_visits(scheduled_at, status);
+
+-- HHC-3: pharmacy delivery of a dispensed invoice to a home-care patient (courier or team), with the
+-- pre-payment / cash-on-delivery rules and the failed-delivery reversal (bill cancellation).
+CREATE TABLE IF NOT EXISTS hc_deliveries (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    delivery_no         TEXT    NOT NULL UNIQUE,                   -- HCD2026000001
+    enrolment_id        INTEGER NOT NULL REFERENCES hc_enrolments(id),
+    bill_id             INTEGER NOT NULL REFERENCES bills(id),
+    courier_id          INTEGER REFERENCES users(id),
+    status              TEXT    NOT NULL DEFAULT 'Prepared'
+                        CHECK (status IN ('Prepared', 'Out for delivery', 'Delivered', 'Failed', 'Cancelled')),
+    cold_chain          INTEGER NOT NULL DEFAULT 0,
+    id_verified         INTEGER NOT NULL DEFAULT 0,
+    collect_on_delivery INTEGER NOT NULL DEFAULT 0,
+    prepared_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    prepared_by         INTEGER REFERENCES users(id),
+    dispatched_at       TEXT,
+    delivered_at        TEXT,
+    received_by         TEXT,
+    tracking_no         TEXT,                                    -- courier tracking number
+    failure_reason      TEXT,
+    note                TEXT,
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by          INTEGER REFERENCES users(id),
+    updated_at          TEXT,
+    updated_by          INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hc_deliveries_enrolment ON hc_deliveries(enrolment_id, status);
+CREATE INDEX IF NOT EXISTS ix_hc_deliveries_bill ON hc_deliveries(bill_id);
+
+-- TM-1: teleconsultation sessions (video or phone), with the consent record and the consultation note.
+CREATE TABLE IF NOT EXISTS tm_sessions (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_no       TEXT    NOT NULL UNIQUE,                       -- TM2026000001
+    patient_id       INTEGER NOT NULL REFERENCES patients(id),
+    encounter_id     INTEGER REFERENCES encounters(id),
+    doctor_id        INTEGER REFERENCES doctors(id),
+    mode             TEXT    NOT NULL DEFAULT 'Video' CHECK (mode IN ('Video', 'Phone')),
+    scheduled_at     TEXT    NOT NULL,
+    reason           TEXT,
+    consent_recorded INTEGER NOT NULL DEFAULT 0,
+    consent_by       TEXT,
+    meeting_link     TEXT,
+    status           TEXT    NOT NULL DEFAULT 'Scheduled'
+                     CHECK (status IN ('Scheduled', 'In progress', 'Completed', 'Cancelled', 'No show')),
+    started_at       TEXT,
+    ended_at         TEXT,
+    note             TEXT,
+    recommendation   TEXT,
+    follow_up        TEXT,
+    created_by       INTEGER REFERENCES users(id),
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at       TEXT,
+    updated_by       INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_tm_sessions_patient ON tm_sessions(patient_id);
+CREATE INDEX IF NOT EXISTS ix_tm_sessions_day ON tm_sessions(scheduled_at, status);
+
+-- TM-3: readings from home devices (or reported by the patient), flagged against simple thresholds.
+CREATE TABLE IF NOT EXISTS tm_monitor_readings (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    session_id   INTEGER REFERENCES tm_sessions(id),
+    parameter    TEXT    NOT NULL,                                -- SpO2, Systolic BP, …
+    value        REAL    NOT NULL,
+    read_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    source       TEXT,                                            -- device make / model or Patient reported
+    alert        INTEGER NOT NULL DEFAULT 0,
+    alert_reason TEXT,
+    recorded_by  INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_tm_monitor_readings_patient ON tm_monitor_readings(patient_id, read_at);
+
+-- TM-2: the meeting-link messages queued for the patient (SMS / WhatsApp). The HIS has no gateway yet, so rows
+-- wait as Queued for an integration; the printed slip always works.
+CREATE TABLE IF NOT EXISTS tm_link_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    session_id  INTEGER NOT NULL REFERENCES tm_sessions(id),
+    channel     TEXT    NOT NULL DEFAULT 'SMS' CHECK (channel IN ('SMS', 'WhatsApp')),
+    recipient   TEXT,
+    text        TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'Queued' CHECK (status IN ('Queued', 'Sent', 'Failed')),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    sent_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_tm_link_messages_session ON tm_link_messages(session_id);
+
+-- P2: online payment links (mada / Apple Pay / STC Pay). The HIS records the link and the message to send;
+-- a payment gateway sends and confirms it once one is integrated. A desk payment closes pending links.
+CREATE TABLE IF NOT EXISTS payment_links (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    link_no      TEXT    NOT NULL UNIQUE,                          -- PL2026000001
+    bill_id      INTEGER NOT NULL REFERENCES bills(id),
+    amount       REAL    NOT NULL,
+    channel      TEXT    NOT NULL CHECK (channel IN ('mada', 'Apple Pay', 'STC Pay')),
+    status       TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Paid', 'Expired', 'Cancelled')),
+    phone        TEXT,
+    text         TEXT,
+    provider_ref TEXT,
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by   INTEGER REFERENCES users(id),
+    paid_at      TEXT,
+    payment_id   INTEGER REFERENCES payments(id),
+    cancelled_at TEXT,
+    cancelled_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_payment_links_bill ON payment_links(bill_id, status);
+
+-- P2: Nafath (Absher SSO) identity verification requests. The live SSO call needs the hospital's Nafath
+-- agreement; the identity desk records the outcome until it exists.
+CREATE TABLE IF NOT EXISTS nafath_requests (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    request_no     TEXT    NOT NULL UNIQUE,                        -- NAF2026000001
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    purpose        TEXT    NOT NULL,
+    transaction_id TEXT,
+    status         TEXT    NOT NULL DEFAULT 'Pending'
+                   CHECK (status IN ('Pending', 'Verified', 'Rejected', 'Expired')),
+    requested_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    requested_by   INTEGER REFERENCES users(id),
+    completed_at   TEXT,
+    completed_by   INTEGER REFERENCES users(id),
+    note           TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_nafath_requests_patient ON nafath_requests(patient_id, status);
+
+-- P2: SFDA Drug Track & Trace (RSD) events queued when medicines are dispensed. Reporting needs the
+-- establishment registration, so rows wait as Queued (Not applicable without a GTIN).
+CREATE TABLE IF NOT EXISTS rsd_events (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    bill_item_id INTEGER REFERENCES bill_items(id) ON DELETE SET NULL,
+    item_id      INTEGER REFERENCES drug_items(id),
+    gtin         TEXT,
+    batch_no     TEXT,
+    expiry_date  TEXT,
+    event        TEXT    NOT NULL DEFAULT 'Dispense' CHECK (event IN ('Dispense', 'Return', 'Deactivate')),
+    qty          REAL    NOT NULL DEFAULT 1,
+    status       TEXT    NOT NULL DEFAULT 'Queued'
+                 CHECK (status IN ('Queued', 'Sent', 'Failed', 'Not applicable')),
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    sent_at      TEXT,
+    note         TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rsd_events_status ON rsd_events(status, created_at);
+
+-- P2: Fatoora clearance / reporting attempts. The issued invoice is immutable, so the outcome lives here.
+CREATE TABLE IF NOT EXISTS einvoice_submissions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    einvoice_id  INTEGER NOT NULL REFERENCES einvoices(id),
+    mode         TEXT    NOT NULL,                                -- reporting | clearance
+    status       TEXT    NOT NULL,                                -- Not configured | Reported | Cleared | Error
+    ref          TEXT,
+    note         TEXT,
+    submitted_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    submitted_by INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS idx_einvoice_submissions_invoice ON einvoice_submissions(einvoice_id);
+
+-- Track B: one-time recovery codes for two-step sign-in (shown once at enrolment, stored hashed).
+CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    INTEGER NOT NULL REFERENCES users(id),
+    code_hash  TEXT    NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    used_at    TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_mfa_recovery_user ON mfa_recovery_codes(user_id, used_at);

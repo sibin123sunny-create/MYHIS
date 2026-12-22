@@ -102,6 +102,31 @@
   {% if not ro %}<div class="form-actions"><button class="btn primary">{{ tr("Save operation note") }}</button></div>{% elif not c.time_out %}<p class="small muted">{{ tr("After the time out.") }}</p>{% endif %}
 </form>
 
+{% if c and c.op_note_at %}
+<section class="card" id="specimen">
+  <h2>{{ tr("Specimens to histopathology") }}</h2>
+  <p class="small muted">{{ tr("Sends the specimen as a billed laboratory order: the pathology team receives it with the patient and this surgery.") }}</p>
+  {% if can('ot_case', 'edit') %}
+  <form method="post" action="{{ url_for('otcase.send_specimen', rid=r.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Service") }}</label>
+        <select name="service_id" required><option value="">{{ tr("Choose a histopathology service") }}</option>
+          {% for s in histo_services %}<option value="{{ s.id }}">{{ s.name }} ({{ s.code }})</option>{% endfor %}
+        </select></div>
+      <div class="fld span2"><label>{{ tr("Specimen site / description") }}</label><input name="site" maxlength="120" placeholder="{{ tr('e.g. Appendix, right lower quadrant') }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Send specimen") }}</button></div>
+  </form>
+  {% endif %}
+  <p class="small">{{ tr("Recorded specimens") }}: {{ c.specimens or '–' }}</p>
+</section>
+{% endif %}
+
+<div class="actions" style="margin:.5rem 0;">
+  <a class="btn ghost" href="{{ url_for('otcase.note_print', rid=r.id) }}">{{ tr("Print operation note") }}</a>
+</div>
+
 <div class="two-col">
 <form class="card form" id="sign_out" method="post" action="{{ url_for('otcase.save', rid=r.id, step='sign_out') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <h2>{{ tr("4 · Sign out") }} <span class="small muted">{{ tr("before leaving theatre") }}</span></h2>

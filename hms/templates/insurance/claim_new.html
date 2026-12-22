@@ -85,6 +85,10 @@
       <label>{{ tr("Diagnosis / ICD-10 codes") }}</label>
       <input name="diagnosis_codes" value="{{ default_dx }}" maxlength="300" placeholder="{{ tr('e.g. K35.8 Acute appendicitis') }}">
     </div>
+    <div class="fld"><label>{{ tr("AR-DRG code") }}</label><input name="drg_code" maxlength="20" class="mono" placeholder="{{ tr('from the grouper') }}"></div>
+    <div class="fld"><label>{{ tr("MDC") }}</label><input name="mdc" maxlength="20" class="mono"></div>
+    <div class="fld span2"><label>{{ tr("DRG description") }}</label><input name="drg_description" maxlength="200"></div>
+    <div class="fld"><label>{{ tr("DRG weight") }}</label><input name="drg_weight" inputmode="decimal" placeholder="0.0000"></div>
     <div class="fld">
       <label>{{ tr("Submission date (if submitting now)") }}</label>
       <input type="date" name="submitted_on" value="{{ today }}">

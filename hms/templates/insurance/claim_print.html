@@ -12,6 +12,7 @@
   {% if c.preauth_no %}<dt>{{ tr("Pre-authorisation") }}</dt><dd class="mono">{{ c.preauth_no }}</dd>{% endif %}
   {% if c.approval_no %}<dt>{{ tr("Approval no.") }}</dt><dd class="mono">{{ c.approval_no }}</dd>{% endif %}
   {% if c.diagnosis_codes %}<dt>{{ tr("Diagnoses") }}</dt><dd>{{ c.diagnosis_codes }}</dd>{% endif %}
+  {% if c.drg_code %}<dt>{{ tr("AR-DRG") }}</dt><dd>{{ c.drg_code }} {{ c.drg_description or '' }}{% if c.mdc %} · {{ tr("MDC") }} {{ c.mdc }}{% endif %}{% if c.drg_weight %} · {{ tr("weight") }} {{ c.drg_weight }}{% endif %}</dd>{% endif %}
   {% if c.submitted_on %}<dt>{{ tr("Submitted") }}</dt><dd>{{ c.submitted_on|nice_date }}{% if c.submission_ref %} {{ tr("· ref") }} {{ c.submission_ref }}{% endif %}</dd>{% endif %}
 </dl>
 

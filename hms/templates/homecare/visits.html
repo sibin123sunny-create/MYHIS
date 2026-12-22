@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Home visits") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Home visits") }}</h1>
+    <p class="muted">{{ tr("The day's visits across all enrolled patients.") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('homecare.index') }}">{{ tr("Back to Home Healthcare") }}</a></div>
+</div>
+
+<form class="toolbar" method="get">
+  <label class="small muted" for="date">{{ tr("Date") }}</label>
+  <input id="date" type="date" name="date" value="{{ day }}">
+  <select name="kind" aria-label="{{ tr('Visit kind') }}">
+    <option value="">{{ tr("All kinds") }}</option>
+    {% for k in kinds %}<option value="{{ k }}" {% if k == kind %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}
+  </select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Time") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Kind") }}</th>
+      <th>{{ tr("Assigned") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for v in rows %}
+      <tr>
+        <td class="nowrap">{{ v.scheduled_at[11:16] }}</td>
+        <td class="mono">{{ v.visit_no }}</td>
+        <td>{{ v.patient_name }}<div class="small muted">{{ v.mrn or '' }}</div></td>
+        <td>{{ tr(v.kind) }}</td>
+        <td class="small">{{ v.assigned_name or '–' }}</td>
+        <td>{{ status_badge(v.status) }}</td>
+        <td><a class="btn small" href="{{ url_for('homecare.visit', vid=v.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7" class="muted">{{ tr("No visits on this day.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

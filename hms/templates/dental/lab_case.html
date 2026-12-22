@@ -39,6 +39,7 @@
     <button class="btn primary">{{ tr("Send to") }} {{ vendor_name }}</button></form>
   {% elif o.lab_type == 'External' and o.status == 'In progress' %}
   <p class="small">{{ tr("At") }} {{ vendor_name }} {{ tr("since") }} {{ o.sent_out_at|nice_date }}.{% if o.received_back_at %} {{ tr("Received back") }} {{ o.received_back_at|nice_date }} {{ tr("(cost") }} {{ '%.2f'|format(o.actual_cost or 0) }}).{% endif %}</p>
+  {% if o.supplier_invoice_id %}<p class="small"><a href="{{ url_for('sinvoice.view', iid=o.supplier_invoice_id) }}">{{ tr("Open the supplier invoice in Payables") }}</a></p>{% endif %}
   <form class="toolbar" method="post" action="{{ url_for('dlab.send_tryin', oid=o.id) }}">{{ csrf() }}
     <input name="stage" required maxlength="80" placeholder="{{ tr('Try-in from the lab (framework, bisque…)') }}" aria-label="{{ tr('Try-in stage') }}">
     <input name="note" maxlength="300" placeholder="{{ tr('Note to the doctor') }}" aria-label="{{ tr('Note') }}">

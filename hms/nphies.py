@@ -433,12 +433,15 @@ def build_for_claim(db, cid):
     items = []
     if bill_ids:
         for bi in db.execute(
-                f"""SELECT bi.*, b.bill_at, b.patient_share, b.gross FROM bill_items bi JOIN bills b ON b.id = bi.bill_id
+                f"""SELECT bi.*, b.bill_at, b.patient_share, b.gross, sv.loinc_code FROM bill_items bi
+                    JOIN bills b ON b.id = bi.bill_id
+                    LEFT JOIN service_orders so ON so.id = bi.order_id
+                    LEFT JOIN services sv ON sv.id = so.service_id
                     WHERE bi.bill_id IN ({marks}) ORDER BY bi.id""", bill_ids).fetchall():
             share = round((bi["patient_share"] or 0) * (bi["amount"] or 0) / bi["gross"], 2) if bi["gross"] else 0
             items.append({
                 "description": bi["description"], "qty": bi["qty"], "rate": bi["rate"], "amount": bi["amount"],
-                "code_system": bi["code_system"], "item_code": bi["item_code"],
+                "code_system": bi["code_system"], "item_code": bi["item_code"], "loinc_code": bi["loinc_code"],
                 "service_date": (bi["bill_at"] or "")[:10], "patient_share": share,
             })
     bid, bundle = build_claim_bundle(
@@ -522,6 +525,7 @@ def payer_save(pid=None):
     payer_id = " ".join(f.get("payer_id", "").split())[:60]
     payer_name = " ".join(f.get("payer_name", "").split())[:150] or None
     vat = "".join(f.get("vat_number", "").split())[:20] or None
+    address = " ".join(f.get("address", "").split())[:200] or None
     active = 1 if f.get("active") else 0
     if not company or not payer_id:
         raise RuleError("Insurance company and NPHIES payer ID are required.", back=back)
@@ -532,13 +536,13 @@ def payer_save(pid=None):
     if dup:
         raise RuleError(f"{company} already has a NPHIES payer mapping.", back=back)
     if pid:
-        db.execute("""UPDATE nphies_payers SET company = ?, payer_id = ?, payer_name = ?, vat_number = ?, active = ?
-                      WHERE id = ?""", (company, payer_id, payer_name, vat, active, pid))
+        db.execute("""UPDATE nphies_payers SET company = ?, payer_id = ?, payer_name = ?, vat_number = ?, address = ?,
+                      active = ? WHERE id = ?""", (company, payer_id, payer_name, vat, address, active, pid))
         audit("update", "nphies_payer", pid, f"{company} -> {payer_id}")
     else:
-        pid = db.execute("""INSERT INTO nphies_payers (company, payer_id, payer_name, vat_number, active, created_by)
-                            VALUES (?, ?, ?, ?, ?, ?)""",
-                         (company, payer_id, payer_name, vat, active, g.user["id"])).lastrowid
+        pid = db.execute("""INSERT INTO nphies_payers (company, payer_id, payer_name, vat_number, address, active, created_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                         (company, payer_id, payer_name, vat, address, active, g.user["id"])).lastrowid
         audit("create", "nphies_payer", pid, f"{company} -> {payer_id}")
     db.commit()
     flash(f"NPHIES payer mapping saved for {company}.", "success")

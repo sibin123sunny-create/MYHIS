@@ -45,6 +45,7 @@
       <div class="row2">
         <label><span>{{ tr("NPHIES payer ID") }}<b class="star">*</b></span><input name="payer_id" value="{{ current_payer.payer_id or '' }}" required maxlength="60" class="mono" placeholder="{{ tr('e.g. NPH-PAY-001') }}"></label>
         <label>{{ tr("VAT number") }} <input name="vat_number" value="{{ current_payer.vat_number or '' }}" maxlength="15" class="mono" placeholder="{{ tr('3xxxxxxxxxxxxx3') }}"></label>
+        <label>{{ tr("Address") }} <input name="address" value="{{ (current_payer.address if current_payer else '') or '' }}" maxlength="200" placeholder="{{ tr('Street, district, city, postal code') }}"></label>
       </div>
       <label>{{ tr("Official payer name") }} <input name="payer_name" value="{{ current_payer.payer_name or '' }}" maxlength="150"></label>
       <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current_payer.active }}> {{ tr("Active") }}</label>

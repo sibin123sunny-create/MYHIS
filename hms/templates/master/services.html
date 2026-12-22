@@ -74,6 +74,7 @@
     <label><span>{{ tr("Price") }}<b class="star">*</b></span><input name="price" type="number" step="0.01" min="0" value="{{ current.price if current.price is not none else '' }}" required></label>
     <label>{{ tr("Instructions") }} <span class="muted small">{{ tr("(shown when ordering, e.g. fasting)") }}</span><input name="instructions" value="{{ current.instructions or '' }}" maxlength="300"></label>
     <label>{{ tr("SBS code") }} <span class="muted small">{{ tr("(Saudi Billing System, for claims)") }}</span><input name="sbs_code" value="{{ current.sbs_code or '' }}" maxlength="40" class="mono"></label>
+    <label>{{ tr("LOINC code") }} <span class="muted small">{{ tr("(whole test / panel, for interoperability)") }}</span><input name="loinc_code" value="{{ current.loinc_code or '' }}" maxlength="40" class="mono"></label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (can be ordered)") }}</label>
     <div class="form-actions">
       {% if sid %}<a class="btn ghost" href="{{ url_for('services.index', category_id=cat, q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}

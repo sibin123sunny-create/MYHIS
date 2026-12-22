@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 412 tables, 34 domains |
+| Size today | 445 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -50,7 +50,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 
 | Domain | Tables | Owner (code) | Menus that read / write |
 |---|---|---|---|
-| Identity, access, audit | users (+ mfa_secret, mfa_enabled_at, mfa_last_step, language `en` / `ar` – phase 55), user_privileges, audit_log (+ ip, detail, prev_hash, hash: HMAC-SHA256 chain keyed from SECRET_KEY; triggers `audit_log_no_update` / `audit_log_no_delete` refuse changes; `action = 'view'` rows for record pages), login_attempts, compliance_settings (+ idle_minutes, mfa_policy Off / Administrators / Everyone, audit_key_fp) | `auth.py`, `users.py`, `db.audit`, `security.py` | User Management, Account |
+| Identity, access, audit | users (+ mfa_secret, mfa_enabled_at, mfa_last_step, language `en` / `ar` – phase 55), user_privileges, audit_log (+ ip, detail, prev_hash, hash: HMAC-SHA256 chain keyed from SECRET_KEY; triggers `audit_log_no_update` / `audit_log_no_delete` refuse changes; `action = 'view'` rows for record pages), login_attempts, mfa_recovery_codes (user, hashed one-time recovery code, used_at), compliance_settings (+ idle_minutes, mfa_policy Off / Administrators / Everyone, audit_key_fp) | `auth.py`, `users.py`, `db.audit`, `security.py` | User Management, Account |
 | Organisation and settings | departments, clinics, doctors, encounter_types, doctor_fees, field_settings, lookups | `master.py`, `doctors.py`, `encounter_types.py`, `settings.py` | Master, Personnel |
 | Dental | dental_diagnoses, dental_treatments, dental_entries, perio_exams, perio_teeth, dental_images, dental_lab_rates, dental_lab_orders, dental_lab_assignments, dental_lab_tryins, dental_lab_events | `dental.py`, `dental_lab.py` | EMR, Master, Service Management |
 | IVF | ivf_couples, ivf_cycles, ivf_scans, ivf_embryos, ivf_packages, ivf_package_items, ivf_charges, ivf_donors, ivf_donor_tests, ivf_donor_samples, ivf_consent_templates, ivf_consents, ivf_sperm_samples, ivf_inseminations, ivf_room_bookings | `ivf.py`, `ivf_cycles.py`, `ivf_billing.py`, `ivf_donors.py`, `ivf_consents.py`, `ivf_lab.py` | IVF Management |
@@ -69,7 +69,7 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Emergency | er_code_blue (encounter_id, location, called_at, ended_at, outcome, team_leader, team, notes); (encounters with encounter_type 'ER': er_bay, er_arrival_mode, er_trauma, er_mlc, er_mlc_no, er_mlc_note, er_disposition / _note / _at / _by; admission_requests.acknowledged_at / _by; bills.transferred_to_bill_id; bill_items.from_bill_id, er_encounter_id; patients.unidentified, estimated_age) | `er.py` | Emergency |
 | Appointments and encounters | appointments, encounters, encounter_complaints, encounter_diagnoses | `appointments.py`, `encounters.py`, `emr.py` | Front Office, EMR |
 | Practitioner licences | practitioner_licences (user_id, authority SCFHS / MOH / Other, licence_no normalised, classification, specialty, valid_from, valid_to, verified_by / at, active 0 = removed; a renewal is a new row), compliance_settings (one row: require_doctor_licence, licence_warn_days, require_cssd_licence – 59d) | `identity.py` | Personnel |
-| Billing | bills, bill_items, payments, price_lists, price_list_items, price_list_packages, price_list_surgery_packages; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py`, `price_lists.py` | Billing, IP Billing, Pharmacy, Master |
+| Billing | bills, bill_items, payments, price_lists, price_list_items, price_list_packages, price_list_surgery_packages, price_list_consultations (list × encounter type → consultation fee), price_list_beds (list × bed category → daily bed charge), payment_links, einvoice_submissions; einvoice_settings (one row: enabled, seller name EN / AR, VAT number, CR, national address, vat_rate), einvoices (bill_id, doc_type 388 invoice / 381 credit note, kind Simplified / Standard, portion Patient / Insurer for split invoicing, number TIN… / CRN…, uuid, icv unique counter, pih, hash, xml, qr TLV base64, totals JSON, buyer JSON, reason, ref_einvoice_id, issued_at / by; triggers `einvoices_no_update` / `_no_delete`; no patient_id column – buyer copied as JSON) | `billing.py`, `einvoice.py`, `price_lists.py` | Billing, IP Billing, Pharmacy, Master |
 | Insurance & Claims | insurance_eligibilities, insurance_preauths, insurance_claims, insurance_claim_bills, insurance_remittances, insurance_remittance_lines, nphies_settings, nphies_payers, nphies_messages | `insurance.py`, `nphies.py` | Insurance & Claims, Master (NPHIES) |
 | Clinical record | medications, clinical_reports, vitals, vital_values, assessments, assessment_answers, clinical_notes, nursing_intake, ews_alerts, patient_allergies, allergy_reactions, allergy_overrides, prescribing_overrides | `emr.py`, `nursing.py`, `clinical_notes.py`, `allergies.py`, `interactions.py`, `ews.py` | EMR, Nursing, Front Office (intake read), Pharmacy (read) |
 | Clinical masters | vital_*, form_templates, form_headings, order_sets, order_set_lines, chief_complaints, icd10_codes (+ code_system ICD-10 / ICD-10-AM, unique per system and code; rebuilt from unique code), code_catalogue (system SBS / SFDA / LOINC, code, display, active; unique per system), drug_interactions; codes on masters: services.sbs_code, drug_items.sfda_code, lab_parameters.loinc_code; encounter_diagnoses.code_system copied at save | `vitals_master.py`, `form_templates.py`, `order_sets.py`, `clinical_master.py`, `interactions.py` | Master, EMR (order sets) |
@@ -80,6 +80,8 @@ owner's engine functions (`ARCHITECTURE.md` §3.3).
 | Blood bank | bb_isbt_products, bb_questions, bb_bag_types, bb_donors, bb_donations, bb_donor_blocks, bb_questionnaire_links, bb_questionnaires, bb_questionnaire_answers, bb_physical_exams, bb_settings, bb_collections, bb_units, bb_tti_tests, bb_donation_tests, bb_manual_releases, bb_requests, bb_request_items, bb_patient_samples, bb_crossmatches, bb_issues, bb_transfusion_vitals, bb_reactions, bb_bedside_logs | `blood_bank/` | Blood Bank, Master |
 | CSSD | cssd_sets, cssd_set_items, cssd_copies, cssd_packaging, cssd_machines, cssd_locations, cssd_service_sets, cssd_washes, cssd_loads, cssd_packs, cssd_events, cssd_set_versions, cssd_receipts, cssd_receipt_lines, cssd_inspections, cssd_inspection_lines, cssd_checklist_items, cssd_qc_tests, cssd_repairs, cssd_bins, cssd_requests, cssd_request_lines, cssd_loaners, cssd_nonconformances, cssd_recalls, cssd_recall_notices, cssd_par_levels | `cssd/` | CSSD, Master |
 | Ambulance & Fleet | amb_vehicles, amb_checklist_items, amb_checks, amb_check_lines, amb_requests, amb_trips, amb_staff, amb_crew_shifts, amb_crew_members, amb_trip_crew, amb_transfer_records, amb_transfer_vitals, amb_transfer_medicines, amb_transfer_events, amb_maint_plans, amb_work_orders, amb_fuel_log, amb_accidents, amb_disinfections | `ambulance.py` | Ambulance & Fleet |
+| Home Healthcare | hc_enrolments, hc_care_plans, hc_visits, hc_deliveries | `homecare.py` | Home Healthcare |
+| Telemedicine | tm_sessions, tm_link_messages, tm_monitor_readings; nafath_requests (`nafath.py`), rsd_events (`pharmacy.py`) | `telemedicine.py` | Telemedicine |
 | Quality, safety, privacy & operations | incidents, incident_actions, patient_isolations, hai_cases, privacy_notices, privacy_purposes, patient_privacy_consents, retention_rules, retention_runs, dr_bundles, dr_copies, scheduled_jobs, job_runs, job_worker, hl7_messages | `incidents.py`, `infection.py`, `privacy.py`, `retention.py`, `dr.py`, `offsite.py`, `jobs.py`, `hl7.py` | Quality & Safety, Privacy, User Management / IT |
 | Inpatients | ip_* bed master, admission_requests, admission_request_orders, admissions, bed_stays, bed_cleaning, discharge_summaries, transfer_requests | `ipd/` | ADT, Bed Master, Nursing (IP), EMR (IP), IP Billing |
 | IP nursing | nurse_assignments, nursing_shift_notes, nursing_handovers, med_frequency_times, med_administrations, mar_scan_logs, io_entries, verbal_orders, patient_indents, patient_indent_lines | `nursing_shift.py`, `mar.py`, `intake_output.py`, `verbal_orders.py`, `indents.py` | Nursing (My Patients, Patient Assignment, Shift Handover, MAR, Intake / Output, Verbal Orders, Patient Indent); EMR (Verbal Orders); Master (Dose Times) |
@@ -6019,6 +6021,28 @@ method, who, note). New columns: `amb_vehicles.odometer_km` / `mvpi_expiry` / `o
 expired document, a due plan, an open work order or an uncleared disinfection blocks dispatch. Indexes:
 `ix_amb_maint_plans_vehicle`, `ix_amb_work_orders_vehicle`, `ix_amb_fuel_log_vehicle`, `ix_amb_accidents_vehicle`,
 `ix_amb_disinfections_vehicle`.
+
+#### Home Healthcare and Telemedicine (HHC-1, TM-1, 22 Dec)
+
+Two separate modules (user, 22 Dec). Home Healthcare: `hc_enrolments` (HHC… episode number, patient, optional
+encounter, referral source, care level Skilled nursing / Physiotherapy / Palliative / Medical / Postpartum,
+diagnosis, address / phone, signed consent and who signed, doctor, coordinator, status Active / On hold /
+Discharged with closed time and reason, notes, who / when), `hc_care_plans` (enrolment, goal, visits per week,
+optional `services` link and snapshot name, instructions, start / end, approved by / at, active – one active plan
+per enrolment) and `hc_visits` (HCV… number, enrolment, kind Nurse / Doctor / Physiotherapist / Laboratory / Other,
+scheduled time, assigned user, status Scheduled / In progress / Completed / Missed / Cancelled, check-in time,
+note and GPS pin, completion time and check-out GPS pin, vital signs – BP, pulse, temperature, respiration, SpO₂,
+oxygen, consciousness, weight – with the stored NEWS2 score and risk, visit note, next visit, the linked laboratory
+sample with cold-box temperatures, who / when). `hc_deliveries` (HCD… number, enrolment, pharmacy bill, courier,
+status Prepared / Out for delivery / Delivered / Failed / Cancelled, cold-chain and ID-verified flags,
+collect-on-delivery, dispatch / delivery times, who received it, failure reason, who / when). Indexes:
+`ix_hc_enrolments_patient`, `ix_hc_enrolments_status`, `ix_hc_care_plans_enrolment`, `ix_hc_visits_enrolment`,
+`ix_hc_visits_day`, `ix_hc_deliveries_enrolment`, `ix_hc_deliveries_bill`.
+
+Telemedicine: `tm_sessions` (TM… session number, patient, optional encounter, doctor, mode Video / Phone, scheduled
+time, reason, consent recorded and by whom, meeting link, status Scheduled / In progress / Completed / Cancelled /
+No show, started / ended time, consultation note, recommendation, follow-up, who / when). Indexes:
+`ix_tm_sessions_patient`, `ix_tm_sessions_day`.
 
 #### Laboratory quality control (LQC)
 

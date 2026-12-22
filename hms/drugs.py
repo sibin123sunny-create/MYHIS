@@ -310,7 +310,8 @@ def items(iid=None):
              "manufacturer": f.get("manufacturer", "").strip()[:100] or None,
              "pack": f.get("pack", "").strip()[:60] or None, "uom": f.get("uom", "").strip()[:30] or None,
              "tax_group_id": f.get("tax_group_id", type=int), "hsn_code": f.get("hsn_code", "").strip()[:20] or None,
-             "track_expiry": 1 if f.get("track_expiry") else 0, "active": 1 if f.get("active") else 0}
+             "track_expiry": 1 if f.get("track_expiry") else 0, "active": 1 if f.get("active") else 0,
+             "requires_cold": 1 if f.get("requires_cold") else 0}
         errors = []
         if d["barcode"]:
             parsed = parse_barcode(d["barcode"])

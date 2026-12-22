@@ -398,11 +398,49 @@ def view(pid):
            WHERE e.patient_id = ? ORDER BY e.encounter_at DESC""", (pid,)).fetchall()
     from .nphies import eligibilities_for
     eligibilities = eligibilities_for(get_db(), pid, limit=5)
+    from .nafath import PURPOSES as NAFATH_PURPOSES, OUTCOMES as NAFATH_OUTCOMES
+    nafath_rows = get_db().execute("""SELECT n.*, u.full_name AS by_name FROM nafath_requests n
+                                     LEFT JOIN users u ON u.id = n.requested_by
+                                     WHERE n.patient_id = ? ORDER BY n.id DESC LIMIT 10""", (pid,)).fetchall()
     bb_donor = get_db().execute(
         "SELECT id, donor_no, status FROM bb_donors WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)
     ).fetchone()
     return render_template("patients/view.html", p=p, appts=appts, lists=lists, cfg=get_cfg(), F=F,
-                           encounters=encounters, eligibilities=eligibilities, bb_donor=bb_donor)
+                           encounters=encounters, eligibilities=eligibilities, bb_donor=bb_donor,
+                           nafath_rows=nafath_rows, nafath_purposes=NAFATH_PURPOSES, nafath_outcomes=NAFATH_OUTCOMES)
+
+
+@bp.route("/<int:pid>/nafath", methods=("POST",))
+@requires("patients", "edit")
+def nafath_request(pid):
+    """Open a Nafath identity verification request (confirmed by the patient in the Nafath app)."""
+    get_patient(pid)
+    from .nafath import request_verification
+    db = get_db()
+    rid, no, tid = request_verification(db, pid, request.form.get("purpose"), g.user["id"])
+    db.commit()
+    flash(f"Nafath request {no} opened (transaction {tid}). The patient confirms it in the Nafath app; until the "
+          "SSO integration is live the identity desk records the outcome.", "success")
+    return redirect(url_for("patients.view", pid=pid))
+
+
+@bp.route("/nafath/<int:rid>/outcome", methods=("POST",))
+@requires("patients", "edit")
+def nafath_outcome(rid):
+    from .nafath import record_outcome
+    db = get_db()
+    row = db.execute("SELECT patient_id FROM nafath_requests WHERE id = ?", (rid,)).fetchone()
+    if row is None:
+        abort(404)
+    note = record_outcome(db, rid, request.form.get("status"), (request.form.get("note") or "").strip()[:300],
+                          g.user["id"])
+    if note:
+        db.rollback()
+        flash(note, "error")
+    else:
+        db.commit()
+        flash("Nafath outcome recorded.", "success")
+    return redirect(url_for("patients.view", pid=row["patient_id"]))
 
 
 @bp.route("/<int:pid>/delete", methods=("POST",))

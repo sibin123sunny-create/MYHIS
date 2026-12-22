@@ -15,9 +15,9 @@
     <p class="small muted">{{ tr("Account name: your username. Then enter the 6-digit code the app shows.") }}</p>
     {% else %}
     <h2>{{ tr("Two-step sign-in") }}</h2>
-    <p class="small">{{ tr("Enter the 6-digit code from your authenticator app.") }}</p>
+    <p class="small">{{ tr("Enter the 6-digit code from your authenticator app, or one of your recovery codes.") }}</p>
     {% endif %}
-    <label>{{ tr("Code") }} <input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus autocomplete="one-time-code"></label>
+    <label>{{ tr("Code") }} <input name="code" {% if enrolling %}inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"{% else %}maxlength="20"{% endif %} required autofocus autocomplete="one-time-code"></label>
     <button class="btn primary wide">{{ tr("Turn on and sign in") if enrolling else tr("Verify") }}</button>
     <p class="small muted">{{ tr("Lost the app? Ask an administrator to reset your two-step sign-in.") }}</p>
   </form>

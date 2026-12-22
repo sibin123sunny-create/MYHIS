@@ -4,7 +4,7 @@
 {% block content %}
 <div class="head">
   <div>
-    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}{% if not a.patient_id %} <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</h1>
+    <h1>{{ a.patient_name }} {{ status_badge(a.status) }}{% if a.telemedicine %} <span class="badge">{{ tr("Telemedicine") }}</span>{% endif %}{% if not a.patient_id %} <span class="badge unreg">{{ tr("Unregistered") }}</span>{% endif %}</h1>
     <p class="muted">{{ a.appt_date|nice_date }} · {{ a.appt_time|time12 }} · {{ a.doctor_name }}</p>
   </div>
   <div class="actions">
@@ -45,7 +45,33 @@
       <dt>{{ tr("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
       <dt>{{ tr("Consultation fee") }}</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
       <dt>{{ tr("Booked") }}</dt><dd>{{ a.created_at|nice_date }}</dd>
+      {% if a.telemedicine %}<dt>{{ tr("Telemedicine") }}</dt><dd>{{ tr("Video / phone consultation") }}</dd>{% endif %}
     </dl>
+  </section>
+  <section class="card">
+    <h2>{{ tr("Insurance eligibility") }}</h2>
+    {% if policies %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>{{ tr("Insurer / policy") }}</th><th>{{ tr("Valid to") }}</th><th>{{ tr("Eligibility") }}</th><th>{{ tr("Checked") }}</th></tr></thead>
+        <tbody>
+        {% for p in policies %}
+          <tr><td>{{ p.ins_company or '–' }}<div class="small muted">{{ p.ins_policy_number or '' }} {{ p.ins_plan or '' }}</div></td>
+            <td class="small">{{ p.ins_valid_to or '–' }}</td>
+            <td><span class="badge {{ 's-completed' if p.eligibility_status == 'Eligible' else ('s-cancelled' if p.eligibility_status == 'Ineligible' else '') }}">{{ tr(p.eligibility_status or 'Not verified') }}</span>
+              {% if p.eligibility_note %}<div class="small muted">{{ p.eligibility_note }}</div>{% endif %}</td>
+            <td class="small">{{ p.eligibility_at[:16] if p.eligibility_at else '–' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if can('ins_eligibility', 'create') %}
+      <form method="post" action="{{ url_for('appointments.check_eligibility', aid=a.id) }}" class="form">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        <div class="form-actions"><button class="btn">{{ tr("Check eligibility now") }}</button></div>
+      </form>
+      {% endif %}
+    {% else %}
+      <p class="muted">{{ tr("No insurance policy on file (self pay).") }}</p>
+    {% endif %}
   </section>
   <section class="card">
     <h2>{{ tr("Encounter") }}</h2>

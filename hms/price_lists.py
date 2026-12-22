@@ -67,12 +67,32 @@ def package_price(db, pl, package_item):
     return package_item["amount"], None
 
 
-def surgery_package(db, pl, service_id):
-    """The payer list's flat price for an operation (Surgery service), or None."""
+def surgery_package(db, pl, service_id, room_category_id=None):
+    """The payer list's flat price row for an operation (Surgery service) in a room category – the exact row
+    first, then the generic one – or None."""
     if pl is None:
         return None
-    r = db.execute("SELECT price FROM price_list_surgery_packages WHERE list_id = ? AND service_id = ?",
-                   (pl["id"], service_id)).fetchone()
+    return db.execute("""SELECT * FROM price_list_surgery_packages WHERE list_id = ? AND service_id = ?
+                         AND (room_category_id IS ? OR room_category_id IS NULL)
+                         ORDER BY room_category_id IS NULL, id LIMIT 1""",
+                      (pl["id"], service_id, room_category_id)).fetchone()
+
+
+def consultation_fee(db, pl, encounter_type_id):
+    """The payer list's consultation fee for an encounter type, or None."""
+    if pl is None or not encounter_type_id:
+        return None
+    r = db.execute("SELECT price FROM price_list_consultations WHERE list_id = ? AND encounter_type_id = ?",
+                   (pl["id"], encounter_type_id)).fetchone()
+    return r["price"] if r else None
+
+
+def bed_rate(db, pl, category_name):
+    """The payer list's day rate for a bed category (by name, as the bed stays snapshot it), or None."""
+    if pl is None or not category_name:
+        return None
+    r = db.execute("""SELECT x.price FROM price_list_beds x JOIN ip_bed_categories c ON c.id = x.bed_category_id
+                      WHERE x.list_id = ? AND c.name = ? COLLATE NOCASE""", (pl["id"], category_name)).fetchone()
     return r["price"] if r else None
 
 
@@ -243,10 +263,12 @@ def edit(lid):
 def view(lid):
     db = get_db()
     pl = _get(lid)
-    tab = request.args.get("tab") if request.args.get("tab") in ("items", "packages", "surgery") else "services"
+    tab = request.args.get("tab") if request.args.get("tab") in (
+        "items", "packages", "surgery", "consultations", "beds") else "services"
     q = request.args.get("q", "").strip()
     only = request.args.get("only") == "1"
     params = [lid]
+    rooms = []
     if tab == "services":
         cat = request.args.get("category_id", type=int)
         where = ["v.active = 1"]
@@ -264,16 +286,31 @@ def view(lid):
         cats = db.execute("SELECT id, name FROM service_categories WHERE active = 1 ORDER BY sort_order, name").fetchall()
     elif tab == "surgery":
         cat, cats = None, []
+        rooms = db.execute("SELECT id, name FROM ip_bed_categories ORDER BY name").fetchall()
         where = ["v.active = 1", "c.name = 'Surgery'"]
         if q:
             where.append("(v.name LIKE ? OR v.code LIKE ?)"); params += [f"%{q}%"] * 2
         if only:
             where.append("x.price IS NOT NULL")
-        rows = db.execute(f"""SELECT v.id, v.code, v.name, v.price AS master, sc.name AS category, x.price
+        rows = db.execute(f"""SELECT v.id, v.code, v.name, v.price AS master, sc.name AS category, x.price,
+                                     x.stay_days, x.multi_procedures, x.bilateral, x.room_category_id,
+                                     rc.name AS room_category_name
                               FROM services v JOIN service_categories c ON c.id = v.category_id
                               LEFT JOIN service_subcategories sc ON sc.id = v.subcategory_id
                               LEFT JOIN price_list_surgery_packages x ON x.service_id = v.id AND x.list_id = ?
+                              LEFT JOIN ip_bed_categories rc ON rc.id = x.room_category_id
                               WHERE {' AND '.join(where)} ORDER BY v.name""", params).fetchall()
+    elif tab == "consultations":
+        cat, cats = None, []
+        rows = db.execute("""SELECT t.id, '' AS code, t.name AS name, t.base_type AS category, NULL AS master, x.price
+                             FROM encounter_types t LEFT JOIN price_list_consultations x
+                               ON x.encounter_type_id = t.id AND x.list_id = ?
+                             ORDER BY t.name""", [lid]).fetchall()
+    elif tab == "beds":
+        cat, cats = None, []
+        rows = db.execute("""SELECT c.id, '' AS code, c.name AS name, c.charge_basis AS category, c.rate AS master, x.price
+                             FROM ip_bed_categories c LEFT JOIN price_list_beds x ON x.bed_category_id = c.id AND x.list_id = ?
+                             WHERE c.active = 1 ORDER BY c.name""", [lid]).fetchall()
     elif tab == "packages":
         cat, cats = None, []
         where = ["p.active = 1"]
@@ -300,9 +337,11 @@ def view(lid):
     c = db.execute("""SELECT SUM(service_id IS NOT NULL), SUM(item_id IS NOT NULL) FROM price_list_items
                       WHERE list_id = ?""", (lid,)).fetchone()
     counts = (c[0], c[1], db.execute("SELECT COUNT(*) FROM price_list_packages WHERE list_id = ?", (lid,)).fetchone()[0],
-              db.execute("SELECT COUNT(*) FROM price_list_surgery_packages WHERE list_id = ?", (lid,)).fetchone()[0])
+              db.execute("SELECT COUNT(*) FROM price_list_surgery_packages WHERE list_id = ?", (lid,)).fetchone()[0],
+              db.execute("SELECT COUNT(*) FROM price_list_consultations WHERE list_id = ?", (lid,)).fetchone()[0],
+              db.execute("SELECT COUNT(*) FROM price_list_beds WHERE list_id = ?", (lid,)).fetchone()[0])
     return render_template("master/price_list_view.html", pl=pl, rows=rows, tab=tab, q=q, cats=cats, cat=cat,
-                           only=only, counts=counts, in_force=_in_force(pl))
+                           only=only, counts=counts, in_force=_in_force(pl), rooms=rooms)
 
 
 @bp.route("/<int:lid>/prices", methods=("POST",))
@@ -313,6 +352,9 @@ def save_prices(lid):
     f = request.form
     kind = {"items": "item_id", "packages": "package_item_id"}.get(f.get("tab"), "service_id")
     table = "price_list_packages" if kind == "package_item_id" else "price_list_items"
+    if f.get("tab") in ("consultations", "beds"):
+        table = "price_list_consultations" if f.get("tab") == "consultations" else "price_list_beds"
+        kind = "encounter_type_id" if f.get("tab") == "consultations" else "bed_category_id"
     if f.get("tab") == "surgery":  # flat operation prices: only Surgery services
         table = "price_list_surgery_packages"
         surgery = {r[0] for r in db.execute("""SELECT v.id FROM services v JOIN service_categories c ON c.id = v.category_id
@@ -350,6 +392,26 @@ def save_prices(lid):
             db.execute(f"INSERT INTO {table} (list_id, {kind}, price) VALUES (?, ?, ?)", (lid, rid, v)); n += 1
         elif abs(old[0] - v) > 0.004:
             db.execute(f"UPDATE {table} SET price = ? WHERE list_id = ? AND {kind} = ?", (v, lid, rid)); n += 1
+    if f.get("tab") == "surgery":  # what a package covers, next to its price
+        for rid in surgery:
+            if not any(f"stay_{rid}" in f or f"{k}_{rid}" in f for k in ("multi", "bilat", "room")):
+                continue
+            row = db.execute("SELECT id FROM price_list_surgery_packages WHERE list_id = ? AND service_id = ? "
+                             "ORDER BY id LIMIT 1", (lid, rid)).fetchone()
+            if row is None:
+                continue  # a package needs its price first
+            raw = (f.get(f"stay_{rid}") or "0").strip()
+            try:
+                stay = int(raw or 0)
+                if not 0 <= stay <= 60:
+                    raise ValueError
+            except ValueError:
+                raise RuleError("Stay days must be a whole number from 0 to 60. Nothing was saved.", back=back)
+            db.execute("""UPDATE price_list_surgery_packages SET stay_days = ?, multi_procedures = ?, bilateral = ?,
+                          room_category_id = ? WHERE id = ?""",
+                       (stay, 1 if f.get(f"multi_{rid}") else 0, 1 if f.get(f"bilat_{rid}") else 0,
+                        f.get(f"room_{rid}", type=int) or None, row["id"]))
+            n += 1
     if n:
         db.execute("UPDATE price_lists SET updated_at = datetime('now', 'localtime') WHERE id = ?", (lid,))
         audit("prices", "price_list", lid)

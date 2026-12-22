@@ -333,15 +333,23 @@ def bed_charges(db, a, until=None):
         else:  # same rule as the patient's own bed: days begun, the last day only when it is the first
             qty[r["id"]] = max((t.date() - s.date()).days, 1)
     out = []
+    from ..price_lists import bed_rate, for_encounter
+    e = db.execute("SELECT * FROM encounters WHERE id = ?", (a["encounter_id"],)).fetchone() if a["encounter_id"] else None
+    pl = for_encounter(db, e) if e else None
     for r in rows:
         n = qty[r["id"]]
         if n:
             unit = "hour" if r["charge_basis"] == "Per hour" else "day"
-            out.append({"stay_id": r["id"], "qty": n, "unit": unit, "rate": r["rate"], "amount": round(n * r["rate"], 2),
+            rate = r["rate"]
+            listed = bed_rate(db, pl, r["category"]) if unit == "day" else None
+            if listed is not None:
+                rate = listed
+            out.append({"stay_id": r["id"], "qty": n, "unit": unit, "rate": rate, "amount": round(n * rate, 2),
                         "sbs_code": r["sbs_code"],
                         "description": f"Bed charges{' (held)' if r['transfer_type'] == 'Held' else ''} – "
                                        f"{r['category']}, {r['ward']} {r['bed_no']} "
-                                       f"({n} {unit}{'s' if n != 1 else ''} × {r['rate']:.2f})"})
+                                       f"({n} {unit}{'s' if n != 1 else ''} × {rate:.2f}"
+                                       f"{', payer price' if listed is not None else ''})"})
     return out
 
 

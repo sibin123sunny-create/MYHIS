@@ -21,7 +21,9 @@ the cent left over goes to PayableRoundingAmount, so the payable amount equals t
 
 Locking: once invoiced, `billing.recalc` refuses any change to the bill's gross, discount or net (payments still
 post); cancelling the bill issues a full credit note (InvoiceTypeCode 381, its own CRN… number) referencing the
-invoice. Partial credit / debit notes and invoices for deposits are not built.
+invoice. Split invoicing issues the patient share as a Simplified invoice and the insurer share as a Standard one
+(`portion`), and a partial credit note can be issued from the bill page. Debit notes and invoices for deposits are
+not built.
 
 Not done here (needs ZATCA onboarding): the cryptographic stamp (ECDSA with the CSID certificate, which also adds QR
 tags 7–9), clearance / reporting calls to Fatoora, and validation of the hash with ZATCA's SDK (Python canonicalises
@@ -30,6 +32,7 @@ with C14N 2.0; ZATCA specifies C14N 1.1 – check sample invoices with the SDK b
 import base64
 import hashlib
 import json
+import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime
@@ -72,11 +75,22 @@ def vat_number_problem(v):
     return None
 
 
-def live_invoice(db, bid):
-    """The bill's invoice (388) that no credit note cancels yet, or None."""
-    return db.execute("""SELECT * FROM einvoices i WHERE i.bill_id = ? AND i.doc_type = '388'
-                         AND NOT EXISTS (SELECT 1 FROM einvoices c WHERE c.ref_einvoice_id = i.id AND c.doc_type = '381')
-                         ORDER BY i.id DESC LIMIT 1""", (bid,)).fetchone()
+def live_invoices(db, bid, portion="any"):
+    """The bill's invoices (388) not cancelled by a credit note. `portion`: 'any' (all), None (the whole bill),
+    'Patient' or 'Insurer' (a split invoice)."""
+    where, params = "", [bid]
+    if portion != "any":
+        where, params = ("AND i.portion IS NULL" if portion is None else "AND i.portion = ?"), \
+            [bid] + ([] if portion is None else [portion])
+    return db.execute(f"""SELECT * FROM einvoices i WHERE i.bill_id = ? AND i.doc_type = '388' {where}
+                          AND NOT EXISTS (SELECT 1 FROM einvoices c WHERE c.ref_einvoice_id = i.id AND c.doc_type = '381')
+                          ORDER BY i.id""", params).fetchall()
+
+
+def live_invoice(db, bid, portion=None):
+    """One live invoice of the bill: the whole-bill one by default, else a split portion."""
+    rows = live_invoices(db, bid, portion if portion is not None else "any")
+    return rows[0] if rows else None
 
 
 def check_locked(db, b, gross, net):
@@ -110,8 +124,9 @@ def line_category(item, citizen, rate):
     return "S", float(rate), None
 
 
-def compute(db, b, patient, rate):
-    """Lines and totals of the bill split into VAT categories (prices VAT-inclusive)."""
+def compute(db, b, patient, rate, amount=None):
+    """Lines and totals of the bill split into VAT categories (prices VAT-inclusive). `amount` limits the payable
+    total (a patient-share or insurer-share invoice or a partial credit): the categories are scaled pro rata."""
     citizen = citizen_id(db, patient)
     items = [dict(r) for r in db.execute("""SELECT bi.*, d.item_type FROM bill_items bi
                                             LEFT JOIN drug_items d ON d.id = bi.item_id WHERE bi.bill_id = ? ORDER BY bi.id""",
@@ -145,10 +160,27 @@ def compute(db, b, patient, rate):
     vat = money(sum(c["vat"] for c in subtotals))
     tax_incl = money(tax_excl + vat)
     net = money(b["net"])
+    payable, rounding = net, money(net - tax_incl)
+    if amount is not None and abs(money(amount) - net) > 0.004 and net:
+        factor = amount / net
+        for c in subtotals:
+            for k in ("inc", "discount_inc", "allowance", "taxable"):
+                c[k] = money((c.get(k) or 0) * factor)
+            c["vat"] = money(c["taxable"] * c["pct"] / 100)
+        for ln in lines:
+            for k in ("inclusive", "excl", "vat"):
+                ln[k] = money(ln[k] * factor)
+        line_ext = money(sum(c["excl"] for c in subtotals))
+        allowance = money(sum(c["allowance"] for c in subtotals))
+        tax_excl = money(line_ext - allowance)
+        vat = money(sum(c["vat"] for c in subtotals))
+        tax_incl = money(tax_excl + vat)
+        payable = money(amount)
+        rounding = money(payable - tax_incl)
     return {"lines": lines, "subtotals": subtotals, "line_ext": line_ext, "allowance": allowance, "tax_excl": tax_excl,
-            "vat": vat, "tax_incl": tax_incl, "rounding": money(net - tax_incl), "payable": net,
+            "vat": vat, "tax_incl": tax_incl, "rounding": rounding, "payable": payable,
             "bill_gross": money(b["gross"]), "bill_discount": money(b["discount"] or 0), "bill_net": net,
-            "citizen_id": citizen}
+            "portion": money(amount) if amount is not None else None, "citizen_id": citizen}
 
 
 # ---------------------------------------------------------------- XML
@@ -322,20 +354,32 @@ def _next(db, doc_type):
     return f"{prefix}{(int(r['number'][len(prefix):]) + 1) if r else 1:06d}"
 
 
-def issue(db, bid, kind="Simplified", buyer_in=None, doc_type="388", reason=None, ref=None):
-    """Create the e-invoice (or the credit note for `ref`) of the bill; returns its row id. The caller commits."""
+def issue(db, bid, kind="Simplified", buyer_in=None, doc_type="388", reason=None, ref=None, portion=None, amount=None):
+    """Create the e-invoice (or the credit note for `ref`) of the bill; returns its row id. The caller commits.
+    `portion`: None for the whole bill, 'Patient' (share, Simplified) or 'Insurer' (share, Standard).
+    `amount`: a partial credit note amount (defaults to the whole invoice)."""
     st = settings(db)
     if not st.get("enabled"):
         raise RuleError("E-invoicing is off (Master → E-invoicing).")
     b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
     p = db.execute("SELECT * FROM patients WHERE id = ?", (b["patient_id"],)).fetchone()
     if doc_type == "388":
-        if live_invoice(db, bid):
-            raise RuleError(f"Bill {b['bill_no']} already has a tax invoice.")
+        clash = (live_invoices(db, bid, "any") if portion is None
+                 else ([x for x in live_invoices(db, bid, "any") if x["portion"] in (None, portion)]))
+        if clash:
+            raise RuleError(f"Bill {b['bill_no']} already has a tax invoice ({clash[0]['number']}).")
         problem = issuable_problem(db, b)
         if problem:
             raise RuleError(problem)
-    t = compute(db, b, p, st["vat_rate"])
+        if portion == "Patient":
+            amount, kind = money(b["patient_share"] or 0), "Simplified"
+            if amount <= 0:
+                raise RuleError("The bill has no patient share to invoice.")
+        elif portion == "Insurer":
+            amount, kind = money((b["net"] or 0) - (b["patient_share"] or 0)), "Standard"
+            if amount <= 0:
+                raise RuleError("The bill has no insurer share to invoice.")
+    t = compute(db, b, p, st["vat_rate"], amount=amount)
     if p["nationality"] == "Saudi" and not t["citizen_id"]:
         raise RuleError(f"{p['full_name']} is a Saudi citizen: record the Saudi National ID on the patient record "
                         "(the zero-rated invoice names it), then issue the invoice.")
@@ -370,23 +414,82 @@ def issue(db, bid, kind="Simplified", buyer_in=None, doc_type="388", reason=None
     qr = tlv([(1, seller["seller_name"]), (2, seller["vat_number"]), (3, now.replace(" ", "T")),
               (4, f"{t['payable']:.2f}"), (5, f"{t['vat']:.2f}"), (6, h)])
     eid = db.execute("""INSERT INTO einvoices (bill_id, doc_type, kind, number, uuid, icv, pih, hash, xml, qr, totals, buyer,
-                        reason, ref_einvoice_id, issued_at, issued_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                        reason, ref_einvoice_id, issued_at, issued_by, portion)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                      (bid, doc_type, kind, doc["number"], doc["uuid"], doc["icv"], doc["pih"], h, with_qr(xml, qr), qr,
                       json.dumps(t), json.dumps(buyer), reason, ref["id"] if ref else None, now,
-                      g.user["id"] if g.get("user") else None)).lastrowid
+                      g.user["id"] if g.get("user") else None, portion)).lastrowid
     audit("einvoice" if doc_type == "388" else "credit_note", "bill", bid, doc["number"])
     return eid
 
 
 def credit_on_cancel(db, b, reason):
-    """billing.cancel: a full credit note for the bill's live invoice (before the status changes)."""
-    inv = live_invoice(db, b["id"])
-    if inv is not None:
-        issue(db, b["id"], inv["kind"], json.loads(inv["buyer"]), doc_type="381", reason=reason or "Bill cancelled", ref=inv)
+    """billing.cancel: a full credit note for every live invoice of the bill (before the status changes)."""
+    for inv in live_invoices(db, b["id"], "any"):
+        issue(db, b["id"], inv["kind"], json.loads(inv["buyer"]), doc_type="381",
+              reason=reason or "Bill cancelled", ref=inv)
 
 
 def for_bill(db, bid):
     return db.execute("SELECT * FROM einvoices WHERE bill_id = ? ORDER BY id", (bid,)).fetchall()
+
+
+# ---------------------------------------------------------------- Fatoora clearance / reporting (P2)
+
+def fatoora_payload(inv):
+    """The body ZATCA's clearance / reporting API takes for an issued invoice."""
+    return {"invoiceHash": inv["hash"], "uuid": inv["uuid"],
+            "invoice": base64.b64encode(inv["xml"].encode()).decode()}
+
+
+def fatoora_mode(inv):
+    """Standard invoices are cleared before sharing, Simplified ones reported within 24 hours."""
+    return "clearance" if inv["kind"] == "Standard" else "reporting"
+
+
+def fatoora_submit(db, eid):
+    """Send the invoice to ZATCA when onboarding is done (ZATCA_API_URL and ZATCA_CSID in the environment).
+    Records the attempt in `einvoice_submissions` (issued invoices are immutable) and returns a note (None when
+    submitted)."""
+    import os
+    inv = db.execute("SELECT * FROM einvoices WHERE id = ?", (eid,)).fetchone()
+    if inv is None:
+        abort(404)
+    if inv["doc_type"] != "388":
+        return "Only a tax invoice is submitted (its credit note is submitted on its own)."
+    url, csid = os.environ.get("ZATCA_API_URL"), os.environ.get("ZATCA_CSID")
+    mode = fatoora_mode(inv)
+
+    def log(status, ref=None, note=None):
+        db.execute("""INSERT INTO einvoice_submissions (einvoice_id, mode, status, ref, note, submitted_by)
+                      VALUES (?, ?, ?, ?, ?, ?)""",
+                   (eid, mode, status, ref, note, g.user["id"] if g.get("user") else None))
+
+    if not url or not csid:
+        log("Not configured", note="ZATCA onboarding (CSID) is not complete")
+        return ("ZATCA clearance is not configured yet: after onboarding set ZATCA_API_URL and ZATCA_CSID. "
+                "The invoice stays Not sent.")
+    try:
+        req = urllib.request.Request(
+            f"{url.rstrip('/')}/invoices/{mode}/single", data=json.dumps(fatoora_payload(inv)).encode(),
+            headers={"Content-Type": "application/json", "Accept-Version": "V2", "Authorization": f"Basic {csid}"},
+            method="POST")
+        with urllib.request.urlopen(req, timeout=20) as res:
+            body = json.loads(res.read() or b"{}")
+        status = "Cleared" if mode == "clearance" else "Reported"
+        log(status, ref=str(body.get("clearanceStatus") or body.get("reportingStatus") or status))
+        return None
+    except (OSError, ValueError) as exc:  # network / response error: recorded and shown to the user
+        log("Error", note=str(exc)[:300])
+        return f"ZATCA submission failed: {str(exc)[:200]}"
+
+
+def latest_submissions(db, bill_id):
+    """{einvoice id: latest submission row} of a bill."""
+    return {r["einvoice_id"]: r for r in db.execute(
+        """SELECT s.* FROM einvoice_submissions s WHERE s.id = (SELECT MAX(x.id) FROM einvoice_submissions x
+             WHERE x.einvoice_id = s.einvoice_id) AND s.einvoice_id IN (SELECT id FROM einvoices WHERE bill_id = ?)""",
+        (bill_id,)).fetchall()}
 
 
 def chain_ok(db):

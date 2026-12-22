@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Home Healthcare") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Home Healthcare") }}</h1>
+    <p class="muted">{{ tr("Enrolled patients, their care plans and home visits.") }}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('homecare.visits') }}">{{ tr("Visit worklist") }}</a>
+    <a class="btn ghost" href="{{ url_for('homecare.route') }}">{{ tr("Visit route") }}</a>
+    {% if can('homecare', 'create') %}<a class="btn primary" href="{{ url_for('homecare.enrol') }}">{{ tr("New enrolment") }}</a>{% endif %}
+  </div>
+</div>
+
+<form class="toolbar" method="get">
+  <select name="status" aria-label="{{ tr('Status') }}">
+    {% for s in statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ tr(s) }} ({{ counts[s] }})</option>{% endfor %}
+  </select>
+  <input class="grow" type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search name, MRN or episode') }}" aria-label="{{ tr('Search') }}">
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Episode") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Care level") }}</th>
+      <th>{{ tr("Coordinator") }}</th><th>{{ tr("Enrolled") }}</th><th>{{ tr("Open visits") }}</th>
+      <th>{{ tr("Status") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('homecare.enrolment', eid=r.id) }}">{{ r.episode_no }}</a></td>
+        <td><strong>{{ r.patient_name }}</strong><div class="small muted">{{ r.mrn or '' }}</div></td>
+        <td>{{ tr(r.care_level) }}</td>
+        <td class="small">{{ r.coordinator_name or '–' }}</td>
+        <td class="small nowrap">{{ r.enrolled_at[:16] }}</td>
+        <td>{{ r.open_visits }}</td>
+        <td>{{ status_badge(r.status) }}</td>
+        <td><a class="btn small" href="{{ url_for('homecare.enrolment', eid=r.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8" class="muted">{{ tr("No home care enrolments.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

@@ -30,6 +30,30 @@ def get_invoice(db, iid):
     return x
 
 
+def create_service_invoice(db, vendor_id, supplier_invoice_no, invoice_date, amount, remarks, user_id):
+    """A supplier invoice for a service (an external dental lab, a workshop) without goods receipts.
+    Returns its id; the caller commits. Raises RuleError when the vendor or the details are invalid."""
+    from .errors import RuleError
+    v = db.execute("SELECT * FROM vendors WHERE id = ? AND active = 1", (vendor_id,)).fetchone() if vendor_id else None
+    if v is None:
+        raise RuleError("Choose an active vendor for the outside service.")
+    no = (supplier_invoice_no or "").strip()[:40]
+    amount = r2(amount or 0)
+    if not no or amount <= 0:
+        raise RuleError("The supplier invoice needs its number and a positive amount.")
+    if db.execute("""SELECT 1 FROM supplier_invoices WHERE vendor_id = ? AND supplier_invoice_no = ?
+                     AND status NOT IN ('Cancelled', 'Rejected')""", (vendor_id, no)).fetchone():
+        raise RuleError(f"Invoice {no} of {v['name']} is already booked.")
+    due = (date.fromisoformat(invoice_date) + timedelta(days=v["payment_terms_days"] or 0)).isoformat()
+    iid = db.execute("""INSERT INTO supplier_invoices (doc_no, vendor_id, supplier_invoice_no, invoice_date, due_date,
+                            grn_total, invoice_amount, returns_total, payable, remarks, created_by)
+                        VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?)""",
+                     (doc_no(db, "supplier_invoices", "doc_no", "SIN"), vendor_id, no, invoice_date, due,
+                      amount, amount, (remarks or "")[:500] or None, user_id)).lastrowid
+    audit("create", "supplier_invoice", iid, f"service {no}")
+    return iid
+
+
 def open_grns(db, vendor_id):
     return db.execute("""SELECT n.*, s.name AS store, p.po_no FROM grns n JOIN inv_stores s ON s.id = n.store_id
                          LEFT JOIN purchase_orders p ON p.id = n.po_id

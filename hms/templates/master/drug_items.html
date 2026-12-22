@@ -78,6 +78,7 @@
     <label>{{ tr("SFDA code") }} <span class="muted small">{{ tr("(medicines: SFDA drug code; devices: MDNR registration)") }}</span><input name="sfda_code" value="{{ current.sfda_code or '' }}" maxlength="40" class="mono"></label>
     <label>{{ tr("Reorder level") }} <input name="reorder_level" type="number" step="any" min="0" value="{{ current.reorder_level or '' }}" placeholder="{{ tr('0 = no alert') }}"></label>
     <label class="check"><input type="checkbox" name="track_expiry" value="1" {{ 'checked' if current.track_expiry }}> {{ tr("Batch and expiry required on receipt") }}</label>
+    <label class="check"><input type="checkbox" name="requires_cold" value="1" {{ 'checked' if current.requires_cold }}> {{ tr("Store and deliver cold (2–8 °C)") }}</label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active (can be ordered, prescribed and sold)") }}</label>
     <div class="form-actions">
       {% if iid %}<a class="btn ghost" href="{{ url_for('drugs.items', dose_id=dose_filter, type=type_filter or None, q=q or None) }}">{{ tr("Cancel") }}</a>{% endif %}

@@ -3,6 +3,7 @@
 (Personnel → Doctors) that appointments are booked against. Logins for employees are made in
 User Management."""
 import re
+from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -12,6 +13,7 @@ from .modules import CLINICIAN_TYPES, USER_TYPES, can, requires
 bp = Blueprint("employees", __name__, url_prefix="/employees")
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 FIELDS = ("full_name", "user_type", "employee_no", "designation", "phone", "email", "active")
+AUTHORITY_ROLES = ("Medical director", "Technical supervisor")
 
 
 def unlinked_doctors():
@@ -49,11 +51,23 @@ def read_form(form=None, prefix="", types=USER_TYPES):
         "designation": get("designation")[:80] or None,
         "phone": get("phone")[:20] or None,
         "email": get("email")[:120] or None,
+        "gender": get("gender") or None,
+        "authority_role": get("authority_role") or None,
+        "secondment_until": get("secondment_until") or None,
         "active": 1 if (f.get(prefix + "active") or prefix) else 0,  # inline new employees are active
     }
     errors = []
     if not data["full_name"]:
         errors.append("Employee full name is required." if prefix else "Full name is required.")
+    if data["gender"] not in (None, "", "Male", "Female"):
+        errors.append("Choose the employee gender (Male or Female).")
+    if data["authority_role"] not in (None, "") + AUTHORITY_ROLES:
+        errors.append("Choose the authority role (Medical director or Technical supervisor) or leave it empty.")
+    if data["secondment_until"]:
+        try:
+            date.fromisoformat(data["secondment_until"])
+        except ValueError:
+            errors.append("Enter a valid secondment end date.")
     if data["user_type"] not in types:
         errors.append("Choose the employee type" + (f" ({' or '.join(types)})." if types != USER_TYPES else "."))
     if data["email"] and not EMAIL_RE.fullmatch(data["email"]):

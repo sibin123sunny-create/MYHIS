@@ -224,7 +224,8 @@ def _save(appt_id=None):
             audit("reschedule", "appointment", appt_id)
         else:
             cols = {"patient_id": patient_id, "doctor_id": doctor_id, "appt_date": day, "appt_time": time,
-                    "reason": reason, "created_by": g.user["id"], **guest}
+                    "reason": reason, "created_by": g.user["id"],
+                    "telemedicine": 1 if f.get("telemedicine") else 0, **guest}
             cur = db.execute(f"INSERT INTO appointments ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                              list(cols.values()))
             appt_id = cur.lastrowid
@@ -268,9 +269,32 @@ def create():
 @login_required
 def view(aid):
     a = get_appt(aid)
-    enc = get_db().execute("SELECT id, encounter_no, status FROM encounters WHERE appointment_id = ? "
-                           "ORDER BY id DESC LIMIT 1", (aid,)).fetchone()
-    return render_template("appointments/view.html", a=a, enc=enc, next_statuses=TRANSITIONS[a["status"]])
+    db = get_db()
+    enc = db.execute("SELECT id, encounter_no, status FROM encounters WHERE appointment_id = ? "
+                     "ORDER BY id DESC LIMIT 1", (aid,)).fetchone()
+    policies = db.execute("""SELECT * FROM patient_insurance WHERE patient_id = ? AND deleted = 0
+                             ORDER BY sort, id""", (a["patient_id"],)).fetchall() if a["patient_id"] else []
+    return render_template("appointments/view.html", a=a, enc=enc, next_statuses=TRANSITIONS[a["status"]],
+                           policies=policies)
+
+
+@bp.route("/<int:aid>/eligibility", methods=("POST",))
+@requires("ins_eligibility", "create")
+def check_eligibility(aid):
+    """Run the eligibility check of every policy now (NPHIES when switched on, else locally)."""
+    a = get_appt(aid)
+    if a["patient_id"] is None:
+        flash("Register the patient before checking eligibility.", "error")
+        return redirect(url_for("appointments.view", aid=aid))
+    db = get_db()
+    from .contracts import check_patient
+    results = check_patient(db, a["patient_id"])
+    db.commit()
+    for status, note in [x for x in results if x]:
+        flash(f"{status}: {note or ''}", "success" if status == "Eligible" else "warning")
+    if not results:
+        flash("The patient has no insurance policy to check.", "error")
+    return redirect(url_for("appointments.view", aid=aid))
 
 
 @bp.route("/<int:aid>/reschedule", methods=("GET", "POST"))
@@ -353,11 +377,14 @@ def set_status(aid):
 @bp.route("/<int:aid>/print")
 @requires("appointments", "print")
 def print_slip(aid):
-    """Printable appointment slip for the patient."""
+    """Printable appointment slip for the patient (with the telemedicine link once it is released)."""
     a = get_appt(aid)
+    db = get_db()
+    tm = db.execute("SELECT * FROM tm_sessions WHERE appointment_id = ? ORDER BY id DESC LIMIT 1",
+                    (aid,)).fetchone() if a["telemedicine"] else None
     audit("print", "appointment", aid)
-    get_db().commit()
-    return render_template("appointments/print.html", a=a)
+    db.commit()
+    return render_template("appointments/print.html", a=a, tm=tm)
 
 
 def link_patient(db, aid, pid):

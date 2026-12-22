@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr("Telemedicine session") }} {{ s.session_no }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ s.session_no }} {{ status_badge(s.status) }}</h1>
+    <p class="muted">{{ s.patient_name }} <span class="mono">· {{ s.mrn or '' }}</span> · {{ tr(s.mode) }} ·
+       {{ s.scheduled_at[:16] }}{% if s.doctor_name %} · {{ s.doctor_name }}{% endif %}</p>
+  </div>
+  <div class="actions">
+    <a class="btn ghost" href="{{ url_for('telemedicine.print_session', sid=s.id) }}">{{ tr("Print summary") }}</a>
+    <a class="btn ghost" href="{{ url_for('telemedicine.index') }}">{{ tr("Back to Telemedicine") }}</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2>{{ tr("Session details") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Patient") }}</dt><dd>{{ s.patient_name }} ({{ s.mrn or '–' }}){% if s.patient_phone %} · {{ s.patient_phone }}{% endif %}</dd>
+    <dt>{{ tr("Mode") }}</dt><dd>{{ tr(s.mode) }}</dd>
+    <dt>{{ tr("Scheduled") }}</dt><dd>{{ s.scheduled_at[:16] }}</dd>
+    <dt>{{ tr("Doctor") }}</dt><dd>{{ s.doctor_name or '–' }}</dd>
+    <dt>{{ tr("Reason") }}</dt><dd>{{ s.reason or '–' }}</dd>
+    <dt>{{ tr("Consent") }}</dt><dd>{% if s.consent_recorded %}{{ tr("Recorded") }} – {{ s.consent_by or '' }}{% else %}<span class="badge s-cancelled">{{ tr("Not recorded") }}</span>{% endif %}</dd>
+    <dt>{{ tr("Meeting link") }}</dt><dd>{% if s.meeting_link %}<a href="{{ s.meeting_link }}" rel="noopener noreferrer" target="_blank">{{ s.meeting_link }}</a>{% else %}–{% endif %}</dd>
+    <dt>{{ tr("Started") }}</dt><dd>{{ s.started_at or '–' }}</dd>
+    <dt>{{ tr("Ended") }}</dt><dd>{{ s.ended_at or '–' }}</dd>
+    <dt>{{ tr("Note") }}</dt><dd>{{ s.note or '–' }}</dd>
+    <dt>{{ tr("Recommendation") }}</dt><dd>{{ s.recommendation or '–' }}</dd>
+    <dt>{{ tr("Follow-up") }}</dt><dd>{{ s.follow_up or '–' }}</dd>
+  </dl>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Meeting link and payment") }}</h2>
+  <dl class="kv">
+    <dt>{{ tr("Visit") }}</dt>
+    <dd>{% if encounter %}<a href="{{ emr }}">{{ tr("Open the EMR chart") }}</a> · <span class="mono">{{ encounter.encounter_no }}</span>{% else %}{{ tr("Not checked in yet.") }}{% endif %}
+      {% if can('billing') %}· <a href="{{ url_for('billing.index', q=s.mrn or '') }}">{{ tr("Billing / finance") }}</a>{% endif %}</dd>
+    <dt>{{ tr("Patient due") }}</dt>
+    <dd>{% if due is not none %}{{ '%.2f'|format(due) }}{% else %}–{% endif %}{% if pay_note %} <span class="muted small">· {{ tr(pay_note) }}</span>{% endif %}</dd>
+    <dt>{{ tr("Meeting link") }}</dt>
+    <dd>{% if s.link_released_at %}<strong class="mono">{{ s.meeting_link }}</strong> <span class="badge s-completed">{{ tr("Released") }}</span>
+        {% elif s.meeting_link %}<span class="mono">{{ s.meeting_link }}</span> <span class="badge">{{ tr("Waiting for payment") }}</span>
+        {% else %}{{ tr("Not set.") }}{% endif %}</dd>
+  </dl>
+  {% if not s.link_released_at and can('telemedicine', 'edit') %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="link">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Meeting link (video tool)") }}</label><input name="meeting_link" maxlength="500" value="{{ s.meeting_link or '' }}" placeholder="https://"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Save link") }}</button></div>
+  </form>
+  {% endif %}
+  {% if messages %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Channel") }}</th><th>{{ tr("Recipient") }}</th><th>{{ tr("Message") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+    <tbody>{% for m in messages %}<tr><td>{{ m.channel }}</td><td>{{ m.recipient or '–' }}</td><td class="small">{{ m.text }}</td><td>{{ tr(m.status) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p class="small muted">{{ tr("The HIS has no SMS / WhatsApp gateway yet: messages wait as Queued. The appointment slip prints the link.") }}</p>
+  {% endif %}
+</section>
+
+{% if s.status in ('Scheduled', 'In progress') and can('telemedicine', 'edit') %}
+<section class="card">
+  <h2>{{ tr("Consultation") }}</h2>
+  {% if not s.consent_recorded %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="consent">
+    <div class="fgrid"><div class="fld span2"><label>{{ tr("Consent given by") }}</label><input name="consent_by" maxlength="120"></div></div>
+    <div class="form-actions"><button class="btn">{{ tr("Record consent") }}</button></div>
+  </form>
+  {% endif %}
+  {% if s.status == 'Scheduled' %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="start">
+    <div class="form-actions"><button class="btn primary">{{ tr("Start consultation") }}</button></div>
+  </form>
+  {% endif %}
+  <form method="post" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="action" value="end">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Consultation note") }}<b class="star">*</b></label><textarea name="note" rows="3" maxlength="2000">{{ s.note or '' }}</textarea></div>
+      <div class="fld span2"><label>{{ tr("Recommendation") }}</label><textarea name="recommendation" rows="2" maxlength="1000">{{ s.recommendation or '' }}</textarea></div>
+      <div class="fld"><label>{{ tr("Follow-up date") }}</label><input type="date" name="follow_up" value="{{ s.follow_up or '' }}"></div>
+    </div>
+    <div class="form-actions">
+      <button class="btn primary">{{ tr("End consultation") }}</button>
+      <button class="btn ghost" name="action" value="cancel" formnovalidate>{{ tr("Cancel session") }}</button>
+      <button class="btn ghost" name="action" value="noshow" formnovalidate>{{ tr("No show") }}</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Remote monitoring") }}</h2>
+  {% if can('telemedicine', 'edit') %}
+  <form method="post" action="{{ url_for('telemedicine.add_reading', sid=s.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Reading") }}</label>
+        <select name="parameter">{% for k, v in parameters.items() %}<option value="{{ k }}">{{ tr(k) }} ({{ v[0] }})</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Value") }}</label><input type="number" name="value" step="0.1" required></div>
+      <div class="fld"><label>{{ tr("Source") }}</label><input name="source" maxlength="120" placeholder="{{ tr('Device or Patient reported') }}"></div>
+    </div>
+    <div class="form-actions"><button class="btn">{{ tr("Record reading") }}</button></div>
+  </form>
+  {% endif %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Reading") }}</th><th class="right">{{ tr("Value") }}</th>
+      <th>{{ tr("Source") }}</th><th>{{ tr("Alert") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>
+    {% for r in readings %}
+      <tr><td class="nowrap small">{{ r.read_at[:16] }}</td><td>{{ tr(r.parameter) }}</td>
+        <td class="right">{{ r.value }} {{ parameters[r.parameter][0] if r.parameter in parameters else '' }}</td>
+        <td class="small">{{ r.source or '–' }}</td>
+        <td>{% if r.alert %}<span class="badge s-cancelled">{{ tr("Alert") }}</span> <span class="small">{{ r.alert_reason or '' }}</span>{% else %}<span class="badge s-completed">{{ tr("OK") }}</span>{% endif %}</td>
+        <td class="small">{{ r.by_name or '–' }}</td></tr>
+    {% else %}
+      <tr><td colspan="6" class="muted">{{ tr("No readings yet.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

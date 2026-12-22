@@ -15,6 +15,11 @@
   <dt>{{ bi("Reason") }}</dt><dd>{{ a.reason or '—' }}</dd>
   <dt>{{ bi("Status") }}</dt><dd>{{ bi(a.status) }}</dd>
   <dt>{{ bi("Consultation fee") }}</dt><dd>{{ '%.2f'|format(a.consultation_fee) }}</dd>
+  {% if a.telemedicine %}
+  <dt>{{ bi("Telemedicine") }}</dt>
+  <dd>{% if tm and tm.link_released_at %}<strong>{{ bi("Join online") }}:</strong> <span class="mono">{{ tm.meeting_link }}</span>
+      {% else %}{{ bi("Video / phone consultation – the meeting link is given after payment at the front desk.") }}{% endif %}</dd>
+  {% endif %}
 </dl>
 <div class="foot">{{ bi("Please arrive 15 minutes before your appointment time and bring this slip.") }}</div>
 {% endblock %}

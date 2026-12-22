@@ -1,3 +1,4 @@
+import json
 import re
 from datetime import date, datetime, timedelta
 
@@ -1936,6 +1937,9 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
     assert client.get("/emr/icd10?q=j069").get_json()["results"][0]["code"] == "J06.9"
     assert client.get("/emr/icd10").get_json() == {"frequent": True, "results": []}
     t = token(client, f"/emr/patient/{pid}?eid={eid}")
+    with app.app_context():
+        get_db().execute("UPDATE icd10_codes SET snomed_code = '54150009' WHERE code = 'J06.9'")
+        get_db().commit()
     r = client.post(f"/emr/encounter/{eid}/notes", data={
         "_csrf": t, "entry": "1", "notes": "Throat congested.",
         "cc_id": [cc["Fever"], cc["Cough"], cc["Fever"], "999"], "cc_dur": ["3", "", "1", "1"],
@@ -1947,9 +1951,10 @@ def test_emr_entry_complaints_and_icd10_diagnoses(client, app):
         db = get_db()
         e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
         assert e["chief_complaint"] == "Fever (3 Days), Cough; worse at night"
-        dx = db.execute("SELECT code, dx_type, certainty, remark FROM encounter_diagnoses WHERE encounter_id = ? "
+        dx = db.execute("SELECT code, dx_type, certainty, remark, snomed_code FROM encounter_diagnoses WHERE encounter_id = ? "
                         "ORDER BY sort_order", (eid,)).fetchall()
-        assert [tuple(d) for d in dx] == [("R50.9", "Secondary", "Final", None), ("J06.9", "Primary", "Provisional", "viral")]
+        assert [tuple(d)[:4] for d in dx] == [("R50.9", "Secondary", "Final", None), ("J06.9", "Primary", "Provisional", "viral")]
+        assert dx[1]["snomed_code"] == "54150009"  # SNOMED CT copied with the diagnosis
     # the most used codes are offered before typing; the prescription and visits show the diagnosis
     assert [r["code"] for r in client.get("/emr/icd10").get_json()["results"]] == ["J06.9", "R50.9"] or \
         {r["code"] for r in client.get("/emr/icd10").get_json()["results"]} == {"J06.9", "R50.9"}
@@ -2007,9 +2012,10 @@ def test_service_master_categories_subcategories_and_department_mapping(client, 
                                                            category_id=cat["Laboratory"], subcategory_id=xray, price="10")
     assert "Price: a number" in post("/master/services/", code="L100", name="X", category_id=cat["Laboratory"], price="-5")
     assert "L100 Prothrombin Time saved" in post("/master/services/", code="l100", name="Prothrombin Time",
-                                                 category_id=cat["Laboratory"], price="300")
+                                                 category_id=cat["Laboratory"], price="300", loinc_code="5892-0")
     with app.app_context():
         db = get_db()
+        assert db.execute("SELECT loinc_code FROM services WHERE code = 'L100'").fetchone()[0] == "5892-0"
         sub = db.execute("SELECT id FROM service_subcategories WHERE name = 'Coagulation'").fetchone()[0]
         sid = db.execute("SELECT id FROM services WHERE code = 'L100'").fetchone()[0]
     post(f"/master/services/{sid}", code="L100", name="Prothrombin Time", category_id=cat["Laboratory"],
@@ -7097,11 +7103,14 @@ def test_dental_images_external_labs_and_costs(client, app):
                                        content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
     assert "Choose the image type" in up("x.png")
     assert "DICOM files need a PACS" in up("study.dcm", kind="OPG")
-    assert "IOPA X-ray added for teeth 36" in up("iopa.png", kind="IOPA X-ray", teeth="36", notes="Periapical lesion")
+    assert "IOPA X-ray added for teeth 36" in up("iopa.png", kind="IOPA X-ray", teeth="36", notes="Periapical lesion",
+                                                pacs_url="https://pacs.example/study/1")
+    assert "must start with http" in up("x2.png", kind="IOPA X-ray", pacs_url="javascript:alert(1)")
     with app.app_context():
         iid = get_db().execute("SELECT id FROM dental_images WHERE patient_id = ?", (pid,)).fetchone()[0]
     page = client.get(f"/dental/patient/{pid}?eid={eid}").get_data(as_text=True)
     assert "IOPA X-ray" in page and f"/dental/image/{iid}" in page
+    assert "PACS viewer" in page and "https://pacs.example/study/1" in page
     assert client.get(f"/dental/image/{iid}").data == b"\x89PNG\r\n\x1a\nNG fake"
     r = client.post(f"/dental/image/{iid}/delete", data={"_csrf": t, "eid": eid}, follow_redirects=True).get_data(as_text=True)
     assert "can be restored from Deleted Records" in r
@@ -7145,6 +7154,14 @@ def test_dental_images_external_labs_and_costs(client, app):
         tid = get_db().execute("SELECT id FROM dental_lab_tryins WHERE order_id = ?", (ext,)).fetchone()[0]
     client.post(f"/dental/lab/{ext}/tryin/{tid}", data={"_csrf": t, "result": "Approved"})
     assert "Received back" in lab(ext, "receive-back", actual_cost="5800", note="INV-77")
+    with app.app_context():
+        db = get_db()
+        o = db.execute("SELECT supplier_invoice_id FROM dental_lab_orders WHERE id = ?", (ext,)).fetchone()
+        inv = db.execute("SELECT * FROM supplier_invoices WHERE id = ?", (o["supplier_invoice_id"],)).fetchone()
+        assert inv and inv["vendor_id"] == vid and inv["payable"] == 5800 and inv["status"] == "Pending"
+        assert inv["supplier_invoice_no"] == db.execute("SELECT 'DLAB-' || order_no FROM dental_lab_orders WHERE id = ?",
+                                                        (ext,)).fetchone()[0]
+    assert "Open the supplier invoice in Payables" in client.get(f"/service/dental-lab/{ext}").get_data(as_text=True)
     assert "Finished work sent" in lab(ext, "dispatch")
     # the in-house case keeps the technician rule; its actual cost is entered at dispatch
     with app.app_context():
@@ -7556,6 +7573,25 @@ def test_merge_covers_every_patient_column(app):
     assert found - handled == set(), "decide how these merge and add them to merge.MOVE"
 
 
+def test_merge_candidates_list(client, app):
+    """Track B: the merge page lists possible duplicates already on file (same name + birth date + phone)."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        ids = []
+        for mrn in ("CAND-1", "CAND-2"):
+            ids.append(db.execute("""INSERT INTO patients (mrn, full_name, phone, date_of_birth, gender)
+                                     VALUES (?, 'Nora Ali', '9811110101', '1990-05-01', 'Female')""", (mrn,)).lastrowid)
+        db.commit()
+    page = client.get("/patients/merge/").get_data(as_text=True)
+    with app.app_context():
+        from hms.merge import candidates
+        groups = candidates(get_db())
+    assert groups, "the candidate groups are empty"
+    assert "Possible duplicates on file" in page and "CAND-1" in page and "CAND-2" in page
+    assert f"keep={ids[0]}" in page and f"dup={ids[1]}" in page
+
+
 def test_merge_unknown_er_patient_into_registered_record(client, app):
     login(client)
     with app.app_context():
@@ -7616,6 +7652,21 @@ def test_merge_unknown_er_patient_into_registered_record(client, app):
     assert "merged into another patient" in client.post("/master/deleted/restore", data={"_csrf": rt, "kind": "patient", "id": unk["id"]},
                                                follow_redirects=True).get_data(as_text=True)
     assert "already merged" in client.get(f"/patients/merge/?keep={reg['id']}&dup={unk['id']}").get_data(as_text=True)
+    # undo on screen: the moved rows go back, the duplicate reopens, and it is logged
+    with app.app_context():
+        mid = get_db().execute("SELECT id FROM patient_merges ORDER BY id DESC LIMIT 1").fetchone()[0]
+    r = client.post(f"/patients/merge/{mid}/undo", data={"_csrf": mt2, "reason": "Wrong patient picked"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Merge undone" in r
+    with app.app_context():
+        db = get_db()
+        d = db.execute("SELECT * FROM patients WHERE id = ?", (unk["id"],)).fetchone()
+        assert d["deleted"] == 0 and d["merged_into_id"] is None
+        assert db.execute("SELECT COUNT(*) FROM encounters WHERE patient_id = ?", (unk["id"],)).fetchone()[0] == 1
+        lg = db.execute("SELECT * FROM patient_merges WHERE id = ?", (mid,)).fetchone()
+        assert lg["undone_at"] and lg["undo_note"] == "Wrong patient picked"
+    assert "already undone" in client.post(f"/patients/merge/{mid}/undo", data={"_csrf": mt2, "reason": "Again"},
+                                           follow_redirects=True).get_data(as_text=True)
 
 
 def test_merge_refusals(client, app):
@@ -7992,6 +8043,31 @@ def ot_through_theatre(client, app, rid, procedures, minutes=110):
     post("sign_out", counts="correct", out_of_room_at=at(minutes), **{k: "1" for k in ("recorded", "specimens", "equipment", "recovery")})
 
 
+def test_ot_operation_note_print_and_specimen_order(client, app):
+    """OT Track B: the operation note prints, and a specimen is sent to histopathology as a billed lab order."""
+    login(client)
+    rid = ot_ready_request(client, app)
+    ot_through_theatre(client, app, rid, [("S001", "N/A")], minutes=90)
+    r = client.get(f"/ot/case/{rid}/note/print")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert "Operation note" in body and "Appendectomy" in body
+    with app.app_context():
+        db = get_db()
+        hp = db.execute("""SELECT v.id FROM services v JOIN service_subcategories sc ON sc.id = v.subcategory_id
+                           WHERE v.code = 'HP02'""").fetchone()["id"]
+        enc = db.execute("SELECT encounter_id FROM ot_requests WHERE id = ?", (rid,)).fetchone()["encounter_id"]
+    t = token(client, f"/ot/case/{rid}")
+    r = client.post(f"/ot/case/{rid}/specimen", data={"_csrf": t, "service_id": hp, "site": "Appendix"},
+                    follow_redirects=True)
+    assert "ordered" in r.get_data(as_text=True)
+    with app.app_context():
+        o = get_db().execute("""SELECT o.* FROM service_orders o JOIN services v ON v.id = o.service_id
+                               WHERE o.encounter_id = ? AND v.code = 'HP02' ORDER BY o.id DESC LIMIT 1""",
+                            (enc,)).fetchone()
+        assert o and o["bill_id"] and o["note"] and "Appendix" in o["note"]
+
+
 def test_ot_final_charge_items_and_reports(client, app):
     login(client)
     rid = ot_ready_request(client, app)
@@ -8280,6 +8356,7 @@ def test_insurance_claims_submission_reconciliation_and_guards(client, app):
     r_clm = client.post("/insurance/claims/new?pid=1",
                         data={"_csrf": ct, "insurance_id": str(ins_id), "preauth_id": str(pa_id),
                               "diagnosis_codes": "E11.9 Type 2 diabetes", "bill_id": [str(b_cons["id"]), str(b_svc["id"])],
+                              "drg_code": "K60B", "drg_description": "Diabetes", "mdc": "11", "drg_weight": "0.9876",
                               f"claimed_{b_cons['id']}": f"{cons_rem:.2f}",
                               f"claimed_{b_svc['id']}": f"{svc_rem:.2f}",
                               "action": "submit", "submission_ref": "BATCH-01",
@@ -8290,6 +8367,7 @@ def test_insurance_claims_submission_reconciliation_and_guards(client, app):
         clm = get_db().execute("SELECT * FROM insurance_claims ORDER BY id DESC LIMIT 1").fetchone()
         cb_map = {x["bill_id"]: x for x in get_db().execute("SELECT * FROM insurance_claim_bills WHERE claim_id = ?", (clm["id"],))}
     assert clm["status"] == "Submitted" and clm["approval_no"] == "APP-500"
+    assert (clm["drg_code"], clm["mdc"], clm["drg_weight"]) == ("K60B", "11", 0.9876)
     assert abs(clm["total_claimed"] - (cons_rem + svc_rem)) < 0.01
 
     # guard: cannot put the same bill on a second active claim, and cannot cancel a claimed bill
@@ -8622,6 +8700,71 @@ def test_ot_surgery_package_not_used_for_several_or_bilateral(client, app):
     assert one["total"] == 48000 and one["lines"][0]["part"] == "package" and "Left" in one["lines"][0]["description"]
 
 
+def test_ot_surgery_package_multi_bilateral_room_and_stay(client, app):
+    """OT Track B: a package can cover several procedures, both sides, one room category and stay days."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        svc = {r["code"]: r["id"] for r in db.execute("SELECT id, code FROM services WHERE code IN ('S001', 'S002')")}
+        room = db.execute("SELECT id, name FROM ip_bed_categories ORDER BY id LIMIT 1").fetchone()
+    r = new_price_list(client, name="ACME Corporate 2026", payer_type="Corporate")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    set_prices(client, lid, "surgery", {svc["S001"]: "55000", svc["S002"]: "48000"})
+    # the packages now cover several procedures, both sides, one room category and stay days
+    t = token(client, f"/master/price-lists/{lid}?tab=surgery")
+    client.post(f"/master/price-lists/{lid}/prices", data={
+        "_csrf": t, "tab": "surgery",
+        f"stay_{svc['S001']}": "3", f"multi_{svc['S001']}": "1", f"bilat_{svc['S001']}": "1",
+        f"room_{svc['S001']}": str(room["id"]),
+        f"stay_{svc['S002']}": "1", f"multi_{svc['S002']}": "1", f"room_{svc['S002']}": str(room["id"])},
+        follow_redirects=True)
+    with app.app_context():
+        pkg = get_db().execute("SELECT * FROM price_list_surgery_packages WHERE list_id = ? AND service_id = ?",
+                               (lid, svc["S001"])).fetchone()
+        assert (pkg["stay_days"], pkg["multi_procedures"], pkg["bilateral"], pkg["room_category_id"]) == \
+               (3, 1, 1, room["id"])
+    from hms.ot_tariff import compute
+    with app.app_context():
+        db = get_db()
+        pl = db.execute("SELECT * FROM price_lists WHERE id = ?", (lid,)).fetchone()
+        s1 = db.execute("SELECT * FROM services WHERE id = ?", (svc["S001"],)).fetchone()
+        s2 = db.execute("SELECT * FROM services WHERE id = ?", (svc["S002"],)).fetchone()
+        rc = db.execute("SELECT * FROM ip_bed_categories WHERE id = ?", (room["id"],)).fetchone()
+        both = compute(db, [(s1, "N/A"), (s2, "Right")], price_list=pl, room_category=rc)
+        bilateral = compute(db, [(s1, "Bilateral")], price_list=pl, room_category=rc)
+        other_room = compute(db, [(s1, "N/A"), (s2, "Right")], price_list=pl)
+    assert both["lines"][0]["part"] == "package" and both["total"] == 55000
+    assert both["snapshot"]["package"]["stay_days"] == 3 and "3 stay days included" in both["lines"][0]["description"]
+    assert bilateral["lines"][0]["part"] == "package" and bilateral["total"] == 55000
+    assert other_room["lines"][0]["part"] != "package"
+
+
+def test_price_list_consultation_fee_and_bed_charge(client, app):
+    """Track B: a payer price list prices the consultation (per encounter type) and the bed day (per category)."""
+    login(client)
+    r = new_price_list(client, name="ACME Insurance 2026", payer_type="Insurance")
+    lid = int(r.headers["Location"].rstrip("/").rsplit("/", 1)[1])
+    with app.app_context():
+        db = get_db()
+        et = db.execute("SELECT id, name FROM encounter_types ORDER BY id LIMIT 1").fetchone()
+        bed = db.execute("SELECT id, name FROM ip_bed_categories ORDER BY id LIMIT 1").fetchone()
+    set_prices(client, lid, "consultations", {et["id"]: "250"})
+    set_prices(client, lid, "beds", {bed["id"]: "150"})
+    assert "Consultation fees (1)" in client.get(f"/master/price-lists/{lid}?tab=consultations").get_data(as_text=True)
+    assert "Bed charges (1)" in client.get(f"/master/price-lists/{lid}?tab=beds").get_data(as_text=True)
+    from hms.billing import consultation_line
+    from hms.price_lists import bed_rate
+    with app.app_context():
+        db = get_db()
+        e = {"payer_type": "Insurance", "insurance_id": None, "encounter_type_id": et["id"],
+             "encounter_type_name": et["name"], "encounter_type": "OP", "visit_type": "New",
+             "doctor_id": db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()[0]}
+        pl = db.execute("SELECT * FROM price_lists WHERE id = ?", (lid,)).fetchone()
+        desc, fee = consultation_line(db, e)
+        assert fee == 250 and et["name"] in desc
+        assert bed_rate(db, pl, bed["name"]) == 150
+
+
 # ---------------- patient identifiers and practitioner licences (plan phase 45) ----------------
 def mpi_iqama(body8):
     """A valid Iqama number: 2 + eight digits + the Luhn check digit."""
@@ -8942,6 +9085,31 @@ def test_two_step_sign_in(client, app):
     assert "Sign in again" in client.get("/login/verify", follow_redirects=True).get_data(as_text=True)
 
 
+def test_two_step_recovery_codes(client, app):
+    """Track B: the recovery codes shown at enrolment sign in once each, instead of the app code."""
+    import re
+    login(client)
+    client.get("/account/two-step")
+    with client.session_transaction() as s:
+        secret = s["mfa_new_secret"]
+    t = token(client, "/account")
+    body = client.post("/account/two-step", data={"_csrf": t, "code": nca_code(secret)},
+                       follow_redirects=True).get_data(as_text=True)
+    found = re.search(r"recovery codes \(each works once\): ([A-F0-9, ]+)", body)
+    assert found, body[-800:]
+    code = found.group(1).split(",")[0].strip()
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    client.post("/login", data={"_csrf": token(client), "username": "admin", "password": "admin-pass-123"})
+    r = client.post("/login/verify", data={"_csrf": token(client, "/login/verify"), "code": code})
+    assert r.status_code == 302 and client.get("/patients/").status_code == 200
+    # each code works once
+    client.post("/logout", data={"_csrf": token(client, "/account")})
+    client.post("/login", data={"_csrf": token(client), "username": "admin", "password": "admin-pass-123"})
+    r = client.post("/login/verify", data={"_csrf": token(client, "/login/verify"), "code": code},
+                    follow_redirects=True)
+    assert "That code is not right" in r.get_data(as_text=True)
+
+
 def test_two_step_policy_enrolment_and_admin_reset(client, app):
     login(client)
     uid = lab_login(app, "nurse1", [("patients", "view")], "Nurse One")
@@ -9183,6 +9351,136 @@ def test_einvoice_issue_chain_qr_lock_and_credit_note(client, app):
     page = client.get(f"/billing/{bid}/print").get_data(as_text=True)
     assert "فاتورة ضريبية مبسطة" in page and "300000000000003" in page and "QR:" in page
     assert "intact: 3 documents" in client.get("/master/e-invoicing/?verify=1").get_data(as_text=True)
+
+
+def test_einvoice_split_share_invoices_and_partial_credit(client, app):
+    """P1: the patient share is invoiced Simplified and the insurer share Standard (reconciling to the bill), and a
+    partial credit note can be issued against a live invoice."""
+    login(client)
+    assert "Bills can now be issued as tax invoices" in zat_enable(client)
+    bid = zat_bill_of_appt(client, app, 1)
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+        db.execute("UPDATE bills SET patient_share = 30 WHERE id = ?", (bid,))
+        db.commit()
+        b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+    # patient share: Simplified
+    assert "Tax invoice TIN" in zat_issue(client, bid, portion="Patient")
+    # insurer share: Standard needs the buyer details
+    assert "needs the buyer" in zat_issue(client, bid, portion="Insurer")
+    assert "Tax invoice TIN" in zat_issue(client, bid, portion="Insurer", buyer_name="Gulf Insurance",
+                                        buyer_vat="310000000000003", buyer_address="Riyadh")
+    # the whole bill can no longer be invoiced, and no portion is issued twice
+    assert "already has a tax invoice" in zat_issue(client, bid)
+    assert "already has a tax invoice" in zat_issue(client, bid, portion="Patient")
+    with app.app_context():
+        db = get_db()
+        invs = {x["portion"]: x for x in db.execute("SELECT * FROM einvoices WHERE bill_id = ?", (bid,))}
+        pt, ins = json.loads(invs["Patient"]["totals"]), json.loads(invs["Insurer"]["totals"])
+        assert invs["Patient"]["kind"] == "Simplified" and invs["Insurer"]["kind"] == "Standard"
+        assert round(pt["payable"] + ins["payable"], 2) == b["net"]
+    # a partial credit note against the patient invoice
+    t = token(client, f"/billing/{bid}")
+    r = client.post(f"/billing/{bid}/einvoice/credit", data={"_csrf": t, "amount": "10", "reason": "Teleconsult not done"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Credit note CRN" in r
+    with app.app_context():
+        db = get_db()
+        cn = db.execute("SELECT * FROM einvoices WHERE doc_type = '381' ORDER BY id DESC LIMIT 1").fetchone()
+        assert json.loads(cn["totals"])["payable"] == 10 and cn["ref_einvoice_id"] == invs["Patient"]["id"]
+        assert cn["reason"] == "Teleconsult not done"
+
+
+def test_payment_links_fatoora_submit_and_nafath(client, app):
+    """P2 in-house parts: a mada payment link is closed by the payment, the Fatoora payload is exact while
+    submission waits for onboarding, and a Nafath request records its outcome."""
+    import base64
+    login(client)
+    assert "Bills can now be issued as tax invoices" in zat_enable(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        bid = db.execute('SELECT id FROM bills WHERE encounter_id = ?', (eid,)).fetchone()['id']
+        pid = db.execute('SELECT patient_id FROM encounters WHERE id = ?', (eid,)).fetchone()[0]
+        bal = db.execute('SELECT net - paid FROM bills WHERE id = ?', (bid,)).fetchone()[0]
+    # a payment link can be cancelled ...
+    t = token(client, f'/billing/{bid}')
+    r = client.post(f'/billing/{bid}/payment-link', data={'_csrf': t, 'amount': '10', 'channel': 'mada',
+                                                          'phone': '0500000000'}, follow_redirects=True)
+    assert 'Payment link PL' in r.get_data(as_text=True)
+    with app.app_context():
+        lid = get_db().execute('SELECT id FROM payment_links ORDER BY id DESC LIMIT 1').fetchone()['id']
+    client.post(f'/billing/payment-link/{lid}/cancel', data={'_csrf': t}, follow_redirects=True)
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM payment_links WHERE id = ?', (lid,)).fetchone()[0] == 'Cancelled'
+    # ... and a payment on the bill closes the pending one
+    r = client.post(f'/billing/{bid}/payment-link', data={'_csrf': t, 'amount': f'{bal:.2f}', 'channel': 'Apple Pay'},
+                    follow_redirects=True)
+    assert 'Payment link PL' in r.get_data(as_text=True)
+    with app.app_context():
+        lid2 = get_db().execute('SELECT id FROM payment_links ORDER BY id DESC LIMIT 1').fetchone()['id']
+    client.post(f'/billing/{bid}/pay', data={'_csrf': t, 'amount': f'{bal:.2f}', 'mode': 'mada'})
+    with app.app_context():
+        l2 = get_db().execute('SELECT * FROM payment_links WHERE id = ?', (lid2,)).fetchone()
+        assert l2['status'] == 'Paid' and l2['payment_id']
+    # Fatoora: the payload is the invoice exactly; submission without onboarding records why
+    zat_issue(client, bid)
+    with app.app_context():
+        inv = get_db().execute('SELECT * FROM einvoices ORDER BY id DESC LIMIT 1').fetchone()
+        from hms.einvoice import fatoora_payload
+        payload = fatoora_payload(inv)
+        assert set(payload) == {'invoiceHash', 'uuid', 'invoice'}
+        assert base64.b64decode(payload['invoice']).decode() == inv['xml'] and payload['uuid'] == inv['uuid']
+    r = client.post(f'/billing/einvoice/{inv["id"]}/submit', data={'_csrf': t}, follow_redirects=True)
+    assert 'not configured' in r.get_data(as_text=True)
+    with app.app_context():
+        sub = get_db().execute('SELECT * FROM einvoice_submissions WHERE einvoice_id = ? ORDER BY id DESC LIMIT 1',
+                               (inv['id'],)).fetchone()
+        assert sub['status'] == 'Not configured' and sub['mode'] == 'reporting'
+    # Nafath: request then record the outcome
+    t = token(client, f'/patients/{pid}')
+    r = client.post(f'/patients/{pid}/nafath', data={'_csrf': t, 'purpose': 'Home care consent'},
+                    follow_redirects=True)
+    assert 'Nafath request NAF' in r.get_data(as_text=True)
+    with app.app_context():
+        nid = get_db().execute('SELECT id FROM nafath_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
+    client.post(f'/patients/nafath/{nid}/outcome', data={'_csrf': t, 'status': 'Verified', 'note': 'Seen in the app'},
+                follow_redirects=True)
+    with app.app_context():
+        n = get_db().execute('SELECT * FROM nafath_requests WHERE id = ?', (nid,)).fetchone()
+        assert n['status'] == 'Verified' and n['completed_by']
+    r = client.post(f'/patients/nafath/{nid}/outcome', data={'_csrf': t, 'status': 'Rejected'},
+                    follow_redirects=True)
+    assert 'already Verified' in r.get_data(as_text=True)
+
+
+def test_pharmacy_dispense_queues_sfda_rsd_events(client, app):
+    """P2: a dispensed line queues its SFDA RSD event (Queued with a GTIN, Not applicable without one)."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        store = db.execute("SELECT id FROM inv_stores WHERE store_type = 'Main' ORDER BY id LIMIT 1").fetchone()['id']
+        item = db.execute("""INSERT INTO drug_items (brand_name, item_type, barcode, active)
+                             VALUES ('RSD Test Med', 'Medicine', '06280123456789', 1)""").lastrowid
+        plain = db.execute("""INSERT INTO drug_items (brand_name, item_type, active)
+                              VALUES ('RSD No GTIN', 'Medicine', 1)""").lastrowid
+        batch = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty)
+                              VALUES (?, ?, 'B-1', '2030-01-01', 10)""", (store, item)).lastrowid
+        batch2 = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty)
+                               VALUES (?, ?, 'B-2', '2030-01-01', 10)""", (store, plain)).lastrowid
+        bid = db.execute("""INSERT INTO bills (bill_no, patient_id, net, status, bill_type, created_by)
+                            VALUES ('PHM-T-1', 1, 10, 'Unpaid', 'Pharmacy', 1)""").lastrowid
+        line = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
+                             VALUES (?, 'medicine', 'RSD Test Med', 2, 5, 10)""", (bid,)).lastrowid
+        from hms.pharmacy import queue_rsd
+        i = db.execute('SELECT * FROM drug_items WHERE id = ?', (item,)).fetchone()
+        queue_rsd(db, line, i, [(batch, 2)])
+        queue_rsd(db, line, db.execute('SELECT * FROM drug_items WHERE id = ?', (plain,)).fetchone(), [(batch2, 1)])
+        db.commit()
+        rows = db.execute('SELECT * FROM rsd_events ORDER BY id').fetchall()
+        assert (rows[0]['gtin'], rows[0]['status'], rows[0]['qty'], rows[0]['batch_no']) == ('06280123456789', 'Queued', 2, 'B-1')
+        assert rows[1]['status'] == 'Not applicable'
 
 
 def test_einvoice_vat_categories_citizen_medicine_and_discount(client, app):
@@ -19371,6 +19669,292 @@ def test_ambulance_reports_and_kpis(client, app):
     assert 'Times' in text and 'Fleet' in text and 'Crew' in text
     pr = client.get('/ambulance/reports/print')
     assert pr.status_code == 200 and 'Ambulance reports' in pr.get_data(as_text=True)
+
+
+def test_homecare_enrolment_plan_visits_and_discharge(client, app):
+    """HHC-1: consent is required, the plan and visits are recorded, NEWS2 flags a deteriorating patient, and
+    discharge closes the plan and stops new visits."""
+    login(client)
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()['id']
+    t = token(client, f'/homecare/new?patient_id={pid}')
+    r = client.post(f'/homecare/new?patient_id={pid}', data={
+        '_csrf': t, 'patient_id': pid, 'care_level': 'Skilled nursing', 'address': 'King Fahd Rd',
+        'consent_by': 'Son'}, follow_redirects=True)
+    assert 'signed consent' in r.get_data(as_text=True)
+    r = client.post(f'/homecare/new?patient_id={pid}', data={
+        '_csrf': t, 'patient_id': pid, 'care_level': 'Skilled nursing', 'address': 'King Fahd Rd',
+        'consent_signed': '1', 'consent_by': 'Son', 'consent_relation': 'Family',
+        'consent_method': 'In person', 'guardian_id_no': '1234567890',
+        'preferred_clinician_gender': 'Female'}, follow_redirects=True)
+    assert 'opened' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        h = db.execute('SELECT * FROM hc_enrolments ORDER BY id DESC LIMIT 1').fetchone()
+        eid = h['id']
+        assert h['consent_signed'] == 1 and h['episode_no'].startswith('HHC')
+    assert h['episode_no'] in client.get('/homecare/').get_data(as_text=True)
+    t = token(client, f'/homecare/{eid}')
+    client.post(f'/homecare/{eid}/plan', data={'_csrf': t, 'goal': 'Wound dressing', 'frequency_per_week': '2',
+                                              'start_date': '2026-12-22'}, follow_redirects=True)
+    r = client.post(f'/homecare/{eid}/visit', data={'_csrf': t, 'kind': 'Nurse', 'scheduled_at': '2026-12-22T10:00'},
+                    follow_redirects=True)
+    assert 'scheduled' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT * FROM hc_care_plans WHERE enrolment_id = ? AND active = 1', (eid,)).fetchone()
+        vid = db.execute('SELECT id FROM hc_visits WHERE enrolment_id = ?', (eid,)).fetchone()['id']
+    assert 'HCV' in client.get('/homecare/visits?date=2026-12-22').get_data(as_text=True)
+    # check in, then complete with abnormal vitals: NEWS2 12 High
+    t = token(client, f'/homecare/visit/{vid}')
+    client.post(f'/homecare/visit/{vid}', data={'_csrf': t, 'action': 'checkin'}, follow_redirects=True)
+    r = client.post(f'/homecare/visit/{vid}', data={
+        '_csrf': t, 'action': 'complete', 'resp_rate': '22', 'spo2': '90', 'oxygen': 'Oxygen', 'bp_systolic': '95',
+        'bp_diastolic': '60', 'pulse': '120', 'consciousness': 'Alert', 'temperature': '38.5',
+        'note': 'Wound cleaned; patient febrile, advised ER.'}, follow_redirects=True)
+    assert 'NEWS2 12 High' in r.get_data(as_text=True)
+    with app.app_context():
+        v = get_db().execute('SELECT * FROM hc_visits WHERE id = ?', (vid,)).fetchone()
+        assert v['status'] == 'Completed' and v['news2_risk'] == 'High'
+    # NEWS2 High escalates: the enrolment is held for possible hospitalization, then resumed and discharged
+    with app.app_context():
+        h2 = get_db().execute('SELECT status, hold_reason FROM hc_enrolments WHERE id = ?', (eid,)).fetchone()
+        assert h2['status'] == 'On hold' and 'NEWS2 12 High' in h2['hold_reason']
+    t = token(client, f'/homecare/{eid}')
+    client.post(f'/homecare/{eid}/status', data={'_csrf': t, 'status': 'Active'}, follow_redirects=True)
+    client.post(f'/homecare/{eid}/visit', data={'_csrf': t, 'kind': 'Doctor', 'scheduled_at': '2026-12-23T09:00'},
+                follow_redirects=True)
+    r = client.post(f'/homecare/{eid}/status', data={'_csrf': t, 'status': 'Discharged', 'reason': 'Goals met'},
+                    follow_redirects=True)
+    assert 'Discharged' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM hc_enrolments WHERE id = ?', (eid,)).fetchone()[0] == 'Discharged'
+        assert db.execute("SELECT COUNT(*) FROM hc_care_plans WHERE enrolment_id = ? AND active = 1",
+                          (eid,)).fetchone()[0] == 0
+        assert db.execute("SELECT COUNT(*) FROM hc_visits WHERE enrolment_id = ? AND status = 'Scheduled'",
+                          (eid,)).fetchone()[0] == 0
+    r = client.post(f'/homecare/{eid}/visit', data={'_csrf': t, 'kind': 'Nurse', 'scheduled_at': '2026-12-24T10:00'},
+                    follow_redirects=True)
+    assert 'discharged enrolment' in r.get_data(as_text=True)
+    assert client.get(f'/homecare/{eid}/print').status_code == 200
+
+
+def test_homecare_pharmacy_delivery_prepayment_and_failed_reversal(client, app):
+    """HHC-3: a delivery can't be dispatched on an unpaid invoice, cash is collected at the door, and a failed
+    delivery reverses the invoice (cancelled, refunded, stock returned)."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        eid = db.execute("""INSERT INTO hc_enrolments (episode_no, patient_id, care_level, consent_signed,
+                                consent_by, status, created_by)
+                            VALUES ('HHC-T1', 1, 'Skilled nursing', 1, 'Self', 'Active', 1)""").lastrowid
+        year = date.today().year
+        b1 = db.execute("""INSERT INTO bills (bill_no, patient_id, net, status, bill_type, created_by)
+                           VALUES (?, 1, 100, 'Unpaid', 'Pharmacy', 1)""", (f'PHM{year}900001',)).lastrowid
+        b2 = db.execute("""INSERT INTO bills (bill_no, patient_id, net, status, bill_type, created_by)
+                           VALUES (?, 1, 50, 'Unpaid', 'Pharmacy', 1)""", (f'PHM{year}900002',)).lastrowid
+        db.commit()
+    # prepare the delivery
+    t = token(client, f'/homecare/{eid}')
+    r = client.post(f'/homecare/{eid}/delivery', data={'_csrf': t, 'bill_id': b1}, follow_redirects=True)
+    assert 'Delivery prepared' in r.get_data(as_text=True)
+    with app.app_context():
+        did = get_db().execute('SELECT id FROM hc_deliveries ORDER BY id DESC LIMIT 1').fetchone()['id']
+    # dispatch is refused until the invoice is paid
+    t = token(client, f'/homecare/delivery/{did}')
+    r = client.post(f'/homecare/delivery/{did}', data={'_csrf': t, 'action': 'dispatch'}, follow_redirects=True)
+    assert 'Collect 100.00 before dispatch' in r.get_data(as_text=True)
+    # pay the invoice, then dispatch and deliver
+    t = token(client, f'/billing/{b1}')
+    client.post(f'/billing/{b1}/pay', data={'_csrf': t, 'amount': '100', 'mode': 'Cash'})
+    t = token(client, f'/homecare/delivery/{did}')
+    r = client.post(f'/homecare/delivery/{did}', data={'_csrf': t, 'action': 'dispatch', 'tracking_no': 'TRK-9'},
+                    follow_redirects=True)
+    assert 'Delivery dispatched' in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute('SELECT tracking_no FROM hc_deliveries WHERE id = ?', (did,)).fetchone()[0] == 'TRK-9'
+    r = client.post(f'/homecare/delivery/{did}', data={'_csrf': t, 'action': 'delivered'}, follow_redirects=True)
+    assert 'who received' in r.get_data(as_text=True)
+    r = client.post(f'/homecare/delivery/{did}', data={'_csrf': t, 'action': 'delivered', 'received_by': 'Daughter'},
+                    follow_redirects=True)
+    assert 'Delivery completed' in r.get_data(as_text=True)
+    with app.app_context():
+        x = get_db().execute('SELECT * FROM hc_deliveries WHERE id = ?', (did,)).fetchone()
+        assert x['status'] == 'Delivered' and x['received_by'] == 'Daughter'
+    # a failed delivery cancels the invoice (credit note path) and is recorded
+    t = token(client, f'/homecare/{eid}')
+    client.post(f'/homecare/{eid}/delivery', data={'_csrf': t, 'bill_id': b2}, follow_redirects=True)
+    with app.app_context():
+        did2 = get_db().execute('SELECT id FROM hc_deliveries ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/homecare/delivery/{did2}')
+    r = client.post(f'/homecare/delivery/{did2}', data={'_csrf': t, 'action': 'failed'}, follow_redirects=True)
+    assert 'why the delivery failed' in r.get_data(as_text=True)
+    r = client.post(f'/homecare/delivery/{did2}', data={'_csrf': t, 'action': 'failed',
+                                                       'failure_reason': 'Patient not at home'},
+                    follow_redirects=True)
+    assert 'credit note' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM hc_deliveries WHERE id = ?', (did2,)).fetchone()[0] == 'Failed'
+        b = db.execute('SELECT * FROM bills WHERE id = ?', (b2,)).fetchone()
+        assert b['status'] == 'Cancelled' and 'Patient not at home' in b['cancel_reason']
+
+
+def test_homecare_home_sample_collection_and_dispatch(client, app):
+    """HHC-2: a lab order of a home-care patient is collected and dispatched from the visit, and the laboratory
+    windows mark it as a Home care sample."""
+    login(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        e = db.execute('SELECT * FROM encounters WHERE id = ?', (eid,)).fetchone()
+        enr = db.execute("""INSERT INTO hc_enrolments (episode_no, patient_id, care_level, consent_signed, consent_by,
+                                status, created_by)
+                            VALUES ('HHC-S1', ?, 'Skilled nursing', 1, 'Self', 'Active', 1)""",
+                         (e['patient_id'],)).lastrowid
+        vid = db.execute("""INSERT INTO hc_visits (enrolment_id, visit_no, kind, scheduled_at, status, created_by)
+                            VALUES (?, 'HCV-S1', 'Laboratory', datetime('now', 'localtime'), 'In progress', 1)""",
+                         (enr,)).lastrowid
+        svc = db.execute("SELECT * FROM services WHERE code = 'L001'").fetchone()
+        bid = db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, net, status, bill_type, created_by)
+                            VALUES ('INV-T-S1', ?, ?, 100, 'Unpaid', 'Services', 1)""",
+                         (e['patient_id'], eid)).lastrowid
+        oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
+                                service_name, category_name, qty, rate, amount, status, bill_id)
+                            VALUES ('ORD-T-S1', ?, ?, ?, ?, ?, 'Laboratory', 1, 100, 100, 'Ordered', ?)""",
+                         (eid, e['patient_id'], svc['id'], svc['code'], svc['name'], bid)).lastrowid
+        db.commit()
+    t = token(client, f'/homecare/visit/{vid}')
+    r = client.post(f'/homecare/visit/{vid}/sample', data={'_csrf': t, 'action': 'collect', 'order_id': str(oid),
+                                                          'cold_box_temp_c': '4'}, follow_redirects=True)
+    assert 'collected at home' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        v = db.execute('SELECT * FROM hc_visits WHERE id = ?', (vid,)).fetchone()
+        s = db.execute('SELECT * FROM lab_samples WHERE id = ?', (v['sample_id'],)).fetchone()
+        assert s['collected_by'] and v['cold_box_temp_c'] == 4
+        sid = s['id']
+    # the laboratory windows show it as a Home care sample
+    assert 'Home care' in client.get('/lab/dispatch').get_data(as_text=True)
+    t = token(client, f'/homecare/visit/{vid}/sample')
+    r = client.post(f'/homecare/visit/{vid}/sample', data={'_csrf': t, 'action': 'dispatch', 'cold_box_temp_c': '6'},
+                    follow_redirects=True)
+    assert 'dispatched to the laboratory' in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute('SELECT status FROM lab_samples WHERE id = ?', (sid,)).fetchone()[0] == 'Dispatched'
+        assert db.execute('SELECT cold_box_handoff_c FROM hc_visits WHERE id = ?', (vid,)).fetchone()[0] == 6
+    # prescribing on the visit uses the EMR engine and goes to the pharmacy of the open visit
+    t = token(client, f'/homecare/visit/{vid}')
+    r = client.post(f'/homecare/visit/{vid}/prescribe', data={'_csrf': t, 'drug': 'Paracetamol 500 mg'},
+                    follow_redirects=True)
+    assert 'sent to the pharmacy' in r.get_data(as_text=True)
+    with app.app_context():
+        med = get_db().execute('SELECT * FROM medications ORDER BY id DESC LIMIT 1').fetchone()
+        assert med['encounter_id'] == eid and med['dispense_status'] == 'Pending'
+
+
+def test_telemedicine_session_consent_and_notes(client, app):
+    """TM-1: consent is needed to start, a note to end, and the completed session prints."""
+    login(client)
+    with app.app_context():
+        mrn = get_db().execute("SELECT mrn FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()['mrn']
+    t = token(client, '/telemedicine/new')
+    r = client.post('/telemedicine/new', data={'_csrf': t, 'mrn': mrn, 'mode': 'Video',
+                                              'scheduled_at': '2026-12-22T11:00', 'reason': 'Follow-up'},
+                    follow_redirects=True)
+    assert 'booked' in r.get_data(as_text=True)
+    with app.app_context():
+        sid = get_db().execute('SELECT id FROM tm_sessions ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/telemedicine/{sid}')
+    r = client.post(f'/telemedicine/{sid}', data={'_csrf': t, 'action': 'start'}, follow_redirects=True)
+    assert 'Record the patient' in r.get_data(as_text=True)
+    client.post(f'/telemedicine/{sid}', data={'_csrf': t, 'action': 'consent', 'consent_by': 'Patient'},
+                follow_redirects=True)
+    r = client.post(f'/telemedicine/{sid}', data={'_csrf': t, 'action': 'start'}, follow_redirects=True)
+    assert 'started' in r.get_data(as_text=True)
+    # a home-device reading above the threshold is flagged
+    client.post(f'/telemedicine/{sid}/reading', data={'_csrf': t, 'parameter': 'SpO2', 'value': '85'},
+                follow_redirects=True)
+    with app.app_context():
+        x = get_db().execute('SELECT * FROM tm_monitor_readings ORDER BY id DESC LIMIT 1').fetchone()
+        assert x['alert'] == 1 and 'below 92' in x['alert_reason']
+    r = client.post(f'/telemedicine/{sid}', data={'_csrf': t, 'action': 'end'}, follow_redirects=True)
+    assert 'Enter the consultation note' in r.get_data(as_text=True)
+    r = client.post(f'/telemedicine/{sid}', data={
+        '_csrf': t, 'action': 'end', 'note': 'Stable; continue the same dose.',
+        'recommendation': 'Review in 4 weeks', 'follow_up': '2027-01-19'}, follow_redirects=True)
+    assert 'completed' in r.get_data(as_text=True)
+    with app.app_context():
+        s = get_db().execute('SELECT * FROM tm_sessions WHERE id = ?', (sid,)).fetchone()
+        assert s['status'] == 'Completed' and s['consent_recorded'] == 1 and s['note']
+    assert client.get(f'/telemedicine/{sid}/print').status_code == 200
+
+
+def test_telemedicine_appointment_payment_and_meeting_link(client, app):
+    """TM-2: a telemedicine appointment opens a session; the meeting link is released to the patient only after
+    the consultation is paid, and the appointment slip then prints it."""
+    login(client)
+    t = token(client, "/appointments/new")
+    client.post("/appointments/new", data={"_csrf": t, "patient_id": 1, "doctor_id": 2, "appt_date": TOMORROW,
+                                         "appt_time": "10:00", "reason": "Teleconsult", "telemedicine": "1"},
+                follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM appointments ORDER BY id DESC LIMIT 1").fetchone()
+        assert a["telemedicine"] == 1
+        aid = a["id"]
+    assert "Telemedicine" in client.get(f"/appointments/{aid}").get_data(as_text=True)
+    # check-in creates the encounter and the consultation bill
+    eid = enc_id(check_in(client, aid))
+    assert "Telemedicine" in client.get(f"/telemedicine/?date={TOMORROW}").get_data(as_text=True)
+    # open the session from the appointment
+    t = token(client, f"/telemedicine/?date={TOMORROW}")
+    client.post(f"/telemedicine/from-appointment/{aid}", data={"_csrf": t}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        s = db.execute("SELECT * FROM tm_sessions ORDER BY id DESC LIMIT 1").fetchone()
+        sid = s["id"]
+        assert s["appointment_id"] == aid and s["encounter_id"] == eid
+        bid = db.execute("SELECT id FROM bills WHERE encounter_id = ? AND status != 'Cancelled'",
+                         (eid,)).fetchone()["id"]
+        bill = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+    # the meeting link is set, but not released before payment
+    t = token(client, f"/telemedicine/{sid}")
+    client.post(f"/telemedicine/{sid}", data={"_csrf": t, "action": "link",
+                                             "meeting_link": "https://meet.example/j/1"}, follow_redirects=True)
+    body = client.get(f"/telemedicine/{sid}").get_data(as_text=True)
+    i = body.find("Meeting link")
+    assert "Waiting for payment" in body, body[max(i - 300, 0):i + 900]
+    with app.app_context():
+        assert get_db().execute("SELECT link_released_at FROM tm_sessions WHERE id = ?", (sid,)).fetchone()[0] is None
+    # pay the consultation bill
+    t = token(client, f"/billing/{bid}")
+    client.post(f"/billing/{bid}/pay", data={"_csrf": t, "amount": str(bill["net"]), "mode": "Cash"},
+                follow_redirects=True)
+    # opening the session releases the link and queues the patient message
+    body = client.get(f"/telemedicine/{sid}").get_data(as_text=True)
+    assert "Released" in body
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT link_released_at FROM tm_sessions WHERE id = ?", (sid,)).fetchone()[0]
+        m = db.execute("SELECT * FROM tm_link_messages WHERE session_id = ?", (sid,)).fetchone()
+        assert m["status"] == "Queued" and "https://meet.example/j/1" in m["text"]
+    # a released link can't be changed, and the slip prints it
+    t = token(client, f"/telemedicine/{sid}")
+    r = client.post(f"/telemedicine/{sid}", data={"_csrf": t, "action": "link",
+                                                 "meeting_link": "https://meet.example/j/2"}, follow_redirects=True)
+    assert "can no longer be changed" in r.get_data(as_text=True)
+    assert "https://meet.example/j/1" in client.get(f"/appointments/{aid}/print").get_data(as_text=True)
+
+
+def test_homecare_and_telemedicine_pages_in_arabic(app, client):
+    """The two new modules render RTL and no translated option becomes a posted value."""
+    login(client)
+    # Homecare: index, enrol form, visit worklist, route list; Telemedicine: index, new session.
+    checked = arabic_pages_keep_english_values(app, client, {"homecare", "telemedicine"}, 6)
+    assert checked == 6
 
 # ---------------- Ambulance & Fleet (AMB-1): register and readiness checks ----------------
 

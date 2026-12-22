@@ -18,6 +18,8 @@
   <a class="tab{{ ' on' if tab == 'items' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='items') }}">{{ tr("Items (") }}{{ counts[1] or 0 }})</a>
   <a class="tab{{ ' on' if tab == 'packages' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='packages') }}">{{ tr("IVF packages (") }}{{ counts[2] or 0 }})</a>
   <a class="tab{{ ' on' if tab == 'surgery' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='surgery') }}">{{ tr("Surgery packages (") }}{{ counts[3] or 0 }})</a>
+  <a class="tab{{ ' on' if tab == 'consultations' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='consultations') }}">{{ tr("Consultation fees (") }}{{ counts[4] or 0 }})</a>
+  <a class="tab{{ ' on' if tab == 'beds' }}" href="{{ url_for('pricelists.view', lid=pl.id, tab='beds') }}">{{ tr("Bed charges (") }}{{ counts[5] or 0 }})</a>
 </div>
 <form method="get" class="toolbar pl-filter">
   {% if tab != 'services' %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
@@ -51,7 +53,21 @@
         <td class="muted small">{{ r.category or '' }}</td>
         <td class="right">{{ '%.2f'|format(r.master or 0) }}</td>
         <td class="right">{% if editable %}<input class="pl-price" name="price_{{ r.id }}" inputmode="decimal" value="{{ '%.2f'|format(r.price) if r.price is not none else '' }}" data-master="{{ r.master or 0 }}">{% else %}{{ '%.2f'|format(r.price) if r.price is not none else '—' }}{% endif %}</td>
-        <td class="right small{{ '' if tab == 'surgery' else ' pl-diff' }}">{% if tab != 'surgery' and r.price is not none and r.master %}{{ '%+.1f'|format(100 * (r.price - r.master) / r.master) }} %{% endif %}</td>
+        <td class="right small{{ '' if tab == 'surgery' else ' pl-diff' }}">
+          {% if tab == 'surgery' %}
+            {% if editable and r.price is not none %}
+            <div class="row2">
+              <label>{{ tr('Stay days') }} <input type="number" name="stay_{{ r.id }}" min="0" max="60" value="{{ r.stay_days or 0 }}" style="width:5rem"></label>
+              <label>{{ tr('Room category') }} <select name="room_{{ r.id }}"><option value="">{{ tr('Any') }}</option>
+                {% for x in rooms %}<option value="{{ x.id }}" {% if r.room_category_id == x.id %}selected{% endif %}>{{ x.name }}</option>{% endfor %}</select></label>
+            </div>
+            <label class="small"><input type="checkbox" name="multi_{{ r.id }}" value="1" {{ 'checked' if r.multi_procedures }}> {{ tr('Covers several procedures') }}</label>
+            <label class="small"><input type="checkbox" name="bilat_{{ r.id }}" value="1" {{ 'checked' if r.bilateral }}> {{ tr('Covers a bilateral procedure') }}</label>
+            {% elif r.stay_days or r.room_category_name %}<span class="muted">{{ r.stay_days or 0 }} {{ tr('stay days') }}{% if r.room_category_name %} · {{ r.room_category_name }}{% endif %}</span>{% endif %}
+          {% elif r.price is not none and r.master %}
+            {{ '%+.1f'|format(100 * (r.price - r.master) / r.master) }} %
+          {% endif %}
+        </td>
       </tr>
     {% else %}
       <tr><td colspan="6" class="muted">{{ tr("Nothing found.") }}</td></tr>
