@@ -229,6 +229,8 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   Gotcha (21 Dec): drive C: filled up during a full test run (every later test errored). Run the full suite with its
   temporary files on D:: `TMP="D:/My HIS/.pytest_cache/tmp" TEMP="D:/My HIS/.pytest_cache/tmp" .venv/Scripts/python -m
   pytest -q -p no:cacheprovider --basetemp="D:/My HIS/.pytest_cache/fullrun"` (`.pytest_cache/` is git-ignored).
+  Ambulance & Fleet: AMB-1 built; the rest planned (22 Dec, not started) as AMB-2 dispatch … AMB-7 KPIs –
+  `IMPLEMENTATION_PLAN.md` → *AMB – Full Ambulance & Fleet module*.
   Dialysis D1–D3 (21 Dec, user): the nephrologist orders dialysis from the EMR (`dialysisdoc`; a new order supersedes,
   sessions per week = ticked weekdays); the unit enrols new orders and books series from the weekdays; check-in opens a
   visit per session (*Dialysis* type, no consultation fee) and insured patients need the insurer's block approval when

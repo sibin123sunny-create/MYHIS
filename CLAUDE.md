@@ -205,6 +205,10 @@ The module list further down is the full target roadmap; this section records wh
   (`amb_checks`, `amb_check_lines`) deriving **Pass** only when every line is OK / Not applicable; Missing / Damaged /
   Expired fails the check and requires an action note. Line snapshots keep old checks truthful after master edits;
   printable check sheet, expiry and checks-due warnings. This slice does not move stock, dispatch or create a visit.
+  **Plan for the rest (22 Dec, not started):** AMB-2 requests & dispatch board · AMB-3 crew, shifts & competence
+  (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
+  AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
+  → *AMB – Full Ambulance & Fleet module*.
 - **Dietary & Nutrition (DIET, 21 Dec; fixes the same day):** `dietary.py` (blueprints `dietary` /dietary menu `dietary` view /
   create / edit / print, granted by hand; `dietdoc` /emr/diet on `emr_patients`; `dietmeal` /nursing/meals SELF_CHECKED):
   14 seeded `diet_types`; diet orders by the **doctor** from the EMR (start at once), by a **nurse** for a named doctor
@@ -1122,7 +1126,7 @@ The module list further down is the full target roadmap; this section records wh
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 68 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has the AMB-1 foundation (register and readiness checks); dispatch / trip log, en-route care / ER handover / billing and maintenance reports remain.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 72 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has the AMB-1 foundation (register and readiness checks); dispatch / trip log, en-route care / ER handover / billing and maintenance reports remain.
 Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
