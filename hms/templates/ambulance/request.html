@@ -34,7 +34,25 @@
     </dd>
     <dt>{{ tr("Note") }}</dt><dd>{{ req.note or '?' }}</dd>
     <dt>{{ tr("Requested at") }}</dt><dd>{{ req.requested_at }}</dd>
+    <dt>{{ tr("Transfer risk score") }}</dt><dd>{{ rstp[0] }} · {{ tr("suggests") }} {{ tr(rstp[1]) }}{% if req.level_reason %} · {{ tr("Level reason") }}: {{ req.level_reason }}{% endif %}</dd>
   </dl>
+  {% if isolation %}<p class="flash warning small">{{ tr("Patient in isolation") }} ({{ tr(isolation.kind) }}): {{ tr("the vehicle needs terminal disinfection after this trip.") }}</p>{% endif %}
+  {% for m in problems %}<p class="flash error small">{{ msg(m) }}</p>{% endfor %}
+  {% if req.status == 'Requested' and can('ambulance', 'edit') %}
+  <details {% if problems %}open{% endif %}><summary>{{ tr("Complete the request (acceptance, consent, references, level)") }}</summary>
+    <form method="post" action="{{ url_for('ambulance.request_update', rid=req.id) }}" class="fgrid">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Receiving physician") }}{% if outbound %}<b class="star">*</b>{% endif %}</label><input name="receiving_physician" maxlength="120" value="{{ req.receiving_physician or '' }}"></div>
+      <div class="fld"><label>{{ tr("Accepted at") }}{% if outbound %}<b class="star">*</b>{% endif %}</label><input type="datetime-local" name="receiving_accepted_at" value="{{ req.receiving_accepted_at or '' }}"></div>
+      <div class="fld"><label>{{ tr("Consent") }}{% if outbound %}<b class="star">*</b>{% endif %}</label><input name="consent_by" maxlength="120" value="{{ req.consent_by or '' }}" placeholder="{{ tr('Patient, or relative and relation') }}"></div>
+      <div class="fld"><label>{{ tr("MRC / EHALA reference") }}</label><input name="mrc_ehala_ref" maxlength="60" value="{{ req.mrc_ehala_ref or '' }}"></div>
+      <div class="fld"><label>{{ tr("Life line 1937 confirmation") }}</label><input name="lifeline_1937" maxlength="60" value="{{ req.lifeline_1937 or '' }}"></div>
+      <div class="fld"><label>{{ tr("Care level") }}</label><select name="level_needed">{% for l in ['BLS', 'ALS', 'Critical care'] %}<option value="{{ l }}" {{ 'selected' if l == req.level_needed }}>{{ tr(l) }}</option>{% endfor %}</select></div>
+      <div class="fld span2"><label>{{ tr("Why this level is enough (when lower than the risk score)") }}</label><input name="level_reason" maxlength="300" value="{{ req.level_reason or '' }}"></div>
+      <div class="fld span4"><label>{{ tr("Not stable reason") }}</label><input name="unstable_reason" maxlength="500" value="{{ req.unstable_reason or '' }}"></div>
+      <div class="form-actions"><button class="btn">{{ tr("Save") }}</button></div>
+    </form></details>
+  {% endif %}
 </section>
 
 <section class="card">
@@ -50,7 +68,7 @@
       {% for m in trip_crew %}{{ m.full_name }} ({{ tr(m.crew_role) }}{% if m.icu_nurse %}, {{ tr("ICU nurse") }}{% endif %}{% if m.nicu_nurse %}, {{ tr("NICU nurse") }}{% endif %}){% if not loop.last %} · {% endif %}{% else %}<span class="muted">{{ tr("No crew recorded.") }}</span>{% endfor %}
     </p>
     <p class="small">
-      {% if trip.charge_order_id %}<span class="badge s-completed">{{ tr("Transport charged") }}</span>
+      {% if trip.charge_order_id or trip.charge_bill_id %}<span class="badge s-completed">{{ tr("Transport charged") }}</span>
       {% elif trip.status == 'Back in service' and can('ambulance', 'edit') %}
       <form method="post" action="{{ url_for('ambulance.trip_charge', tid=trip.id) }}" class="inline">
         <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -66,7 +84,7 @@
       <dt>{{ tr("Handover done") }}</dt><dd>{{ trip.handover_at or '?' }}</dd>
       <dt>{{ tr("Back in service") }}</dt><dd>{{ trip.back_in_service_at or '?' }}</dd>
       {% if trip.cancelled_at %}<dt>{{ tr("Cancelled") }}</dt><dd>{{ trip.cancelled_at }} ? {{ trip.cancel_reason }}</dd>{% endif %}
-      {% if trip.diverted_at %}<dt>{{ tr("Diverted") }}</dt><dd>{{ trip.diverted_at }} ? {{ trip.divert_reason }} {% if trip.divert_1937_ref %}({{ tr("1937 ref") }}: <span class="mono">{{ trip.divert_1937_ref }}</span>){% endif %}</dd>{% endif %}
+      {% if trip.diverted_at %}<dt>{{ tr("Diverted") }}</dt><dd>{{ trip.diverted_at }} ? {{ trip.divert_reason }}{% if trip.divert_to %} → {{ trip.divert_to }}{% endif %} {% if trip.divert_1937_ref %}({{ tr("1937 ref") }}: <span class="mono">{{ trip.divert_1937_ref }}</span>){% endif %}</dd>{% endif %}
     </dl>
 
     {% if can('ambulance','edit') and trip.status not in ('Back in service','Cancelled','Diverted') %}
@@ -89,10 +107,11 @@
           <div class="fgrid">
             <div class="fld"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="500"></div>
             <div class="fld"><label>{{ tr("1937 reference (diversion)") }}</label><input name="lifeline_1937" maxlength="60"></div>
+            <div class="fld span2"><label>{{ tr("New destination (diversion)") }}</label><input name="divert_to" maxlength="200"></div>
           </div>
           <div class="form-actions">
             <button class="btn" name="action" value="Cancelled" data-confirm="{{ tr('Cancel this trip?') }}">{{ tr("Cancel trip") }}</button>
-            <button class="btn danger" name="action" value="Diverted" data-confirm="{{ tr('Mark this trip as diverted?') }}">{{ tr("Divert trip") }}</button>
+            <button class="btn danger" name="action" value="Diverted" data-confirm="{{ tr('Divert this trip to the new destination?') }}">{{ tr("Divert trip") }}</button>
           </div>
         </form>
       </details>

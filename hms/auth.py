@@ -321,12 +321,14 @@ def mfa():
                 audit("mfa_enrol", "user", user["id"])
                 codes = S.new_recovery_codes(db, user["id"])
                 audit("mfa_recovery_codes", "user", user["id"], "8 codes")
-                flash("Two-step sign-in is on. Save these recovery codes (each works once): " + ", ".join(codes),
-                      "warning")
             if step is not None:
                 db.execute("UPDATE users SET mfa_last_step = ? WHERE id = ?", (step, user["id"]))
             user = db.execute("SELECT * FROM users WHERE id = ?", (user["id"],)).fetchone()
-            return start_session(db, user, pend.get("next") or "")
+            resp = start_session(db, user, pend.get("next") or "")
+            if enrolling:  # the codes are shown on this page only – never in a flash message (the session cookie)
+                g.user = user
+                return render_template("mfa_codes.html", codes=codes, next=resp.location)
+            return resp
     return render_template("mfa.html", enrolling=enrolling, key=S.grouped(secret) if enrolling else None,
                            uri=S.otpauth_uri(secret, user["username"]) if enrolling else None)
 
@@ -356,9 +358,8 @@ def mfa_setup():
             session.pop("mfa_new_secret", None)
             user = db.execute("SELECT * FROM users WHERE id = ?", (g.user["id"],)).fetchone()
             session["pw"] = user_stamp(user)  # this session continues; others end
-            flash("Two-step sign-in is on: you will be asked for a code from the app each time you sign in. "
-                  "Save these recovery codes (each works once): " + ", ".join(codes), "warning")
-            return redirect(url_for("auth.account"))
+            # shown on this page only – a flash message would carry the codes in the session cookie
+            return render_template("mfa_codes.html", codes=codes, next=url_for("auth.account"))
     return render_template("mfa_setup.html", key=S.grouped(secret), uri=S.otpauth_uri(secret, g.user["username"]))
 
 

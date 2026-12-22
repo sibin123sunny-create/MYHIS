@@ -34,6 +34,8 @@ def record_outcome(db, rid, status, note, user_id):
         return "No such Nafath request."
     if r["status"] != "Pending":
         return f"{r['request_no']} is already {r['status']}."
+    if status == "Verified" and not (note or "").strip():
+        return "Record how the identity was confirmed (Nafath app confirmation or the ID document seen)."
     db.execute("""UPDATE nafath_requests SET status = ?, completed_at = datetime('now', 'localtime'), completed_by = ?,
                   note = ? WHERE id = ?""", (status, user_id, note or None, rid))
     audit("verify" if status == "Verified" else "reject", "nafath", rid, status)

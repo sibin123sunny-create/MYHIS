@@ -89,6 +89,8 @@ The module list further down is the full target roadmap; this section records wh
   EMRAM) instead of asking, and record each choice in `IMPLEMENTATION_PLAN.md`; (2) after every phase / part, write a
   dated handover section in `handoff.md` (metadata, history, exact changes, errors with cause and fix, state,
   decisions, next steps) and sync `CLAUDE.md` / `GEMINI.md` / `AGENTS.md` / other docs.
+- Security rule (22 Dec review): never put a secret (recovery codes, keys) in `flash()` – flashed messages live in the
+  signed but readable session cookie; render them on the response page instead (`mfa_codes.html`).
 - Gotcha (21 Dec): drive C: filled up during a full test run (every later test errored). Run the full suite with its
   temporary files on D:: `TMP="D:/My HIS/.pytest_cache/tmp" TEMP="D:/My HIS/.pytest_cache/tmp" .venv/Scripts/python -m
   pytest -q -p no:cacheprovider --basetemp="D:/My HIS/.pytest_cache/fullrun"` (`.pytest_cache/` is git-ignored).
@@ -101,7 +103,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~42 min, 397 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~48 min, 402 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -209,6 +211,13 @@ The module list further down is the full target roadmap; this section records wh
   (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
   AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
   → *AMB – Full Ambulance & Fleet module*.
+- **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
+  NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
+  `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from
+  `patient_isolations`; a diversion needs the reason, the 1937 reference and `divert_to`, and the trip carries on;
+  a controlled medicine needs a witness; `charge_trip` leaves a contract-held order unbilled and bills a trip
+  without a visit as a self-pay invoice (`charge_bill_id`); the ER records outside-ambulance handovers
+  (`er.ems_handover`, `er_ems_handovers`, SRCA 997 / other hospital / private EMS, ATMIST).
 - **Ambulance & Fleet (AMB-2, 22 Dec):** transport requests (`amb_requests`, AMR…; source ER / ICU / NICU / IP
   transfer out, inpatient discharge, inbound referral, intra-campus, event standby; urgency Life-saving < 24 h /
   Urgent / Routine; level BLS / ALS / Critical care; MRC / EHALA and 1937 references; receiving physician and
@@ -856,7 +865,7 @@ The module list further down is the full target roadmap; this section records wh
   `orders.place_services` prices orders (rate + `service_orders.price_list_id`; billing, IP posting and admission orders
   copy the order's rate), the order picker shows the visit's price (`?eid=`), `pharmacy.issue_line` / `price_now` use
   the list's item price, else the batch selling price; `bills.price_list_id` = list in force when the bill was made,
-  shown on bill view / print and the IP account. Consultation fees and bed charges are not in lists. Copy a list
+  shown on bill view / print and the IP account. Consultation fees (`price_list_consultations`, per encounter type) and daily bed charges (`price_list_beds`, per bed category) can be set per list (22 Dec, OpenCode); without a row the doctor's fee / bed category rate applies. Copy a list
   with ± % adjustment; prices on existing orders and bills never change. Surgery packages (phase 44, tab *Surgery
   packages*, `price_list_surgery_packages`): `ot_tariff.compute` → `package_for` gives one flat *package* line for a
   single, not bilateral procedure of the payer's list (covers surgeon … recovery and surcharges); otherwise the

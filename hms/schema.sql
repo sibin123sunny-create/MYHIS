@@ -6948,3 +6948,24 @@ CREATE TABLE IF NOT EXISTS mfa_recovery_codes (
     used_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_mfa_recovery_user ON mfa_recovery_codes(user_id, used_at);
+
+-- ER: handover of a patient brought in by an outside ambulance (SRCA 997, another hospital, private EMS) – CBAHI PT.1.6
+CREATE TABLE IF NOT EXISTS er_ems_handovers (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id   INTEGER NOT NULL REFERENCES encounters(id),
+    patient_id     INTEGER NOT NULL REFERENCES patients(id),
+    service        TEXT    NOT NULL,
+    unit_ref       TEXT,
+    crew_lead      TEXT    NOT NULL,
+    arrived_at     TEXT    NOT NULL,
+    age_time       TEXT,
+    mechanism      TEXT,
+    injuries       TEXT    NOT NULL,
+    signs          TEXT,
+    treatment      TEXT,
+    amb_request_id INTEGER REFERENCES amb_requests(id),
+    received_by    INTEGER REFERENCES users(id),
+    received_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_encounter_id ON er_ems_handovers(encounter_id);
+CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_patient_id ON er_ems_handovers(patient_id);

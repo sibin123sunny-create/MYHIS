@@ -556,7 +556,43 @@ def details(eid):
         db.commit()
         flash("ER flags saved.", "success")
         return redirect(back)
-    return render_template("er/details.html", e=e, p=p, codes=code_blues(db, eid=eid), outcomes=CODE_OUTCOMES)
+    from .ambulance import EMS_SERVICES
+    handovers = db.execute("""SELECT h.*, u.full_name AS received_by_name FROM er_ems_handovers h
+                              LEFT JOIN users u ON u.id = h.received_by WHERE h.encounter_id = ? ORDER BY h.id""",
+                           (eid,)).fetchall()
+    return render_template("er/details.html", e=e, p=p, codes=code_blues(db, eid=eid), outcomes=CODE_OUTCOMES,
+                           handovers=handovers, ems_services=EMS_SERVICES)
+
+
+@bp.route("/<int:eid>/ems-handover", methods=("POST",))
+@requires("er_board", "edit")
+def ems_handover(eid):
+    """The ER nurse records the handover of a patient brought in by an outside ambulance (SRCA 997, another
+    hospital, private EMS) in the ATMIST structure (CBAHI PT.1.6)."""
+    from .ambulance import EMS_SERVICES
+    db = get_db()
+    e = _er_encounter(db, eid)
+    back = url_for("er.details", eid=eid) + "#ems"
+    f = request.form
+    service = f.get("service")
+    crew = f.get("crew_lead", "").strip()[:120]
+    injuries = f.get("injuries", "").strip()[:500]
+    arrived = (f.get("arrived_at") or datetime.now().strftime("%Y-%m-%dT%H:%M"))[:16].replace("T", " ")
+    if service not in EMS_SERVICES:
+        raise RuleError("Choose the ambulance service that brought the patient.", back=back)
+    if not crew or not injuries:
+        raise RuleError("Enter the crew member handing over and the complaint / injuries found (ATMIST).", back=back)
+    hid = db.execute("""INSERT INTO er_ems_handovers (encounter_id, patient_id, service, unit_ref, crew_lead, arrived_at,
+                            age_time, mechanism, injuries, signs, treatment, received_by)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                     (eid, e["patient_id"], service, f.get("unit_ref", "").strip()[:60] or None, crew, arrived,
+                      f.get("age_time", "").strip()[:120] or None, f.get("mechanism", "").strip()[:300] or None, injuries,
+                      f.get("signs", "").strip()[:300] or None, f.get("treatment", "").strip()[:500] or None,
+                      g.user["id"])).lastrowid
+    audit("ems_handover", "encounter", eid, service)
+    db.commit()
+    flash("Ambulance handover recorded.", "success")
+    return redirect(back)
 
 
 @bp.route("/<int:eid>/code-blue", methods=("POST",))

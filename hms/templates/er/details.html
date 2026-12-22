@@ -20,6 +20,25 @@
   <dl class="kv"><dt>{{ tr("Trauma") }}</dt><dd>{{ tr('Yes') if e.er_trauma else tr('No') }}</dd><dt>{{ tr("Medico-legal") }}</dt><dd>{{ tr('Yes') if e.er_mlc else tr('No') }}{% if e.er_mlc_no %} · {{ e.er_mlc_no }}{% endif %}{% if e.er_mlc_note %}<br>{{ e.er_mlc_note }}{% endif %}</dd></dl>
   {% endif %}
 </section>
+<section class="card" id="ems"><h2>{{ tr("Ambulance handover (ATMIST)") }}</h2>
+  {% for h in handovers %}<div class="small"><strong>{{ tr(h.service) }}</strong>{% if h.unit_ref %} · {{ h.unit_ref }}{% endif %} · {{ h.arrived_at|nice_date }} {{ h.arrived_at[11:16]|time12 }} · {{ tr("Handed over by") }} {{ h.crew_lead }} → {{ h.received_by_name or '' }}
+    <div>{% if h.age_time %}A/T: {{ h.age_time }} · {% endif %}{% if h.mechanism %}M: {{ h.mechanism }} · {% endif %}I: {{ h.injuries }}{% if h.signs %} · S: {{ h.signs }}{% endif %}{% if h.treatment %} · T: {{ h.treatment }}{% endif %}</div></div>
+  {% else %}<p class="muted small">{{ tr("No ambulance handover recorded for this visit.") }}</p>{% endfor %}
+  {% if can('er_board', 'edit') and e.status == 'Open' %}
+  <details><summary class="small">{{ tr("Record the handover from the ambulance crew") }}</summary>
+    <form method="post" action="{{ url_for('er.ems_handover', eid=e.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="fld"><label>{{ tr("Ambulance service") }}</label><select name="service">{% for s in ems_services %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Unit / case number") }}</label><input name="unit_ref" maxlength="60"></div>
+      <div class="fld"><label>{{ tr("Crew member handing over") }}<b class="star">*</b></label><input name="crew_lead" maxlength="120" required></div>
+      <div class="fld"><label>{{ tr("Arrived at") }}</label><input type="datetime-local" name="arrived_at"></div>
+      <div class="fld span2"><label>{{ tr("Age / time of onset") }}</label><input name="age_time" maxlength="120"></div>
+      <div class="fld span2"><label>{{ tr("Mechanism / medical complaint") }}</label><input name="mechanism" maxlength="300"></div>
+      <div class="fld span4"><label>{{ tr("Injuries / findings") }}<b class="star">*</b></label><input name="injuries" maxlength="500" required></div>
+      <div class="fld span2"><label>{{ tr("Signs (vital signs)") }}</label><input name="signs" maxlength="300"></div>
+      <div class="fld span2"><label>{{ tr("Treatment given") }}</label><input name="treatment" maxlength="500"></div>
+      <div class="form-actions"><button class="btn primary">{{ tr("Save handover") }}</button></div></form></details>
+  {% endif %}
+</section>
 <section class="card"><h2>{{ tr("Code Blue") }}</h2>
   {% for c in codes %}
   <div class="{{ 'alert er-code' if not c.ended_at }}">

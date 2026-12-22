@@ -225,16 +225,20 @@ def session(sid):
         elif action == "consent":
             if s["consent_recorded"]:
                 flash("Consent is already recorded.", "error")
+            elif not _text(request.form, "consent_by", 120):
+                flash("Enter who gave the consent (the patient, or the relative and relation).", "error")
             else:
                 db.execute("""UPDATE tm_sessions SET consent_recorded = 1, consent_by = ?, updated_at = ?,
                               updated_by = ? WHERE id = ?""",
-                           (_text(request.form, "consent_by", 120) or g.user["full_name"], now, g.user["id"], sid))
+                           (_text(request.form, "consent_by", 120), now, g.user["id"], sid))
                 audit("consent", "tm_session", sid)
                 db.commit()
                 flash("Consent recorded.", "success")
         elif action == "start":
             if not s["consent_recorded"]:
                 flash("Record the patient's consent before starting the consultation.", "error")
+            elif s["appointment_id"] and not s["link_released_at"]:
+                flash("The consultation starts after the patient's share is paid (the meeting link is released then).", "error")
             else:
                 db.execute("""UPDATE tm_sessions SET status = 'In progress', started_at = ?, updated_at = ?,
                               updated_by = ? WHERE id = ?""", (now, now, g.user["id"], sid))

@@ -455,9 +455,14 @@ def fatoora_submit(db, eid):
     inv = db.execute("SELECT * FROM einvoices WHERE id = ?", (eid,)).fetchone()
     if inv is None:
         abort(404)
-    if inv["doc_type"] != "388":
-        return "Only a tax invoice is submitted (its credit note is submitted on its own)."
+    if inv["doc_type"] not in ("388", "381", "383"):
+        return "Only tax invoices and their credit / debit notes are submitted."
     url, csid = os.environ.get("ZATCA_API_URL"), os.environ.get("ZATCA_CSID")
+    if url:
+        from .nphies import endpoint_problem
+        bad = endpoint_problem(url)
+        if bad:  # HTTPS only, never a local / private host (SSRF)
+            return f"The ZATCA address is refused: {bad}"
     mode = fatoora_mode(inv)
 
     def log(status, ref=None, note=None):
@@ -476,8 +481,12 @@ def fatoora_submit(db, eid):
             method="POST")
         with urllib.request.urlopen(req, timeout=20) as res:
             body = json.loads(res.read() or b"{}")
+        answer = str(body.get("clearanceStatus") or body.get("reportingStatus") or "").upper()
+        if answer not in ("CLEARED", "REPORTED"):  # a 200 / 202 can still say NOT_CLEARED / NOT_REPORTED
+            log("Rejected", ref=answer or None, note=json.dumps(body.get("validationResults") or {})[:300])
+            return f"ZATCA did not accept the invoice ({answer or 'no status'}): see the validation messages."
         status = "Cleared" if mode == "clearance" else "Reported"
-        log(status, ref=str(body.get("clearanceStatus") or body.get("reportingStatus") or status))
+        log(status, ref=answer)
         return None
     except (OSError, ValueError) as exc:  # network / response error: recorded and shown to the user
         log("Error", note=str(exc)[:300])

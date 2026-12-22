@@ -172,6 +172,11 @@ def cancel(db, b, reason, refund_mode=None):
         db.execute("UPDATE stock_batches SET qty = qty + ? WHERE id = ?", (d["qty"], d["batch_id"]))
         log_move(db, d["store_id"], d["item_id"], d["batch_id"], d["qty"], "Dispense return", b["bill_no"], b["id"],
                  "Pharmacy invoice cancelled")
+        # SFDA RSD: a dispense that was queued gets its matching return event
+        db.execute("""INSERT INTO rsd_events (bill_item_id, item_id, gtin, batch_no, expiry_date, event, qty, status)
+                      SELECT r.bill_item_id, r.item_id, r.gtin, r.batch_no, r.expiry_date, 'Return', ?, r.status
+                      FROM rsd_events r JOIN stock_batches sb ON sb.id = ? WHERE r.bill_item_id = ? AND r.event = 'Dispense'
+                      AND r.batch_no IS sb.batch_no ORDER BY r.id LIMIT 1""", (d["qty"], d["batch_id"], d["bill_item_id"]))
         db.execute("DELETE FROM dispense_batches WHERE id = ?", (d["id"],))
     # an operation charged on this bill goes back to "to charge" (OT Charges); its implants were returned above
     for ch in db.execute("SELECT id, request_id FROM ot_charges WHERE bill_id = ?", (b["id"],)).fetchall():
@@ -385,10 +390,12 @@ def pay_bill(b, back):
         pay_id = db.execute("INSERT INTO payments (bill_id, amount, mode, reference, received_by) VALUES (?, ?, ?, ?, ?)",
                             (bid, round(amount, 2), mode, request.form.get("reference", "").strip()[:100] or None,
                              g.user["id"])).lastrowid
-        # a desk / gateway payment closes the bill's pending payment links
-        db.execute("""UPDATE payment_links SET status = 'Paid', paid_at = datetime('now', 'localtime'), payment_id = ?
-                      WHERE bill_id = ? AND status = 'Pending'""", (pay_id, bid))
         recalc(db, bid)
+        # the bill's pending payment links close once nothing is left to pay (a part payment leaves them open)
+        left = db.execute("SELECT net - paid FROM bills WHERE id = ?", (bid,)).fetchone()[0]
+        if left <= 0.005:
+            db.execute("""UPDATE payment_links SET status = 'Paid', paid_at = datetime('now', 'localtime'), payment_id = ?
+                          WHERE bill_id = ? AND status = 'Pending'""", (pay_id, bid))
         audit("payment", "bill", bid)
         db.commit()
         flash(f"Payment of {amount:.2f} recorded.", "success")

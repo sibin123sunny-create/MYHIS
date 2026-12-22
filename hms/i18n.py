@@ -390,7 +390,7 @@ def variable_texts():
                 | {'First ROP eye exam', 'Cranial ultrasound (days 3–7)', 'Cranial ultrasound (36 weeks corrected)', 'Hearing screen before discharge'}
                 | {"OK", "Due", "Failed", "Damaged", "Missing"}
                 | set(_amb.VEHICLE_TYPES) | set(_amb.VEHICLE_STATUSES) | set(_amb.SECTIONS)
-                | set(_amb.SHIFTS) | set(_amb.LINE_RESULTS) | set(_amb.CHECK_RESULTS)
+                | set(_amb.SHIFTS) | set(_amb.LINE_RESULTS) | set(_amb.CHECK_RESULTS) | set(_amb.EMS_SERVICES)
                 | set(_amb.SERVICE_LEVELS) | set(_amb.URGENCIES) | set(_amb.REQUEST_SOURCES)
                 | set(_amb.REQUEST_STATUSES) | set(_amb.TRIP_STATUSES) | set(_amb.EMS_ROLES)
                 | set(_amb.CREW_ROLES) | set(_amb.CERT_CODES) | set(_amb.ROSTER_STATUSES)

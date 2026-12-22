@@ -766,6 +766,10 @@ def route():
 def visit_prescribe(vid):
     """Prescribe from the visit with the EMR engine: the medicine goes to the pharmacy of the patient's open visit."""
     from .emr import check_prescription, insert_medication
+    from .allergies import record_overrides
+    from . import interactions as ix
+    if not can("emr_patients", "consult"):  # prescribing stays a doctor's act (EMR consult privilege)
+        abort(403)
     db = get_db()
     v = _visit(db, vid)
     if v["status"] not in VISIT_OPEN:
@@ -776,11 +780,17 @@ def visit_prescribe(vid):
         flash("The patient has no open visit today: check them in at the front office to send a prescription to "
               "the pharmacy.", "error")
         return redirect(url_for("homecare.visit", vid=vid))
-    data, _found, _alerts, error = check_prescription(db, v["patient_id"], request.form)
+    data, found, rx_alerts, error = check_prescription(db, v["patient_id"], request.form)
     if error:
         flash(error, "error")
     else:
         mid = insert_medication(db, v["patient_id"], e, data)
+        if found:
+            record_overrides(db, v["patient_id"], found, "Prescribe", data["drug"],
+                             request.form["allergy_reason"].strip(), medication_id=mid)
+        if rx_alerts:
+            ix.record_overrides(db, v["patient_id"], rx_alerts, data["drug"],
+                                request.form["interaction_reason"].strip()[:300], mid)
         audit("prescribe", "hc_visit", vid, f"medication={mid}")
         db.commit()
         flash("Prescription sent to the pharmacy.", "success")

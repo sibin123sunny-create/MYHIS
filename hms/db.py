@@ -487,6 +487,11 @@ EXTRA_COLUMNS = [
     ("insurance_claims", "drg_description", "TEXT"),
     ("insurance_claims", "drg_weight", "REAL"),
     ("insurance_claims", "mdc", "TEXT"),
+    # Ambulance gap fixes (22 Dec): a lower level than the risk score needs a reason; the new destination of a
+    # diversion; a private trip's self-pay bill.
+    ("amb_requests", "level_reason", "TEXT"),
+    ("amb_trips", "divert_to", "TEXT"),
+    ("amb_trips", "charge_bill_id", "INTEGER REFERENCES bills(id)"),
 ]
 
 

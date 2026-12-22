@@ -9123,7 +9123,9 @@ def test_two_step_policy_enrolment_and_admin_reset(client, app):
     with other.session_transaction() as s:
         secret = s["mfa_new_secret"]
     r = other.post("/login/verify", data={"_csrf": token(other, "/login/verify"), "code": nca_code(secret)})
-    assert r.status_code == 302 and other.get("/patients/").status_code == 200
+    # enrolment at sign-in shows the recovery codes on a page (never in a flash / the session cookie)
+    assert r.status_code == 200 and "recovery codes (each works once)" in r.get_data(as_text=True)
+    assert other.get("/patients/").status_code == 200
     with app.app_context():
         assert get_db().execute("SELECT mfa_secret FROM users WHERE id = ?", (uid,)).fetchone()[0] == secret
     # required: the user can't turn it off
@@ -19329,7 +19331,8 @@ def test_ambulance_epcr_transfer_record_flow(client, app):
     t = token(client, '/ambulance/requests/new')
     client.post('/ambulance/requests/new', data={
         '_csrf': t, 'source': 'ICU transfer', 'urgency': 'Urgent', 'level_needed': 'Critical care',
-        'from_location': 'ICU', 'to_location': 'OR', 'need_oxygen': '1'}, follow_redirects=True)
+        'from_location': 'ICU', 'to_location': 'OR', 'need_oxygen': '1', 'receiving_physician': 'Dr Receiving',
+        'receiving_accepted_at': '2026-12-22T10:00', 'consent_by': 'Patient'}, follow_redirects=True)
     with app.app_context():
         db = get_db()
         req_id = db.execute('SELECT id FROM amb_requests ORDER BY id DESC LIMIT 1').fetchone()['id']
@@ -20346,3 +20349,238 @@ def test_hr4_payroll_prorates_a_joiner_by_calendar_days(client, app):
         assert s["days"] == 1 and s["gross"] == round(6200 / 28, 2)
         db.execute("UPDATE hr_profiles SET join_date = '2026-11-16' WHERE user_id = ?", (uid,))
         assert slip("2026-11")["days"] == 15 and slip("2026-11")["gross"] == 3100
+
+
+
+def test_ambulance_plan_gaps_acceptance_divert_level_isolation_witness_charges(client, app):
+    """Ambulance gaps fixed against the plan: an outbound transfer needs the receiving acceptance and consent before
+    dispatch; a level below the risk score needs a reason; isolation comes from infection control; a diversion needs
+    the 1937 reference and the trip carries on; a controlled medicine needs a witness; an insured visit's held
+    transport isn't billed, and a trip without a visit gets a self-pay invoice."""
+    from hms.ambulance import request_problems, patient_isolated
+    login(client)
+    vid = _amb_ready_vehicle(client, app, 'AMB-51', 'Critical care')
+    _, driver = _amb_staff_profile(client, app, 'Gap Driver', 'Driver', certs=())
+    paramedic_uid, paramedic = _amb_staff_profile(client, app, 'Gap Paramedic', 'Paramedic')
+    _amb_roster(app, vid, [driver, paramedic])
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()[0]
+        db.execute("INSERT INTO patient_isolations (patient_id, kind, reason, started_by) VALUES (?, 'Contact', 'MRSA', 1)", (pid,))
+        db.commit()
+        assert patient_isolated(db, pid)
+    t = token(client, '/ambulance/requests/new')
+    client.post(f'/ambulance/requests/new?patient_id={pid}', data={
+        '_csrf': t, 'source': 'ER transfer out', 'urgency': 'Life-saving < 24 h', 'level_needed': 'BLS',
+        'from_location': 'ER', 'to_location': 'King Fahad Hospital', 'need_oxygen': '1', 'unstable_reason': 'Needs PCI'})
+    with app.app_context():
+        db = get_db()
+        r = db.execute("SELECT * FROM amb_requests ORDER BY id DESC LIMIT 1").fetchone()
+        assert r['need_isolation'] == 1 and r['patient_id'] == pid        # isolation from infection control
+        probs = request_problems(db, r)
+    assert any('receiving physician' in m for m in probs) and any('consented' in m for m in probs)
+    assert any('risk score suggests Critical care' in m for m in probs)
+    rid = r['id']
+    t = token(client, f'/ambulance/request/{rid}')
+    page = client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True).get_data(as_text=True)
+    assert 'Record the receiving physician' in page
+    client.post(f'/ambulance/request/{rid}/update', data={'_csrf': t, 'receiving_physician': 'Dr Accepting',
+                'receiving_accepted_at': '2026-12-22T09:30', 'consent_by': 'Son', 'level_needed': 'BLS',
+                'level_reason': 'Short distance, paramedic on board', 'unstable_reason': 'Needs PCI'})
+    page = client.post(f'/ambulance/request/{rid}/dispatch', data={'_csrf': t, 'vehicle_id': vid}, follow_redirects=True).get_data(as_text=True)
+    assert 'dispatched' in page.lower()
+    with app.app_context():
+        tid = get_db().execute("SELECT id FROM amb_trips WHERE request_id = ?", (rid,)).fetchone()[0]
+    for _ in range(2):  # at pick-up, patient loaded
+        client.post(f'/ambulance/trip/{tid}/status', data={'_csrf': t, 'action': 'next'})
+    # diversion: needs the 1937 reference and the new destination; the trip carries on
+    r = client.post(f'/ambulance/trip/{tid}/status', data={'_csrf': t, 'action': 'Diverted', 'reason': 'Arrest risk'},
+                    follow_redirects=True).get_data(as_text=True)
+    assert 'Life line 1937 reference' in r
+    client.post(f'/ambulance/trip/{tid}/status', data={'_csrf': t, 'action': 'Diverted', 'reason': 'Deteriorated',
+                                                     'lifeline_1937': '1937-55', 'divert_to': 'Nearest MOH hospital'})
+    with app.app_context():
+        db = get_db()
+        trip = db.execute("SELECT * FROM amb_trips WHERE id = ?", (tid,)).fetchone()
+        req = db.execute("SELECT * FROM amb_requests WHERE id = ?", (rid,)).fetchone()
+    assert trip['status'] == 'Patient loaded' and trip['divert_to'] == 'Nearest MOH hospital' and trip['divert_1937_ref'] == '1937-55'
+    assert req['status'] == 'Dispatched' and req['to_location'] == 'Nearest MOH hospital'
+    # a controlled medicine from the vehicle store needs a witness
+    with app.app_context():
+        db = get_db()
+        item = db.execute("""SELECT i.id FROM drug_items i JOIN drug_doses d ON d.id = i.dose_id
+                             JOIN drug_generics gen ON gen.id = d.generic_id ORDER BY i.id LIMIT 1""").fetchone()[0]
+        db.execute("""UPDATE drug_generics SET controlled = 'Narcotic' WHERE id = (SELECT d.generic_id FROM drug_items i
+                      JOIN drug_doses d ON d.id = i.dose_id WHERE i.id = ?)""", (item,))
+        db.commit()
+    tr = token(client, f'/ambulance/trip/{tid}/record')
+    r = client.post(f'/ambulance/trip/{tid}/record', data={'_csrf': tr, 'what': 'medicine', 'item_id': item, 'dose': '2 mg'},
+                    follow_redirects=True).get_data(as_text=True)
+    assert 'controlled medicine needs a witness' in r
+    # finish: handover, arrived … back in service; no visit → self-pay invoice
+    client.post(f'/ambulance/trip/{tid}/status', data={'_csrf': t, 'action': 'next'})  # arrived
+    client.post(f'/ambulance/trip/{tid}/record', data={'_csrf': tr, 'what': 'handover', 'identifier': 'MRN', 'situation': 'ok',
+                                                     'receiver_name': 'ER doctor', 'receiver_role': 'Physician'})
+    for _ in range(2):
+        client.post(f'/ambulance/trip/{tid}/status', data={'_csrf': t, 'action': 'next', 'end_km': '10'})
+    with app.app_context():
+        db = get_db()
+        trip = db.execute("SELECT * FROM amb_trips WHERE id = ?", (tid,)).fetchone()
+        assert trip['status'] == 'Back in service'
+        assert db.execute("SELECT needs_disinfection FROM amb_vehicles WHERE id = ?", (vid,)).fetchone()[0] == 1
+        if trip['charge_bill_id']:
+            b = db.execute("SELECT * FROM bills WHERE id = ?", (trip['charge_bill_id'],)).fetchone()
+            assert b['payer_type'] == 'Self pay' and b['encounter_id'] is None and b['net'] > 0
+        else:
+            assert trip['charge_order_id']  # the patient had an open visit: charged on it
+
+
+def test_ambulance_charge_respects_insurer_hold(client, app, monkeypatch):
+    """A transport charge on an insured outpatient visit whose contract needs prior approval is ordered but not
+    billed (the front office requests approval or bills it as cash)."""
+    from flask import g
+    import hms.contracts as contracts
+    from hms.ambulance import charge_trip
+    login(client)
+    eid = enc_id(check_in(client, 2))
+    monkeypatch.setattr(contracts, "contract_for_encounter", lambda db, e: {"id": 1})
+    monkeypatch.setattr(contracts, "approval_needed", lambda db, e, service=None, medicine=None, amount=0: ("Approval required", None))
+    with app.test_request_context():
+        db = get_db()
+        g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+        e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone()
+        rid = db.execute("""INSERT INTO amb_requests (request_no, source, urgency, level_needed, status, patient_id, encounter_id,
+                                from_location, to_location) VALUES ('AMRT1', 'Intra-campus', 'Routine', 'BLS', 'Completed', ?, ?, 'A', 'B')""",
+                         (e["patient_id"], eid)).lastrowid
+        vid = db.execute("""INSERT INTO amb_vehicles (code, plate_no, vehicle_type) VALUES ('AMB-HOLD', 'H-1', 'Ambulance')""").lastrowid
+        tid = db.execute("""INSERT INTO amb_trips (trip_no, request_id, vehicle_id, status, dispatched_at)
+                            VALUES ('AMTT1', ?, ?, 'Back in service', datetime('now', 'localtime'))""", (rid, vid)).lastrowid
+        trip = db.execute("SELECT * FROM amb_trips WHERE id = ?", (tid,)).fetchone()
+        note = charge_trip(db, trip)
+        assert note and "not billed" in note
+        oid = db.execute("SELECT charge_order_id FROM amb_trips WHERE id = ?", (tid,)).fetchone()[0]
+        o = db.execute("SELECT approval_status, bill_id FROM service_orders WHERE id = ?", (oid,)).fetchone()
+        assert o["approval_status"] == "Required" and o["bill_id"] is None
+
+
+def test_er_ems_handover_from_outside_ambulance(client, app):
+    """The ER nurse records an outside ambulance's handover (SRCA 997) in ATMIST form on the ER visit."""
+    login(client)
+    t = token(client, "/er/quick")
+    client.post("/er/quick", data={"_csrf": t, "first_name": "Hamad", "last_name": "Saleh", "gender": "Male", "age": "40",
+                                   "doctor_id": "1", "arrival_mode": "Ambulance"})
+    with app.app_context():
+        eid = get_db().execute("SELECT id FROM encounters WHERE encounter_type = 'ER' ORDER BY id DESC").fetchone()[0]
+    url = f"/er/{eid}/details"
+    t = token(client, url)
+    assert "Enter the crew member" in client.post(f"/er/{eid}/ems-handover", data={"_csrf": t, "service": "Saudi Red Crescent (997)"},
+                                                  follow_redirects=True).get_data(as_text=True)
+    r = client.post(f"/er/{eid}/ems-handover", data={"_csrf": t, "service": "Saudi Red Crescent (997)", "unit_ref": "RC-1102",
+                                                    "crew_lead": "Paramedic Ali", "mechanism": "RTA", "injuries": "Left femur deformity",
+                                                    "signs": "BP 100/60, HR 110", "treatment": "Splint, IV fluids"},
+                    follow_redirects=True).get_data(as_text=True)
+    assert "Ambulance handover recorded." in r and "Left femur deformity" in r and "RC-1102" in r
+
+
+def test_review_fixes_payment_links_fatoora_nafath_telemedicine(client, app, monkeypatch):
+    """Review of OpenCode's P1/P2 work: a part payment leaves a payment link open (it closes when the bill is paid
+    off); Fatoora refuses a local address and records a NOT_CLEARED answer as Rejected; a by-hand Nafath
+    verification needs how the identity was confirmed; telemedicine consent names who gave it and an appointment
+    consultation starts only after payment."""
+    import io as _io, json as _json
+    login(client)
+    zat_enable(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        db = get_db()
+        bid = db.execute('SELECT id FROM bills WHERE encounter_id = ?', (eid,)).fetchone()['id']
+        pid = db.execute('SELECT patient_id FROM encounters WHERE id = ?', (eid,)).fetchone()[0]
+        bal = db.execute('SELECT net - paid FROM bills WHERE id = ?', (bid,)).fetchone()[0]
+    t = token(client, f'/billing/{bid}')
+    client.post(f'/billing/{bid}/payment-link', data={'_csrf': t, 'amount': f'{bal:.2f}', 'channel': 'mada'})
+    with app.app_context():
+        lid = get_db().execute('SELECT id FROM payment_links ORDER BY id DESC LIMIT 1').fetchone()['id']
+    client.post(f'/billing/{bid}/pay', data={'_csrf': t, 'amount': '1', 'mode': 'Cash'})
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM payment_links WHERE id = ?', (lid,)).fetchone()[0] == 'Pending'
+    client.post(f'/billing/{bid}/pay', data={'_csrf': t, 'amount': f'{bal - 1:.2f}', 'mode': 'Cash'})
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM payment_links WHERE id = ?', (lid,)).fetchone()[0] == 'Paid'
+    # Fatoora
+    zat_issue(client, bid)
+    with app.app_context():
+        inv = get_db().execute('SELECT * FROM einvoices ORDER BY id DESC LIMIT 1').fetchone()
+    monkeypatch.setenv('ZATCA_CSID', 'x')
+    monkeypatch.setenv('ZATCA_API_URL', 'http://127.0.0.1:9/api')
+    r = client.post(f'/billing/einvoice/{inv["id"]}/submit', data={'_csrf': t}, follow_redirects=True).get_data(as_text=True)
+    assert 'ZATCA address is refused' in r
+    monkeypatch.setenv('ZATCA_API_URL', 'https://gw-fatoora.zatca.gov.sa/e-invoicing/core')
+
+    class _Resp(_io.BytesIO):
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+    import urllib.request as _ur
+    monkeypatch.setattr(_ur, 'urlopen', lambda req, timeout=20: _Resp(_json.dumps({'reportingStatus': 'NOT_REPORTED',
+                                                                                  'validationResults': {'status': 'ERROR'}}).encode()))
+    import socket
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *a, **k: [(2, 1, 6, '', ('203.0.113.5', 443))])
+    r = client.post(f'/billing/einvoice/{inv["id"]}/submit', data={'_csrf': t}, follow_redirects=True).get_data(as_text=True)
+    assert 'did not accept the invoice' in r
+    with app.app_context():
+        assert get_db().execute('SELECT status FROM einvoice_submissions ORDER BY id DESC LIMIT 1').fetchone()[0] == 'Rejected'
+    # Nafath
+    from hms.nafath import request_verification, record_outcome
+    with app.app_context():
+        db = get_db()
+        rid, _no, _tid = request_verification(db, pid, 'Patient registration', 1)
+        assert 'how the identity was confirmed' in record_outcome(db, rid, 'Verified', '', 1)
+        assert record_outcome(db, rid, 'Verified', 'National ID card seen', 1) is None
+    # telemedicine: consent names who gave it; an appointment consultation waits for payment
+    tomorrow = (date.today() + timedelta(days=1)).isoformat()  # computed now: a run may cross midnight
+    t = token(client, '/appointments/new')
+    client.post('/appointments/new', data={'_csrf': t, 'patient_id': 1, 'doctor_id': 2, 'appt_date': tomorrow,
+                                         'appt_time': '11:00', 'reason': 'Teleconsult', 'telemedicine': '1'})
+    with app.app_context():
+        aid = get_db().execute('SELECT id FROM appointments ORDER BY id DESC LIMIT 1').fetchone()['id']
+    check_in(client, aid)
+    t = token(client, f'/telemedicine/?date={tomorrow}')
+    client.post(f'/telemedicine/from-appointment/{aid}', data={'_csrf': t})
+    with app.app_context():
+        sid = get_db().execute('SELECT id FROM tm_sessions ORDER BY id DESC LIMIT 1').fetchone()['id']
+    t = token(client, f'/telemedicine/{sid}')
+    post = lambda **d: client.post(f'/telemedicine/{sid}', data={'_csrf': t, **d}, follow_redirects=True).get_data(as_text=True)
+    assert 'Enter who gave the consent' in post(action='consent')
+    post(action='consent', consent_by='Patient (verbal, recorded)')
+    assert "The consultation starts after the patient" in post(action='start')
+
+
+def test_review_fixes_homecare_prescribing_and_rsd_return(client, app):
+    """Review: prescribing from a home visit needs the doctor's EMR consult privilege; cancelling a pharmacy invoice
+    queues the SFDA RSD return of each queued dispense."""
+    login(client)
+    with app.app_context():
+        db = get_db()
+        store = db.execute("SELECT id FROM inv_stores WHERE store_type = 'Main' ORDER BY id LIMIT 1").fetchone()['id']
+        item = db.execute("""INSERT INTO drug_items (brand_name, item_type, barcode, active)
+                             VALUES ('RSD Return Med', 'Medicine', '06280123456700', 1)""").lastrowid
+        batch = db.execute("""INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty)
+                              VALUES (?, ?, 'BR-1', '2030-01-01', 10)""", (store, item)).lastrowid
+        bid = db.execute("""INSERT INTO bills (bill_no, patient_id, net, status, bill_type, created_by, store_id)
+                            VALUES ('PHM-R-1', 1, 10, 'Unpaid', 'Pharmacy', 1, ?)""", (store,)).lastrowid
+        line = db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
+                             VALUES (?, 'medicine', 'RSD Return Med', 2, 5, 10)""", (bid,)).lastrowid
+        db.execute("INSERT INTO dispense_batches (bill_item_id, batch_id, qty) VALUES (?, ?, 2)", (line, batch))
+        from hms.pharmacy import queue_rsd
+        queue_rsd(db, line, db.execute('SELECT * FROM drug_items WHERE id = ?', (item,)).fetchone(), [(batch, 2)])
+        db.commit()
+    t = token(client, f'/billing/{bid}')
+    client.post(f'/billing/{bid}/cancel', data={'_csrf': t, 'reason': 'Patient refused'})
+    with app.app_context():
+        ev = [(r['event'], r['qty'], r['status']) for r in get_db().execute(
+            'SELECT event, qty, status FROM rsd_events WHERE bill_item_id = ? ORDER BY id', (line,))]
+    assert ev == [('Dispense', 2, 'Queued'), ('Return', 2, 'Queued')]
+    # a home-care user without the doctor's consult privilege can't prescribe from a visit
+    make_user(client, app, 'hc_nurse', privs=['homecare:view', 'homecare:edit'])
+    relogin(client, 'hc_nurse')
+    t = token(client, '/homecare/')
+    assert client.post('/homecare/visit/1/prescribe', data={'_csrf': t, 'drug': 'Paracetamol'}).status_code == 403

@@ -86,6 +86,7 @@ MOVE = [
     ("diet_trays", "patient_id", "meal trays"),
     ("nutrition_consults", "patient_id", "nutrition counselling"),
     ("meal_requests", "patient_id", "extra and companion meals"),
+    ("er_ems_handovers", "patient_id", "ER ambulance handovers"),
     ("diet_order_requests", "patient_id", "diet order requests"),
     ("dialysis_patients", "patient_id", "dialysis enrolments"),
     ("dialysis_access", "patient_id", "vascular access records"),

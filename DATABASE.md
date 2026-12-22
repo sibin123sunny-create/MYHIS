@@ -16,7 +16,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 445 tables, 34 domains |
+| Size today | 446 tables, 34 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5931,6 +5931,14 @@ meal, allergens and exclusions copied, status, intake %). `meal_requests` (extra
 exclusions copied – or companion meals with name and chargeable flag; requested by a doctor or nurse; Requested →
 Prepared → Delivered / Cancelled). `nutrition_consults` (outpatient referral → counselling: measurements, assessment,
 diet advice, goals, follow-up). `admission_requests.diet_*` = the admission-orders diet started by ADT.
+
+#### Ambulance review fixes and ER handover (22 Dec)
+
+`amb_requests.level_reason` (why a level below the RSTP suggestion is enough), `amb_trips.divert_to` (new destination
+of a diversion – the trip carries on) and `charge_bill_id` (self-pay bill of a trip without a visit).
+`er_ems_handovers` (ER visit, patient, service SRCA 997 / another hospital / private EMS, unit / case number, crew
+member, arrived at, ATMIST: age / time, mechanism, injuries / findings, signs, treatment, received by / at;
+`merge.MOVE`).
 
 #### Dialysis (HD, 21 Dec)
 

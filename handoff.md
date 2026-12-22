@@ -58,7 +58,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **397 tests** (`.venv/Scripts/python -m pytest -q`, about 42 minutes, all in `tests/test_app.py`). Last full suite:
+- **402 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -154,7 +154,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (397 tests)
+tests/test_app.py     every test (402 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3658,3 +3658,49 @@ Don't start these until the user says so.
 
 ### Next Steps
 - Remaining roadmap modules: Biomedical & Assets, Patient Portal; outside-dependent: Nafath SSO, payment gateway, ZATCA CSID clearance, CHI sandbox, SFDA RSD, Wasfaty, WhatsApp / portal.
+
+## 85 · Session Handover — 2026-12-22 (Claude Code → next agent): review of OpenCode's work against the plans, fixes
+
+### Session Metadata
+- **Date:** 2026-12-22 night. **Outgoing agent:** Claude Code (reviewer). **Branch:** `main`. **Base:** `8a8840c`.
+  User: "fix all 8 ambulance gaps … check other works by opencode, check them with the plan and fix them … run full
+  suite"; plan: OpenCode develops, Claude Code reviews, corrects, commits and pushes.
+
+### Found and fixed (each with a test that exercises the fixed path)
+1. **Ambulance (my AMB-2…7 plan vs OpenCode's code)** – `test_ambulance_plan_gaps_acceptance_divert_level_isolation_witness_charges`,
+   `test_ambulance_charge_respects_insurer_hold`, `test_er_ems_handover_from_outside_ambulance`:
+   - **Dispatch rules:** outbound transfer refused at dispatch without receiving physician / acceptance time / consent (MOH IFCT), plus the new *Complete the request* form; RSTP level lower than suggested needs a reason.
+   - **Isolation:** taken from infection control.
+   - **Diversion:** needs reason + 1937 ref + new destination and the trip continues (it used to end the trip).
+   - **Controlled medicines:** need a witness.
+   - **Charges:** an insured OP charge held by the contract is no longer billed; a trip without a visit gets a self-pay invoice.
+   - **ER handover:** of SRCA 997 / other-hospital / private ambulances (ATMIST).
+   - **Existing test updated:** the ICU-transfer test now records acceptance / consent.
+2. **Home healthcare** – prescribing from a visit needed only `homecare:edit` and dropped the allergy / interaction
+   override reasons: now needs `emr_patients:consult` and records the overrides (`test_review_fixes_homecare_prescribing_and_rsd_return`).
+3. **Telemedicine** – an appointment consultation could start before payment (only the link waited): start now needs
+   the released link; consent defaulted to the staff user's name: now "who gave it" is required.
+4. **Payment links** – any desk payment closed every pending link of the bill: links now close only when the bill is
+   paid off.
+5. **Fatoora** – the ZATCA URL wasn't checked (now `nphies.endpoint_problem`: HTTPS, no local / private host); a
+   NOT_CLEARED / NOT_REPORTED answer was logged as Cleared (now *Rejected* with the validation messages); credit /
+   debit notes (381 / 383) were refused (now submitted).
+6. **Nafath** – a by-hand *Verified* needs how the identity was confirmed.
+7. **SFDA RSD** – cancelling a pharmacy invoice now queues the *Return* event of each queued dispense.
+8. **Recovery codes** – were shown with `flash()` (stored in the readable session cookie): now on `mfa_codes.html`
+   only; the enrolment-at-sign-in test expects that page.
+- Reviewed without changes: OT Track B, dental Track B, SNOMED / LOINC / DRG, payer consultation / bed prices (CLAUDE.md
+  line corrected – they *are* in price lists now), merge candidates.
+- Gotcha: tests that book "tomorrow" must compute the date inside the test, not use `TOMORROW` (a full run can cross
+  midnight).
+- Arabic: 46 texts; docs: CLAUDE (ambulance fixes, flash-secret rule, price-list line, 402 tests), DATABASE (446 tables),
+  TESTING / AGENTS / handoff counts, daily log.
+
+### Not built (OpenCode's own open items, not defects)
+- TM-3 follow-up queue for remote-monitoring alerts; HHC-4 routing is a page only; live Nafath / gateway / Fatoora / RSD
+  / SMS need outside agreements.
+
+### Current System State
+- **Full suite: 401 passed, 1 failed (48 min 22 s)** – the failure was a date boundary: the run crossed midnight
+  and the new review test used the module-level `TOMORROW` (computed at import). The test now computes the date
+  itself; it and the related telemedicine test pass. Pushed to `main`.

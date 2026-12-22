@@ -20,6 +20,7 @@ from .diagnostics import next_no
 from .encounters import open_visit
 from .ews import news2
 from .identity import staff_licence_problem
+from .controlled import is_controlled
 from .inventory import issue_fefo, stock_levels, transfer
 from .modules import can, require, requires
 
@@ -74,6 +75,10 @@ REQUEST_SOURCES = ("ER transfer out", "ICU transfer", "NICU transfer", "IP trans
 URGENCIES = ("Life-saving < 24 h", "Urgent", "Routine")
 URGENCY_RANK = {v: i for i, v in enumerate(URGENCIES)}
 REQUEST_STATUSES = ("Requested", "Dispatched", "Completed", "Cancelled", "Diverted")
+# Transfers to another facility: MOH IFCT – the receiving physician accepts and the patient / relative consents
+# before the vehicle is dispatched.
+OUTBOUND_SOURCES = ("ER transfer out", "ICU transfer", "NICU transfer", "IP transfer")
+EMS_SERVICES = ("Saudi Red Crescent (997)", "Another hospital", "Private EMS")
 TRIP_STATUSES = ("Dispatched", "At pick-up", "Patient loaded", "Arrived", "Handover done", "Back in service",
                  "Cancelled", "Diverted")
 TRIP_FLOW = ("Dispatched", "At pick-up", "Patient loaded", "Arrived", "Handover done", "Back in service")
@@ -381,6 +386,28 @@ def _assignable_reason(db, vehicle, needed_level, need_incubator=0, crew=None):
     if problem:
         return problem
     return None
+
+
+def request_problems(db, r):
+    """Why a request can't be dispatched yet (IFCT acceptance / consent, risk-score level), as a list."""
+    out = []
+    if r["source"] in OUTBOUND_SOURCES:
+        if not r["receiving_physician"] or not r["receiving_accepted_at"]:
+            out.append("Record the receiving physician and the time they accepted the transfer (MOH IFCT) before dispatch.")
+        if not r["consent_by"]:
+            out.append("Record who consented to the transfer (patient or relative) before dispatch.")
+    _score, suggested = _rstp_score(r)
+    if LEVEL_RANK.get(suggested, 0) > LEVEL_RANK.get(r["level_needed"], 0) and not (r["level_reason"] or "").strip():
+        out.append(f"The transfer risk score suggests {suggested}: raise the level or record why {r['level_needed']} is enough.")
+    return out
+
+
+def patient_isolated(db, patient_id):
+    """The patient's active isolation precautions (infection control), or None."""
+    if not patient_id:
+        return None
+    return db.execute("""SELECT kind FROM patient_isolations WHERE patient_id = ? AND ended_at IS NULL
+                         ORDER BY id DESC LIMIT 1""", (patient_id,)).fetchone()
 
 
 def _request(db, rid):
@@ -923,6 +950,9 @@ def request_new():
             for m in errors:
                 flash(m, 'error')
         else:
+            if patient_isolated(db, data['patient_id']):
+                data['need_isolation'] = 1
+            data['level_reason'] = _text(request.form, 'level_reason', 300) or None
             data['request_no'] = next_no(db, 'amb_requests', 'request_no', 'AMR')
             data['requested_by'] = g.user['id']
             cols = ', '.join(data.keys())
@@ -954,9 +984,41 @@ def request_view(rid):
     trip_crew = db.execute("""SELECT * FROM amb_trip_crew WHERE trip_id = ? ORDER BY id""",
                            (trip['id'],)).fetchall() if trip else []
     rec_link = bool(trip and trip['status'] not in ('Back in service', 'Cancelled', 'Diverted'))
+    rstp = _rstp_score(r)
     return render_template('ambulance/request.html', req=r, trip=trip, assignable=assignable,
+                           problems=request_problems(db, r) if r['status'] == 'Requested' else [], rstp=rstp,
+                           outbound=r['source'] in OUTBOUND_SOURCES, isolation=patient_isolated(db, r['patient_id']),
                            trip_crew=trip_crew, rec_link=rec_link,
                            next_status=TRIP_NEXT.get(trip['status']) if trip else None)
+
+
+@bp.route('/request/<int:rid>/update', methods=('POST',))
+@requires('ambulance', 'edit')
+def request_update(rid):
+    """Complete a waiting request: receiving acceptance, consent, EHALA / 1937 references, level and its reason."""
+    db = get_db()
+    r = _request(db, rid)
+    back = url_for('ambulance.request_view', rid=rid)
+    if r['status'] != 'Requested':
+        flash('Only a request waiting for dispatch can be changed.', 'error')
+        return redirect(back)
+    f = request.form
+    level = f.get('level_needed') or r['level_needed']
+    if level not in SERVICE_LEVELS:
+        flash('Choose a valid care level.', 'error')
+        return redirect(back)
+    vals = {k: _text(f, k, n) or None for k, n in (('receiving_physician', 120), ('receiving_accepted_at', 40),
+                                                    ('consent_by', 120), ('mrc_ehala_ref', 60), ('lifeline_1937', 60),
+                                                    ('unstable_reason', 500), ('level_reason', 300))}
+    db.execute("""UPDATE amb_requests SET receiving_physician = ?, receiving_accepted_at = ?, consent_by = ?, mrc_ehala_ref = ?,
+                  lifeline_1937 = ?, unstable_reason = ?, level_reason = ?, level_needed = ?, updated_at = ?, updated_by = ?
+                  WHERE id = ?""",
+               (vals['receiving_physician'], vals['receiving_accepted_at'], vals['consent_by'], vals['mrc_ehala_ref'],
+                vals['lifeline_1937'], vals['unstable_reason'], vals['level_reason'], level, _stamp_now(), g.user['id'], rid))
+    audit('update', 'amb_request', rid)
+    db.commit()
+    flash('Transport request updated.', 'success')
+    return redirect(back)
 
 
 @bp.route('/request/<int:rid>/dispatch', methods=('POST',))
@@ -969,6 +1031,11 @@ def request_dispatch(rid):
         return redirect(url_for('ambulance.request_view', rid=rid))
     if _active_trip_for_request(db, rid):
         flash('This request already has an active trip.', 'error')
+        return redirect(url_for('ambulance.request_view', rid=rid))
+    probs = request_problems(db, r)
+    if probs:
+        for m in probs:
+            flash(m, 'error')
         return redirect(url_for('ambulance.request_view', rid=rid))
     vid = request.form.get('vehicle_id', type=int)
     v = _vehicle_row(db, vid)
@@ -1013,14 +1080,23 @@ def _trip_transition(db, trip, to_status, form):
         db.execute("UPDATE amb_requests SET status='Cancelled', updated_at=?, updated_by=? WHERE id=?",
                    (now, g.user['id'], trip['request_id']))
     elif to_status == 'Diverted':
+        # MOH IFCT: deterioration en route → call 1937 and divert to the nearest suitable facility; the trip carries
+        # on to the new destination (handover there, then back in service and the charge as usual).
         reason = _text(form, 'reason', 500)
         ref1937 = _text(form, 'lifeline_1937', 60)
-        if not reason:
-            return 'A diversion reason is required.'
-        db.execute("""UPDATE amb_trips SET status='Diverted', diverted_at=?, divert_reason=?, divert_1937_ref=?, updated_at=?, updated_by=? WHERE id=?""",
-                   (now, reason, ref1937 or None, now, g.user['id'], trip['id']))
-        db.execute("UPDATE amb_requests SET status='Diverted', updated_at=?, updated_by=? WHERE id=?",
-                   (now, g.user['id'], trip['request_id']))
+        divert_to = _text(form, 'divert_to', 200)
+        if not reason or not ref1937 or not divert_to:
+            return 'A diversion needs the reason, the Life line 1937 reference and the new destination.'
+        if trip['status'] in ('Handover done',):
+            return 'The patient has already been handed over: the trip can no longer be diverted.'
+        db.execute("""UPDATE amb_trips SET diverted_at=?, divert_reason=?, divert_1937_ref=?, divert_to=?, updated_at=?, updated_by=?
+                      WHERE id=?""", (now, reason, ref1937, divert_to, now, g.user['id'], trip['id']))
+        db.execute("UPDATE amb_requests SET to_location=?, updated_at=?, updated_by=? WHERE id=?",
+                   (divert_to, now, g.user['id'], trip['request_id']))
+        db.execute("""INSERT INTO amb_transfer_events (record_id, occurred_at, kind, detail, recorded_by)
+                      SELECT id, ?, 'Deterioration', ?, ? FROM amb_transfer_records WHERE trip_id = ?""",
+                   (now, f"Diverted to {divert_to} (1937 {ref1937}): {reason}", g.user['id'], trip['id']))
+        return None
     else:
         col = TRIP_TIME_COL.get(to_status)
         if not col:
@@ -1068,8 +1144,8 @@ def _trip_transition(db, trip, to_status, form):
             if end_km is not None:
                 db.execute("UPDATE amb_trips SET end_km = ? WHERE id = ?", (end_km, trip['id']))
                 db.execute("UPDATE amb_vehicles SET odometer_km = ? WHERE id = ?", (end_km, trip['vehicle_id']))
-            if db.execute("SELECT 1 FROM amb_requests WHERE id = ? AND need_isolation = 1",
-                          (trip['request_id'],)).fetchone():
+            rq = db.execute("SELECT need_isolation, patient_id FROM amb_requests WHERE id = ?", (trip['request_id'],)).fetchone()
+            if rq and (rq['need_isolation'] or patient_isolated(db, rq['patient_id'])):
                 db.execute("UPDATE amb_vehicles SET needs_disinfection = 1 WHERE id = ?", (trip['vehicle_id'],))
             db.execute("UPDATE amb_requests SET status='Completed', updated_at=?, updated_by=? WHERE id=?",
                        (now, g.user['id'], trip['request_id']))
@@ -1470,6 +1546,10 @@ def transfer_record(tid):
             if witnessed and witnessed == g.user['id']:
                 flash('The witness must be another user.', 'error')
                 ok = False
+            elif item_id and is_controlled(db, item_id=item_id) and not (
+                    witnessed and db.execute("SELECT 1 FROM users WHERE id = ? AND active = 1", (witnessed,)).fetchone()):
+                flash('A controlled medicine needs a witness (another user) before it is recorded as given.', 'error')
+                ok = False
             elif item_id:
                 item = db.execute("SELECT * FROM drug_items WHERE id = ? AND active = 1", (item_id,)).fetchone()
                 if store is None or item is None:
@@ -1676,17 +1756,26 @@ def charge_trip(db, trip):
     if trip["charge_order_id"]:
         return None
     r = db.execute("SELECT * FROM amb_requests WHERE id = ?", (trip["request_id"],)).fetchone()
+    if trip["charge_bill_id"]:
+        return None
     if r is None or not r["patient_id"]:
         return "Not charged: the request has no patient."
-    e = db.execute("SELECT * FROM encounters WHERE id = ? AND status != 'Cancelled'",
-                   (r["encounter_id"],)).fetchone() if r["encounter_id"] else open_visit(db, r["patient_id"])
-    if e is None:
-        return ("Not charged: the patient has no open visit. Check the patient in at the front office, then post "
-                "the charge from the request.")
     code = AMB_SERVICES.get(r["level_needed"], AMB_SERVICES["BLS"])
     svc = db.execute("SELECT * FROM services WHERE code = ? AND active = 1", (code,)).fetchone()
     if svc is None:
         return f"Not charged: service {code} is missing from the Service Master."
+    e = db.execute("SELECT * FROM encounters WHERE id = ? AND status != 'Cancelled'",
+                   (r["encounter_id"],)).fetchone() if r["encounter_id"] else open_visit(db, r["patient_id"])
+    if e is None:  # a private trip without a visit: a self-pay invoice for the patient at the master price
+        bid = new_bill(db, r["patient_id"], None, AMB_BILL_TYPE)
+        db.execute("UPDATE bills SET payer_type = 'Self pay' WHERE id = ?", (bid,))
+        db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
+                      VALUES (?, 'ambulance', ?, 1, ?, ?)""",
+                   (bid, f"{svc['name']} ({trip['trip_no']})", svc["price"] or 0, svc["price"] or 0))
+        recalc(db, bid)
+        db.execute("UPDATE amb_trips SET charge_bill_id = ? WHERE id = ?", (bid, trip["id"]))
+        audit('charge', 'amb_trip', trip["id"], f"service={code} self-pay bill={bid}")
+        return "The patient had no open visit: the transport was billed as a self-pay invoice."
     _no, placed, problems = place_services(db, e, [(svc["id"], 1, "Routine", trip["trip_no"])], repeat=True)
     if not placed:
         return "Not charged: " + "; ".join(problems)
@@ -1697,6 +1786,10 @@ def charge_trip(db, trip):
         from .ipd import post_orders
         post_orders(db, e, [oid])
         return None
+    held = db.execute("SELECT approval_status FROM service_orders WHERE id = ?", (oid,)).fetchone()["approval_status"]
+    if held in ("Required", "Not covered", "Awaiting"):  # the insurer's contract holds it: the front office decides
+        return ("Transport ordered on the visit but not billed: the insurer's contract needs prior approval (or doesn't "
+                "cover it). The front office requests approval or bills it as cash.")
     bid = new_bill(db, r["patient_id"], e, AMB_BILL_TYPE)
     bill_order(db, bid, oid)
     recalc(db, bid)
@@ -2109,7 +2202,7 @@ def _report_data(db, start, end):
                               WHERE status = 'Cancelled' AND date(dispatched_at) BETWEEN ? AND ?
                               GROUP BY cancel_reason ORDER BY n DESC""", (start, end)).fetchall()
     diverted = db.execute("""SELECT divert_reason AS reason, divert_1937_ref AS ref, COUNT(*) AS n FROM amb_trips
-                             WHERE status = 'Diverted' AND date(dispatched_at) BETWEEN ? AND ?
+                             WHERE diverted_at IS NOT NULL AND date(dispatched_at) BETWEEN ? AND ?
                              GROUP BY divert_reason, divert_1937_ref ORDER BY n DESC""", (start, end)).fetchall()
     checks = db.execute("""SELECT vehicle_id, result FROM amb_checks
                            WHERE date(checked_at) BETWEEN ? AND ?""", (start, end)).fetchall()
@@ -2246,6 +2339,8 @@ def create_request_from_source(db, *, source, patient_id=None, encounter_id=None
         urgency = 'Urgent'
     if level_needed not in SERVICE_LEVELS:
         level_needed = 'BLS'
+    if patient_isolated(db, patient_id):  # infection control: the vehicle will need terminal disinfection
+        need_isolation = 1
     req_no = next_no(db, 'amb_requests', 'request_no', 'AMR')
     rid = db.execute("""INSERT INTO amb_requests
         (request_no, source, urgency, level_needed, status, patient_id, encounter_id, admission_id,

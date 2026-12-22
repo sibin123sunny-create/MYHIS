@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Recovery codes") }}{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>{{ tr("Two-step sign-in is on") }}</h1>
+  <p class="mono"><strong>{{ tr("Save these recovery codes (each works once)") }}: {{ codes|join(', ') }}</strong></p>
+  <p class="small muted">{{ tr("Each code signs you in once instead of the app code, if you lose your phone. They are shown only now: keep them somewhere safe, not in the browser.") }}</p>
+  <div class="form-actions"><a class="btn primary" href="{{ safe_path(next) }}">{{ tr("I have saved them – continue") }}</a></div>
+</section>
+{% endblock %}
+{% block bare %}<div class="login-wrap">{{ self.content() }}</div>{% endblock %}
