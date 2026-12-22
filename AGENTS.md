@@ -1,5 +1,28 @@
 # AGENTS.md — Rules for coding agents on Ḥayāh
 
+<!-- doc-map:start -->
+> **Document map** – the same block is at the top of every project document (change it with
+> `scripts/sync_doc_map.py`). Start each session with `handoff.md` (newest section last), then `CLAUDE.md`.
+>
+> | Document | Holds | Update it when |
+> |---|---|---|
+> | [handoff.md](handoff.md) | Session handover: current state (§02), next step (§06), one dated section per session | At the end of every part / session |
+> | [CLAUDE.md](CLAUDE.md) | Project guide: what is built, conventions, gotchas, standing user instructions, next work for OpenCode | A module, rule, convention or instruction changes |
+> | [AGENTS.md](AGENTS.md) | Rules for every coding agent and the review checklist | A working rule changes |
+> | [GEMINI.md](GEMINI.md) | Start page for Antigravity / Gemini agents | Pointers or rules for other agents change |
+> | [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md) | Plan of every phase with numbered rules, and the decisions taken | Before building (the plan) and after (built note, decisions) |
+> | [vision.md](vision.md) | Target module catalogue (Saudi-aligned) with the % built per module | A module's status changes |
+> | [README.md](README.md) | Overview, module table, install / run / backup / production checklist | Modules or setup change |
+> | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, layers, module files, flows, security, deployment | A module file, layer, flow or security pattern is added |
+> | [DATABASE.md](DATABASE.md) | Data model: every table and column, ownership, privacy | The schema changes (keep the table count) |
+> | [API.md](API.md) | Every route (catalogue §15), sign-in / privileges, JSON and error conventions | A route is added, changed or removed |
+> | [DESIGN.md](DESIGN.md) | UI tokens, components, states and UX rules | A UI pattern or rule changes |
+> | [TESTING.md](TESTING.md) | Test strategy, test count, how and when to run the suites | Tests are added (count) or test rules change |
+> | [Daily Update.md](Daily%20Development/Daily%20Update.md) | Daily log, one heading per day | Every working day / push |
+>
+> **After a change, update in this order:** code + tests → `API.md` / `DATABASE.md` → `CLAUDE.md` (and `AGENTS.md` / `GEMINI.md` for rules) → `IMPLEMENTATION_PLAN.md` / `vision.md` → `README.md` / `ARCHITECTURE.md` if the shape changed → `TESTING.md` count → `handoff.md` section → `Daily Update.md`.
+<!-- doc-map:end -->
+
 These rules apply to every change an agent makes in this repository. They sit on top of the project documents,
 which are the source of truth:
 
@@ -12,6 +35,10 @@ which are the source of truth:
 | `API.md` | Endpoints, authentication / authorisation, request / error conventions, integrations |
 
 For the full Saudi-aligned target enterprise HIS module catalogue, see [`vision.md`](vision.md).
+
+Every document opens with the same **Document map** (what each file holds and when to update it). To change
+it, edit `scripts/sync_doc_map.py` and run `.venv/Scripts/python scripts/sync_doc_map.py` – never edit one copy by
+hand. A new project document is added to that script's `DOCS` list.
 
 When a rule here and a project document disagree, the document wins and this file is corrected in the same
 change. When the code and a document disagree, say so to the user; don't silently "fix" either side.
