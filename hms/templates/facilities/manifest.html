@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ m.manifest_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Waste manifest") }} {{ m.manifest_no }}</h1><p class="muted">{{ m.contractor }} – {{ tr("MWAN licence") }} {{ m.licence_no }} · {{ tr(m.status) }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('fac.waste') }}">{{ tr("Back") }}</a><a class="btn" href="{{ url_for('fac.manifest_view', mid=m.id, print=1) }}" target="_blank" rel="opener">{{ tr("Print") }}</a></div></div>
+<section class="card"><dl class="kv"><dt>{{ tr("Handed over") }}</dt><dd>{{ m.handed_at[:16] }} – {{ m.handed_name }}</dd>
+<dt>{{ tr("Vehicle number") }}</dt><dd>{{ m.vehicle_no }}</dd><dt>{{ tr("Driver") }}</dt><dd>{{ m.driver_name }}</dd>
+<dt>{{ tr("Total kg") }}</dt><dd>{{ m.total_kg }}</dd>
+{% if m.status == 'Closed' %}<dt>{{ tr("Treatment certificate") }}</dt><dd>{{ m.certificate_no }} – <a href="{{ url_for('fac.manifest_certificate', mid=m.id) }}" target="_blank" rel="opener">{{ tr("Open") }}</a></dd>
+<dt>{{ tr("Treated kg") }}</dt><dd>{{ m.treated_kg }}{% if m.difference_note %} – {{ m.difference_note }}{% endif %}</dd>{% endif %}</dl></section>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Category") }}</th><th>{{ tr("kg") }}</th></tr></thead>
+<tbody>{% for c, kg in by_cat.items() %}<tr><td>{{ tr(c) }}</td><td>{{ kg }}</td></tr>{% endfor %}</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Bag") }}</th><th>{{ tr("Area") }}</th><th>{{ tr("Category") }}</th><th>{{ tr("kg") }}</th></tr></thead>
+<tbody>{% for b in bags %}<tr><td class="mono">{{ b.bag_no }}</td><td>{{ b.area }}</td><td>{{ tr(b.category) }}</td><td>{{ b.weight_kg }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if m.status == 'Handed over' and can('hk_waste','edit') %}
+<section class="card"><h2>{{ tr("Close with the treatment certificate") }}</h2>
+<form method="post" action="{{ url_for('fac.manifest_close', mid=m.id) }}" enctype="multipart/form-data" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Certificate number") }}</label><input name="certificate_no" maxlength="60"></div>
+  <div class="fld"><label>{{ tr("Treated kg") }}</label><input name="treated_kg" inputmode="decimal"></div>
+  <div class="fld"><label>{{ tr("Certificate") }}</label><input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
+  <div class="fld span2"><label>{{ tr("Weight difference explained") }}</label><input name="difference_note" maxlength="300"></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Close manifest") }}</button></div></form></section>{% endif %}
+{% endblock %}

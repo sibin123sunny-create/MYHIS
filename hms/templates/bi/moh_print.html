@@ -1,0 +1,7 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("MOH Statistical Return") }} {{ r.period }}{% endblock %}
+{% block subtitle %}{{ tr("MOH Statistical Return") }} – {{ r.period }} – {{ tr(r.status) }}{% endblock %}
+{% block sheet %}
+{% include "bi/_moh_table.html" %}
+<p>{{ tr("Prepared by") }}: {{ r.prepared_name or '' }} &nbsp; {{ tr("Approved by") }}: {{ r.approved_name or '____________' }}</p>
+{% endblock %}

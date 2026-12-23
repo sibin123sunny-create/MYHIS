@@ -1,0 +1,13 @@
+{% extends "print_base.html" %}
+{% block title %}{{ m.manifest_no }}{% endblock %}
+{% block subtitle %}{{ tr("Healthcare waste transport document") }} – {{ m.manifest_no }}{% endblock %}
+{% block sheet %}
+<table><tbody>
+<tr><th>{{ tr("Transporter") }}</th><td>{{ m.contractor }} – {{ tr("MWAN licence") }} {{ m.licence_no }} ({{ tr("valid until") }} {{ m.licence_valid_to|nice_date }})</td></tr>
+<tr><th>{{ tr("Vehicle number") }}</th><td>{{ m.vehicle_no }}</td></tr><tr><th>{{ tr("Driver") }}</th><td>{{ m.driver_name }}</td></tr>
+<tr><th>{{ tr("Handed over") }}</th><td>{{ m.handed_at[:16] }} – {{ m.handed_name }}</td></tr></tbody></table>
+<table><thead><tr><th>{{ tr("Category") }}</th><th>{{ tr("Container") }}</th><th>{{ tr("kg") }}</th></tr></thead>
+<tbody>{% for c, kg in by_cat.items() %}<tr><td>{{ tr(c) }}</td><td>{{ tr(colours[c]) }}</td><td>{{ kg }}</td></tr>{% endfor %}
+<tr><th colspan="2">{{ tr("Total kg") }}</th><th>{{ m.total_kg }}</th></tr></tbody></table>
+<p>{{ tr("Producer (waste officer)") }}: ____________________ &nbsp; {{ tr("Transporter") }}: ____________________</p>
+{% endblock %}

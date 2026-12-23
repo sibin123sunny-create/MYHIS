@@ -3379,6 +3379,184 @@ fixes, runs the full suite, commits and pushes; then the next part starts.
 **Not in scope** (outside agreements / hardware): automatic network discovery of IT assets, RFID / RTLS tracking,
 live SFDA NCMDR / Saudi Vigilance submission (references recorded only), dedicated label printers (browser print).
 
+## FO – Front office gaps: plan (23 Dec 2026, Claude Code; for OpenCode to build)
+
+User (23 Dec): "Front office: doctor schedules by weekday, with leave blocking bookings; waitlist; family linking; VIP
+access control; referral appointments; no-show rules."
+
+**Why / Saudi practice (checked online 23 Dec):**
+- **MOH Mawid** (central appointment system, now inside Sehhaty): bookings in slots released in a rolling window; a
+  confirmed appointment not cancelled at least **4 hours** before is a **no-show**; **2 no-shows within 60 days → a 30-day
+  booking block** (emergency care unaffected); a centre supervisor can lift the block with a reason; a cancellation by
+  the centre (doctor on leave) never counts as a no-show and is re-booked. Referral appointments are booked against the
+  referral.
+- **CBAHI patient rights / information management and PDPL:** care by medical need (VIP status never changes clinical
+  priority), confidentiality of the record, access only for those caring for the patient, access logged.
+- **Market practice** (Cerner / Epic / local HIS): session templates per weekday and clinic, exceptions (leave, holidays)
+  that block slots and list affected bookings, a waitlist offered when a slot frees, family / guarantor links,
+  restricted (VIP / confidential) records with "break-the-glass" and an access report.
+
+**Built already – extend, don't rebuild:** `appointments.py` (`free_slots(doctor_id, day, ignore_appt_id)` from
+`doctors.work_start` / `work_end` / `slot_minutes`, unique slot index `uq_appt_slot`, statuses Scheduled / Checked-in /
+Completed / Cancelled / No-show, unregistered bookings, telemedicine flag), HR leave (`hr_leaves` Pending / Approved,
+`users.doctor_id` links a login to a doctor), `patients.vip` checkbox (`fields.py`), next-of-kin / insurance-holder
+fields with the `relation` list, `security.VIEW_LOG` (view audit), `audit()`, Arabic rules, `merge.MOVE`.
+
+**Way of working (same as TM-3 / BIT):** OpenCode builds **one part at a time** in the order FO-1 → FO-6, writes **one
+test per numbered rule** (refusals too, not only the happy path), **runs the module tests + the app-wide checks before
+handing over**, updates `API.md` / `DATABASE.md` / Arabic, writes its `handoff.md` section and stops without
+committing. Claude Code reviews, fixes, runs the full suite, commits and pushes; then the next part starts.
+
+### FO-1 Doctor schedules by weekday and clinic sessions
+1. `doctor_sessions`: doctor, weekday (Sun … Sat), start, end, slot minutes, clinic (optional), session kind
+   (Clinic / Telemedicine / Procedure), valid from / to, active; several sessions a day allowed but **no overlap for the
+   same doctor and weekday** (refused); start < end; slot minutes from `doctors.SLOT_CHOICES`.
+2. `free_slots` uses the sessions of that weekday when the doctor has any (valid on the day); otherwise the old
+   `work_start` / `work_end` window (no change for doctors without sessions). Each slot knows its session (kind / clinic).
+3. A booking must fall on a free slot of a session (server check in `_save` / reschedule – today only the picker shows
+   free slots); a telemedicine booking only in a Telemedicine session when the doctor has sessions.
+4. Doctor form: a weekly grid of sessions (add / end-date / stop); the schedule page prints the doctor's week.
+
+### FO-2 Leave and closures block bookings
+1. `schedule_blocks`: doctor (or all doctors = hospital closure / public holiday), from date-time, to date-time, reason
+   list (Leave / Conference / Emergency / Public holiday / Other), source (Manual / HR leave), created by.
+2. An **approved HR leave** of the doctor's login (`users.doctor_id`) blocks those days automatically – computed from
+   `hr_leaves` (status Approved), not copied, so a cancelled leave frees the days again; Pending leave only warns.
+3. `free_slots` drops blocked slots; booking or rescheduling into a block is refused (server side).
+4. Adding a block (or approving a leave) over existing Scheduled bookings lists them on an **affected bookings** page:
+   each is rescheduled or cancelled with reason *Doctor unavailable*; such cancellations are `cancel_source = 'Hospital'`
+   and never count as a no-show (FO-6). Affected waitlist entries (FO-3) are offered first.
+5. Audit every block; the doctor's week print shows blocks.
+
+### FO-3 Waitlist
+1. `appointment_waitlist`: patient (or guest name / phone like unregistered bookings), doctor or specialty / clinic,
+   earliest / latest date, preferred time of day (Any / Morning / Afternoon / Evening), priority (Routine / Urgent with
+   a reason), reason for visit, status Waiting / Offered / Booked / Expired / Removed, created by / at.
+2. One Waiting entry per patient and doctor (or clinic); a latest date in the past is refused; entries past their
+   latest date become *Expired* (computed when the list loads).
+3. When a booking is cancelled, rescheduled away or a no-show is recorded **before the slot time**, the matching
+   waitlist entries (doctor or clinic, date within range, time preference) are listed on the freed-slot notice – Urgent
+   first, then oldest; the clerk offers the slot (status Offered, offered slot + time stamped).
+4. *Book from waitlist* uses the normal booking engine (slot still free, FO-1 / FO-2 checks) and sets Booked with the
+   appointment id; an Offered entry not booked within `waitlist_hold_minutes` (setting, default 30) returns to Waiting.
+5. Waitlist page per doctor / clinic with counts on the appointments list.
+
+### FO-4 Family linking
+1. `patient_family_links`: patient, related patient, relation (from the `relation` list), guarantor flag, created by /
+   at; a link is stored once per pair and shown from both sides with the reverse relation (`RELATION_REVERSE`: Father ↔
+   Son / Daughter by the other patient's gender, Spouse ↔ Spouse …); no self-link, no duplicate pair.
+2. The patient page shows the family with MRN, age and an *Open* link (only what the viewer may see – FO-5 applies to
+   restricted relatives: name and MRN only).
+3. *Register a family member* pre-fills address, phone, nationality and insurance holder from the linked patient
+   (fields stay editable) and creates the link.
+4. Insurance dependants: when the relation is a dependant and the insurance holder is the linked patient, the holder's
+   policy can be copied (same rule as the newborn dependant policy).
+5. Links move with `merge.MOVE` (both columns); a merge never leaves a self-link.
+
+### FO-5 VIP / restricted records and access control
+1. `patients.restricted` levels: None / VIP / Confidential (e.g. staff member, public figure, sensitive case) – set by
+   the new action `patients:restrict` with a reason (audited old → new). The old `vip` checkbox maps to VIP at upgrade.
+2. A restricted record shows its name and MRN in lists and searches but **opening the chart / registration / EMR needs
+   a relationship**: the user is the patient's treating doctor or nurse (open visit / admission, assigned nurse) or holds
+   `patients:restrict`; anyone else must **break the glass** – a reason from a list + free text – which is logged
+   (`patient_access_breaks`: user, patient, reason, at) and alerts the privacy officer list.
+3. Every view of a restricted record is in the view audit (`security.VIEW_LOG`); a *Restricted access report*
+   (`privacy` menu) lists views and break-the-glass events by patient / user / date.
+4. VIP never changes clinical order (triage, queue, lab priority) – test that the ER board / token order are unchanged;
+   the VIP flag only shows a discreet badge to front office (service-recovery hint).
+5. Restricted patients' names are masked on public screens (token display) and on printed lists leaving the department.
+
+### FO-6 Referral appointments and no-show rules
+1. Referral booking: `appointments.referral_id` → `appointment_referrals` (internal from a doctor's EMR referral /
+   consultation request, or external with referring facility, doctor, letter upload via `uploads.check`, referral
+   number, valid until); booking against a referral requires it valid and unused (one booking per referral, unless it
+   allows a series); the letter shows to the doctor on the chart for that visit.
+2. No-show is recorded only **after** the slot time (refused before); cancelling within `cancel_cutoff_hours` (setting,
+   default 4 – Mawid) is marked *Late cancellation*; hospital-side cancellations never count.
+3. **Rule:** `no_show_limit` (default 2) no-shows or late cancellations in `no_show_window_days` (default 60) → the
+   patient is **blocked from booking** for `no_show_block_days` (default 30) from the last one – computed, not stored;
+   booking is refused with the date the block ends; walk-in / ER visits are never blocked.
+4. A supervisor (new action `appointments:override`) lifts the block with a reason (`no_show_overrides`, audited); the
+   lift covers the current block only.
+5. No-show report: by doctor / clinic / period, rate = no-shows ÷ booked, blocked patients list, CSV (formula-safe,
+   audited); the patient page shows the count in the window and the block end date.
+
+**Not in scope** (outside agreements): SMS / WhatsApp reminders and confirmations (need a gateway; the reminder list is
+ready for it), Mawid / Sehhaty integration, online self-booking (patient portal).
+
+**Built 23 Dec (Claude Code, at the user's request instead of OpenCode):** `hms/frontdesk.py`, all six parts, one test
+per part covering its numbered rules (`test_fo1_*` … `test_fo6_*`) plus Arabic. Deviations: FO-4 rule 2 masks a
+restricted relative as initials (not name) on the family list; FO-5 rule 5 – the token screen already shows no patient
+names, so nothing to mask there; printed lists leaving a department are not masked yet (open item). FO-3 "offered when a
+slot frees" is a notice to the clerk (who offers the slot), not an automatic SMS (no gateway).
+
+## HK – Housekeeping, laundry & facilities (23 Dec 2026, user; built by Claude Code)
+
+Saudi basis: GCC Unified Law of Healthcare Waste Management (Royal Decree M/53) and its regulation – segregation at
+source (yellow infectious, red human tissue …), sealed and labelled in the producing area, temporary storage ≤ 24 h,
+transport by a carrier licensed by MWAN with a transport document signed by producer and transporter; CBAHI FMS / IPC
+(environmental cleaning by risk, utility management, emergency power); NFPA 110 (monthly generator test ≥ 30 min,
+≥ 30 % load, transfer ≤ 10 s); thermal linen disinfection 65 °C ≥ 10 min or 71 °C ≥ 3 min (HTM 01-04).
+
+- **HK-1 cleaning schedules:** (1) areas with risk High / Moderate / Low and cleans a day (seeded from stations,
+  theatres, clinics, ER, lobby); (2) the day's rounds are made when the board loads; (3) a High-risk round needs every
+  checklist item; (4) inspection by someone other than the cleaner, score below `fac_settings.inspection_pass_pct`
+  (85) = Fail → a re-clean round; (5) a missed round needs the reason; past pending rounds show Missed.
+- **HK-2 linen:** (1) items and par levels per area; (2) purchases into the laundry, issues / condemnations limited to the
+  clean stock (condemn needs the reason); (3) soiled linen received per area (infectious batch flagged; more than the area
+  holds needs "count checked"); (4) processing needs thermal disinfection and clean + rejected = received (rejections
+  explained); (5) areas below par listed.
+- **HK-3 waste:** (1) bags by category / colour with kg; hazardous sealed and labelled; (2) hazardous bags on site past
+  `waste_storage_hours` (24) flagged; (3) manifest only to a transporter with a valid MWAN licence, hazardous bags only,
+  vehicle + driver, transporter signed; (4) closed with the treatment certificate (upload) and treated kg – a gap above
+  `weight_tolerance_pct` (5) needs a note; printable transport document.
+- **HK-4 facilities:** (1) monitoring points on Facility-class assets (system, parameter, limits, frequency), due by
+  frequency; (2) an out-of-range reading opens a corrective work order through `assets_pm.create_wo` (one open at a
+  time); (3) generator load tests Pass only within the NFPA 110 limits, a failure opens a work order, due monthly;
+  (4) Facilities team on the service desk (`helpdesk_facilities`, ticket on an asset → work order); facility PM uses
+  the BIT-3 PM plans; (5) dashboard.
+- **Built 23 Dec:** `hms/facilities.py` (blueprint `fac` /facilities), tests `test_hk1_*` … `test_hk4_*`, Arabic. Not
+  built: pest control, laundry costing, building-management-system feeds.
+
+## R – Report builder and MOH statistical return (23 Dec 2026, user; built by Claude Code)
+
+- **R-1 report builder:** (1) fixed catalogue of datasets (visits, admissions, bills, ordered services, appointments,
+  prescriptions) – SQL only from catalogue expressions, every value a parameter; (2) group-by (≤ 3) + measures, or listed
+  columns; filters; period ≤ 10 years; sort; ≤ 5000 rows; (3) each dataset needs its source menu's view; MRN / name /
+  phone need `bi_builder:confidential`; (4) saved reports private or shared, only the owner changes them; (5) CSV
+  (`bi_builder:export`, formula-safe, audited) and print (audited).
+- **R-2 MOH monthly statistical return:** (1) figures per the MOH Statistical Yearbook definitions – beds, bed-days
+  available, inpatient days, admissions, discharges incl. deaths, deaths < / ≥ 48 h, ALOS, occupancy, turnover, gross
+  death rate (deaths ÷ discharges), net death rate (deaths ≥ 48 h ÷ (discharges − deaths < 48 h)), readmissions,
+  OP new / follow-up, ER and ER admitted, operations, deliveries, caesarean rate, live births, stillbirths, LBW,
+  laboratory / radiology tests – each with how it is counted; (2) Draft recomputed on demand, only for a started month;
+  (3) approved after the month ends by someone other than the preparer – figures frozen; (4) submission reference
+  recorded; CSV / print audited.
+- **Built 23 Dec:** `hms/bi_builder.py` (blueprint `bi` /reports/bi), tests `test_r1_*`, `test_r2_*`. Not built: NPHIES
+  denial analytics, direct upload to an MOH system (none published).
+
+## P – Patient portal & mobile (23 Dec 2026, user; built by Claude Code)
+
+Market practice (hospital portals beside Sehhaty): own-patient portal, national sign-in by Nafath, mada / Apple Pay /
+STC Pay; results released with a delay and sensitive results after the doctor; PDPL consent and audit; parents manage
+children's records. Nafath and the payment gateway need agreements – built so they can be switched on later.
+- **P-1 accounts:** (1) the front desk issues a one-time code (8 characters, hashed, 72 h) only after checking the ID in
+  person, shown once on the page; (2) activation = MRN + date of birth + code + password rules + privacy notice;
+  (3) 5 failed sign-ins lock 15 minutes; idle 15 minutes signs out; (4) its own session – never a staff sign-in;
+  (5) staff lock / close accounts with a reason. `portal_settings.identity_mode` reserved for Nafath.
+- **P-2 appointments:** booking through `frontdesk.booking_problems` (sessions, blocks, no-show block, telemedicine
+  sessions) and the doctor's licence; cancel own future bookings (late cancellation inside the cut-off).
+- **P-3 results:** authorised results after `result_delay_hours` (24); sub-categories in `hold_subcategories`
+  (Histopathology, Cytology) never shown – the doctor discusses them.
+- **P-4 medicines:** current medicines. **P-5 bills:** due amounts; a self-pay balance creates a Pending payment link
+  for the cashier (one per bill); insurance / company bills paid at the hospital.
+- **P-6 profile / proxy / mobile:** password change, read-only demographics; act for own children under 18 linked on
+  the family record (ends at 18, not for restricted records); installable web app manifest, no offline cache of health
+  data; bilingual; every view audited.
+- **Built 23 Dec:** `hms/portal.py` (blueprints `portal` /portal, `portaladmin` /front-office/portal), tests `test_p1_*`,
+  `test_p2_*`, `test_p3_p4_p5_*`, `test_p6_*`. Not built: Nafath, gateway capture, SMS, PROs / surveys, discharge
+  summaries in the portal, native apps.
+
 ## NPHIES-first and compliance upgrades for HHC / TM (22 Dec 2026, user)
 
 **Why.** Insured revenue in KSA runs through NPHIES (directly or through an intermediary such as Waseel), invoices must

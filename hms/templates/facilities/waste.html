@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Healthcare Waste") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Healthcare Waste") }}</h1><p class="muted">{{ tr("GCC Unified Law: segregate at source in the right colour, seal and label hazardous waste, store at most %(h)s hours, hand over to a transporter licensed by MWAN on a signed manifest.", h=st.waste_storage_hours) }}</p></div></div>
+{% if overdue %}<div class="flash error">{{ tr("Hazardous bags stored longer than %(h)s hours: %(n)s", h=st.waste_storage_hours, n=overdue|length) }}</div>{% endif %}
+<section class="card"><h2>{{ tr("On site") }}</h2>
+<form method="post" action="{{ url_for('fac.waste_manifest') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="table-wrap"><table>
+<thead><tr><th></th><th>{{ tr("Bag") }}</th><th>{{ tr("Area") }}</th><th>{{ tr("Category") }}</th><th>{{ tr("Container") }}</th><th>{{ tr("kg") }}</th><th>{{ tr("Collected") }}</th></tr></thead>
+<tbody>{% for b in on_site %}<tr{% if b.id in overdue %} class="row-alert"{% endif %}>
+<td>{% if b.category in hazardous %}<input type="checkbox" name="bag" value="{{ b.id }}">{% endif %}</td>
+<td class="mono">{{ b.bag_no }}</td><td>{{ b.area }}</td><td>{{ tr(b.category) }}</td><td>{{ tr(categories[b.category]) }}</td><td>{{ b.weight_kg }}</td>
+<td>{{ b.collected_at[:16] }}{% if b.id in overdue %} <span class="badge red">{{ tr("Overdue") }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No waste on site.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('hk_waste','edit') and on_site %}
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Licensed transporter") }}</label><select name="contractor_id">{% for c in contractors if c.active %}<option value="{{ c.id }}">{{ c.name }} ({{ c.licence_no }}, {{ tr("valid until") }} {{ c.licence_valid_to|nice_date }})</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Vehicle number") }}</label><input name="vehicle_no" maxlength="20"></div>
+  <div class="fld"><label>{{ tr("Driver") }}</label><input name="driver_name" maxlength="100"></div>
+  <div class="fld"><label><input type="checkbox" name="transporter_signed" value="1"> {{ tr("Transporter signed the transport document") }}</label></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Hand over on a manifest") }}</button></div>{% endif %}
+</form>
+{% if can('hk_waste','create') %}
+<h3>{{ tr("Record a collection") }}</h3>
+<form method="post" action="{{ url_for('fac.waste_bag') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Area") }}</label><select name="area_id">{% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Category") }}</label><select name="category">{% for c, col in categories.items() %}<option value="{{ c }}">{{ tr(c) }} – {{ tr(col) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input name="weight_kg" inputmode="decimal" required></div>
+  <div class="fld"><label><input type="checkbox" name="sealed_labelled" value="1"> {{ tr("Sealed and labelled in the area") }}</label></div>
+  <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="200"></div>
+</div><div class="form-actions"><button class="btn">{{ tr("Record") }}</button></div></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Manifests") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Manifest") }}</th><th>{{ tr("Transporter") }}</th><th>{{ tr("Handed over") }}</th><th>{{ tr("kg") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for m in manifests %}<tr><td><a class="mono" href="{{ url_for('fac.manifest_view', mid=m.id) }}">{{ m.manifest_no }}</a></td><td>{{ m.contractor }}</td><td>{{ m.handed_at[:16] }}</td><td>{{ m.total_kg }}</td><td>{{ tr(m.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No manifests yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Last 30 days") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Category") }}</th><th>{{ tr("Bags") }}</th><th>{{ tr("kg") }}</th></tr></thead>
+<tbody>{% for t in totals %}<tr><td>{{ tr(t.category) }}</td><td>{{ t.bags }}</td><td>{{ t.kg }}</td></tr>{% else %}<tr><td colspan="3" class="muted">{{ tr("Nothing recorded.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Licensed transporters") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Name") }}</th><th>{{ tr("MWAN licence") }}</th><th>{{ tr("Valid until") }}</th></tr></thead>
+<tbody>{% for c in contractors %}<tr><td>{{ c.name }}</td><td>{{ c.licence_no }}</td><td>{{ c.licence_valid_to|nice_date }}{% if c.licence_valid_to < today %} <span class="badge red">{{ tr("Expired") }}</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">{{ tr("No transporters yet.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('hk_waste','edit') %}<form method="post" action="{{ url_for('fac.waste_contractor_save') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="name" maxlength="120" placeholder="{{ tr('Name') }}"><input name="licence_no" maxlength="60" placeholder="{{ tr('MWAN licence') }}">
+<input type="date" name="licence_valid_to"><input name="phone" maxlength="20" inputmode="numeric" pattern="[0-9]*" placeholder="{{ tr('Phone') }}"><button class="btn small">{{ tr("Add transporter") }}</button></form>{% endif %}
+</section>
+{% endblock %}

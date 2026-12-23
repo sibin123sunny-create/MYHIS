@@ -19,9 +19,10 @@ from .modules import can, requires
 
 bp = Blueprint("helpdesk", __name__, url_prefix="/helpdesk")
 
-TEAMS = ("Biomedical", "IT")
-TEAM_MENU = {"Biomedical": "helpdesk_biomed", "IT": "helpdesk_it"}
-TEAM_LIST = {"Biomedical": "helpdesk_category_biomed", "IT": "helpdesk_category_it"}
+TEAMS = ("Biomedical", "IT", "Facilities")
+TEAM_MENU = {"Biomedical": "helpdesk_biomed", "IT": "helpdesk_it", "Facilities": "helpdesk_facilities"}
+TEAM_LIST = {"Biomedical": "helpdesk_category_biomed", "IT": "helpdesk_category_it",
+             "Facilities": "helpdesk_category_facilities"}
 PRIORITIES = ("Critical", "High", "Medium", "Low")
 STATUSES = ("New", "Assigned", "In progress", "On hold", "Resolved", "Closed", "Cancelled")
 OPEN = ("New", "Assigned", "In progress", "On hold")
@@ -30,6 +31,7 @@ PAUSING = ("Vendor", "Parts")              # these holds stop the SLA clock
 ROOT_CAUSES = ("Wear / age", "User error", "Damage / misuse", "Software / configuration", "Power / network",
                "Accessory / consumable", "No fault found", "Other")
 DEFAULT_SLA = {"Critical": (0.5, 4.0), "High": (2.0, 8.0), "Medium": (8.0, 24.0), "Low": (24.0, 72.0)}
+QUEUE_ENDPOINT = {"Biomedical": "helpdesk.biomed", "IT": "helpdesk.it", "Facilities": "helpdesk.facilities"}
 AUTO_CLOSE_DAYS = 3
 REOPEN_DAYS = 7
 FILE_KINDS = {"pdf", "jpg", "jpeg", "png", "webp"}
@@ -134,7 +136,7 @@ def header_count():
         marks = ",".join("?" for _ in teams)
         cache["n"] = get_db().execute(f"""SELECT COUNT(*) FROM helpdesk_tickets WHERE status = 'New' AND assigned_to IS NULL
                                            AND priority IN ('Critical', 'High') AND team IN ({marks})""", teams).fetchone()[0]
-    return cache["n"], url_for("helpdesk.biomed" if teams[0] == "Biomedical" else "helpdesk.it", status="New")
+    return cache["n"], url_for(QUEUE_ENDPOINT[teams[0]], status="New")
 
 
 @bp.app_context_processor
@@ -186,7 +188,7 @@ def new():
         mrn = _text(f, "mrn", 20)
         errors = []
         if f.get("team") not in TEAMS:
-            errors.append("Choose Biomedical or IT.")
+            errors.append("Choose Biomedical, IT or Facilities.")
         if asset_id and not asset:
             errors.append("Choose a valid asset.")
         if category not in _categories(db, team):
@@ -242,7 +244,7 @@ def new():
                        (now, g.user["id"], asset["id"]))
             audit("create", "incident", incident_id, f"{incident_no} from service desk {ticket_no}")
         work_order_id = None
-        if team == "Biomedical" and asset:
+        if team in ("Biomedical", "Facilities") and asset:  # HK-4: a facility ticket on an asset opens a work order too
             work_order_id = open_corrective(db, asset["id"], description, ticket_no)
         attachment = _save_file(upload, ext) if ext else None
         tid = db.execute("""INSERT INTO helpdesk_tickets (ticket_no, team, asset_id, category, description, location, contact_phone,
@@ -305,6 +307,12 @@ def biomed():
 @requires("helpdesk_it", "view")
 def it():
     return _queue("IT")
+
+
+@bp.route("/facilities")
+@requires("helpdesk_facilities", "view")
+def facilities():
+    return _queue("Facilities")
 
 
 @bp.route("/<int:tid>")

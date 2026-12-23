@@ -38,6 +38,7 @@
 </div>
 
 {% if can('privacy_consents') %}{% include "privacy/_banner.html" %}{% endif %}
+{% include "frontdesk/_patient_panel.html" %}
 {% if p.allergies %}<div class="alert">{{ tr("⚠ Allergies:") }} {{ p.allergies }}</div>{% endif %}
 {% set cpl = couple_for_patient(p.id) %}
 {% if cpl %}<div class="couple-box">{{ tr("👫 IVF couple") }} {% if can('ivf_couples') %}<a class="mono" href="{{ url_for('ivf.view', cid=cpl.id) }}">{{ cpl.couple_no }}</a>{% else %}<span class="mono">{{ cpl.couple_no }}</span>{% endif %}

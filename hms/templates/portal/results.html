@@ -1,0 +1,11 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Results") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Results") }}</h1>
+<p class="muted small">{{ tr("Results appear %(h)s hours after they are approved. Some results are discussed with you by your doctor first.", h=st.result_delay_hours) }}</p>
+{% for r in rows %}<section class="card"><h2>{{ r.service_name }}</h2><p class="muted small">{{ r.authorised_at[:16] }}</p>
+{% if values[r.id] %}<div class="table-wrap"><table><thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Unit") }}</th><th>{{ tr("Reference range") }}</th></tr></thead>
+<tbody>{% for v in values[r.id] %}<tr><td>{{ v.name }}</td><td><strong>{{ v.value or '' }}</strong> {{ v.flag or '' }}</td><td>{{ v.unit or '' }}</td><td>{{ v.ref_range or '' }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+{% if r.impression %}<p>{{ r.impression }}</p>{% elif r.findings %}<p>{{ r.findings }}</p>{% endif %}
+</section>{% else %}<p class="muted">{{ tr("No results to show yet.") }}</p>{% endfor %}
+{% endblock %}

@@ -27,11 +27,12 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 
 ---
 
-## Build status (21 Dec 2026, end of day)
+## Build status (23 Dec 2026)
 
-Overall about **72 %** of this catalogue is built (average of the 36 modules' **Status** lines; each estimates the share
-of the module's listed screens that exist; not recomputed after OpenCode's 22 Dec work on ambulance, home care and
-telemedicine, which raises it). 397 tests (22 Dec).
+Overall about **80 %** of this catalogue is built (average of the 36 modules' **Status** lines; each estimates the share
+of the module's listed screens that exist). 441 tests (23 Dec). On 23 Dec: biomedical / IT assets (BIT-1 … BIT-7), front
+office gaps (FO-1 … FO-6), housekeeping & facilities (HK-1 … HK-4), report builder and MOH return (R-1, R-2), patient
+portal (P-1 … P-6).
 
 | Section | Built |
 |---|---|
@@ -55,7 +56,8 @@ LIS / PACS vendor interfaces.
 
 ### Module – Front Office & Patient Access
 
-* **Status (21 Dec 2026):** ~85% built – gaps that can be built now: doctor schedules by weekday (clinic templates) with leave / holidays blocking bookings, waitlist, family linking, VIP access control, referral appointments, self check-in kiosk, no-show report / rules; needing outside parties: SMS / WhatsApp reminders (gateway), Yaqeen / Nafath (national agreements), ZATCA stamping (phase 49), online booking (Patient Portal).
+* **Status (23 Dec 2026):** ~95% built – FO-1 … FO-6 done (weekday sessions, leave / closure blocks, waitlist, family links, VIP / confidential access with break-the-glass, referral appointments, Mawid no-show block); can be built now: self check-in kiosk; needing outside parties: SMS / WhatsApp reminders (gateway), Yaqeen / Nafath (national agreements), ZATCA stamping (phase 49), online booking (Patient Portal).
+* **Built (23 Dec 2026):** FO-1 … FO-6 (`IMPLEMENTATION_PLAN.md` → *FO*).
 * **Screens:** Dashboard; Patient Registration (MRN, duplicate check, National ID / Iqama / Passport, insurance, photo, documents); Appointment Scheduling & Queue Management (token display, SMS/WhatsApp reminders); Merge Records; Encounter / Visit Registration; OP Billing & Cashier; Lab/Radiology Report Printing.
 * **Flows:** Appointment / Walk-in → ID & eligibility check → Registration (MRN) → Encounter + Token → Consultation Bill → Post-doctor (*Doctor completed*) → Bill services / Print Rx / Book follow-up / Admit.
 * **Saudi Alignment:** Two-identifier verification (**CBAHI ESR PC.26**); **Yaqeen** / **Nafath** identity verification; **ZATCA Phase 2** Simplified (B2C) vs. Standard (B2B) invoicing and Saudi vs. non-Saudi VAT rules.
@@ -263,7 +265,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Biomedical & Asset Management
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (23 Dec 2026):** ~85% built – see Built below.
 * **Built (23 Dec 2026):** ~85% – BIT-1 … BIT-7 (register / acceptance / tags, AMC / CMC contracts, PM / calibration work orders, service desk for every user, software licences, SFDA recalls / condemnation / disposal / depreciation, KPIs). Not yet: network discovery, RFID, live SFDA NCMDR.
 * **Plan (23 Dec 2026):** widened to *Biomedical, IT & Asset Management* – BIT-1 register / acceptance / tags, BIT-2 warranty / AMC / CMC, BIT-3 PM / calibration / electrical safety, BIT-4 service desk tickets to Biomedical and IT for every user, BIT-5 software licence register, BIT-6 SFDA recalls / condemnation / disposal / depreciation, BIT-7 KPIs (`IMPLEMENTATION_PLAN.md` → *BIT*; for OpenCode).
 * **Screens:** Medical Equipment Registry (serial, warranty, AMC/CMC, UDI); Preventive Maintenance (PM) & Calibration Schedules; Breakdown Tickets & Repair Logs; Equipment Utilization & Condemnation.
@@ -272,7 +274,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Housekeeping, Laundry & Facility Management (FMS)
 
-* **Status (20 Dec 2026):** ~25% built – gaps: Only bed cleaning; no laundry, maintenance or waste.
+* **Status (23 Dec 2026):** ~85% built – bed cleaning; HK-1 cleaning schedules (risk-based rounds, checklist, inspection by another person, re-clean); HK-2 linen par levels, issues, soiled batches with thermal disinfection; HK-3 healthcare waste by colour category, 24-hour storage limit, MWAN-licensed transporter manifests closed with the treatment certificate; HK-4 facility rounds (HVAC / medical gas / power readings opening work orders), monthly generator load tests, Facilities team on the service desk. Gaps: pest control, laundry costing, BMS / sensor feeds.
 * **Screens:** Bed Turnaround & Terminal Isolation Cleaning; Laundry & Linen Inventory (dirty collection, wash, sterile/clean issue); Facility Maintenance Work Orders (HVAC, medical gases, power); Hazardous / Biomedical Waste Tracking.
 * **Flows:** Discharge/Ticket → Task assignment → Execution & sign-off → Bed/Asset ready.
 * **Saudi Alignment:** **CBAHI FMS & IPC** (isolation terminal cleaning, medical gas/fire safety logs, MOH biomedical waste manifest).
@@ -304,14 +306,14 @@ LIS / PACS vendor interfaces.
 
 ### Module – Patient Portal & Mobile Apps
 
-* **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Status (23 Dec 2026):** ~55% built (P-1 … P-6) – web portal for phones (installable, bilingual): activation by a front-desk code after an ID check, lockout and idle timeout, appointments booked / cancelled through the front-office rules, results after a release delay with sensitive sections held, current medicines, bills with payment requests, proxy access for own children under 18, privacy notice at activation, audited views. Waiting on agreements: Nafath sign-in, payment gateway (mada / Apple Pay / STC Pay capture), SMS. Gaps: PROs / satisfaction surveys, discharge summaries, native doctor / nurse apps.
 * **Screens:** Appointment Booking & Telehealth; Lab/Radiology Results & Discharge Summaries; Medication Lists & Refills; Online Bill Payment; Patient Education & Patient-Reported Outcomes (PROs) / Satisfaction Surveys; Doctor & Nurse Mobile Apps.
 * **Flows:** Nafath/OTP login → View records / Book / Pay / Submit PROs → Sync with EMR.
 * **Saudi Alignment:** **HIMSS EMRAM Stage 6–7** patient engagement & PROs; **Sehhaty** ecosystem alignment; **Nafath** authentication.
 
 ### Module – Reports, MIS & Business Intelligence (BI)
 
-* **Status (20 Dec 2026):** ~45% built – gaps: Custom report builder, MOH monthly returns, denial analytics.
+* **Status (23 Dec 2026):** ~75% built – executive dashboards plus R-1 report builder (six datasets, group / measure or list, filters, saved and shared reports, CSV / print, patient identifiers behind a privilege) and R-2 monthly MOH statistical return (beds, occupancy, ALOS, turnover, gross / net death rate, OP / ER, operations, deliveries, tests; approved by a second person, frozen, submission reference). Gaps: NPHIES denial analytics, 12-month trended clinical analytics.
 * **Screens:** Executive Dashboards (Occupancy, ALOS, ARPOB, Revenue, Collections); Clinical Outcomes & Safety KPIs; ER & OPD Wait Times; NPHIES Denial Analytics; Inventory & Expiry Reports; Custom Report Builder.
 * **Saudi Alignment:** **MOH** monthly statistical returns; **HIMSS Stage 7** 12-month trended clinical & operational analytics.
 

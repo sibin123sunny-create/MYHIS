@@ -45,34 +45,10 @@ def get_appt(aid):
 
 
 def free_slots(doctor_id, day, ignore_appt_id=None):
-    """All bookable HH:MM slots for a doctor on a day (YYYY-MM-DD)."""
-    db = get_db()
-    doc = db.execute("SELECT * FROM doctors WHERE id = ? AND active = 1", (doctor_id,)).fetchone()
-    if doc is None:
-        return []
-    try:
-        d = date.fromisoformat(day)
-    except (TypeError, ValueError):
-        return []
-    if d < date.today():
-        return []
-    taken = {
-        r["appt_time"] for r in db.execute(
-            """SELECT appt_time FROM appointments WHERE doctor_id = ? AND appt_date = ?
-               AND status NOT IN ('Cancelled', 'No-show') AND id != ?""",
-            (doctor_id, day, ignore_appt_id or -1),
-        )
-    }
-    start = datetime.combine(d, datetime.strptime(doc["work_start"], "%H:%M").time())
-    end = datetime.combine(d, datetime.strptime(doc["work_end"], "%H:%M").time())
-    now = datetime.now()
-    slots, t = [], start
-    while t + timedelta(minutes=doc["slot_minutes"]) <= end:
-        hhmm = t.strftime("%H:%M")
-        if hhmm not in taken and t > now:
-            slots.append(hhmm)
-        t += timedelta(minutes=doc["slot_minutes"])
-    return slots
+    """All bookable HH:MM slots for a doctor on a day (YYYY-MM-DD): the doctor's weekday sessions (or daily window),
+    minus booked, blocked (leave / closures) and past slots – frontdesk.slot_table holds the rule."""
+    from .frontdesk import slot_table
+    return sorted(slot_table(doctor_id, day, ignore_appt_id))
 
 
 def active_doctors():
@@ -210,22 +186,38 @@ def _save(appt_id=None):
         lp = licence_problem(db, doctor_id, day)
         if lp:
             errors.append(lp)
-    if not errors and time not in free_slots(doctor_id, day, ignore_appt_id=appt_id):
-        errors.append("That slot is no longer available. Pick another time.")
+    referral_id = f.get("referral_id", type=int)
+    if not errors:
+        from .frontdesk import booking_problems, pending_leave_warning
+        pid_for_rules = patient_id
+        if appt_id:
+            pid_for_rules = db.execute("SELECT patient_id FROM appointments WHERE id = ?", (appt_id,)).fetchone()["patient_id"]
+        tele = bool(f.get("telemedicine")) if not appt_id else bool(db.execute(
+            "SELECT telemedicine FROM appointments WHERE id = ?", (appt_id,)).fetchone()["telemedicine"])
+        errors += booking_problems(db, pid_for_rules, doctor_id, day, time, telemedicine=tele,
+                                   referral_id=referral_id if not appt_id else None, ignore_appt_id=appt_id)
+        if not errors:
+            warn = pending_leave_warning(db, doctor_id, day)
+            if warn:
+                flash(warn, "warning")
     if errors:
         return None, errors, matches
     try:
         if appt_id:
+            old = db.execute("SELECT * FROM appointments WHERE id = ?", (appt_id,)).fetchone()
             db.execute(
                 """UPDATE appointments SET doctor_id = ?, appt_date = ?, appt_time = ?,
                    reason = ?, status = 'Scheduled' WHERE id = ?""",
                 (doctor_id, day, time, reason, appt_id),
             )
             audit("reschedule", "appointment", appt_id)
+            if old["status"] == "Scheduled" and (old["doctor_id"], old["appt_date"], old["appt_time"]) != (doctor_id, day, time):
+                from .frontdesk import freed_slot
+                freed_slot(db, old)
         else:
             cols = {"patient_id": patient_id, "doctor_id": doctor_id, "appt_date": day, "appt_time": time,
                     "reason": reason, "created_by": g.user["id"],
-                    "telemedicine": 1 if f.get("telemedicine") else 0, **guest}
+                    "telemedicine": 1 if f.get("telemedicine") else 0, "referral_id": referral_id, **guest}
             cur = db.execute(f"INSERT INTO appointments ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                              list(cols.values()))
             appt_id = cur.lastrowid
@@ -246,6 +238,7 @@ def create():
         # a follow-up booked from a completed encounter arrives with the doctor, patient and reason
         "appt_date": request.args.get("appt_date") or date.today().isoformat(),
         "reason": request.args.get("reason", ""),
+        "referral_id": request.args.get("referral_id", type=int),
     }
     matches = []
     if request.method == "POST":
@@ -261,7 +254,10 @@ def create():
     if form.get("patient_id"):
         patient = get_db().execute("SELECT * FROM patients WHERE id = ? AND deleted = 0",
                                    (form["patient_id"],)).fetchone()
-    return render_template("appointments/form.html", form=form, patient=patient, matches=matches,
+    referrals = get_db().execute("""SELECT * FROM appointment_referrals WHERE patient_id = ? AND status = 'Active'
+                                    AND valid_until >= date('now', 'localtime') ORDER BY id DESC""",
+                                 (patient["id"],)).fetchall() if patient else []
+    return render_template("appointments/form.html", form=form, patient=patient, matches=matches, referrals=referrals,
                            doctors=active_doctors(), editing=False, genders=_genders())
 
 
@@ -352,6 +348,10 @@ def set_status(aid):
             flash(f"{bill['paid']:.2f} was collected on bill {bill['bill_no']}. Cancel the bill (refund) first.",
                   "error")
             return redirect(url_for("appointments.view", aid=aid))
+    slot_at = datetime.strptime(f"{a['appt_date']} {a['appt_time']}", "%Y-%m-%d %H:%M")
+    if new == "No-show" and slot_at > datetime.now():
+        flash("A no-show can be recorded only after the appointment time.", "error")
+        return redirect(url_for("appointments.view", aid=aid))
     if new == "Scheduled":  # re-activating: the slot must still be free
         if a["appt_time"] not in free_slots(a["doctor_id"], a["appt_date"], ignore_appt_id=aid):
             flash("That slot is taken or in the past now. Reschedule instead.", "error")
@@ -359,6 +359,18 @@ def set_status(aid):
     try:
         db.execute("UPDATE appointments SET status = ? WHERE id = ?", (new, aid))
         audit(f"status:{new}", "appointment", aid)
+        if new == "Cancelled":
+            from .frontdesk import cancel_kind
+            late = cancel_kind(db, a) if a["status"] == "Scheduled" else 0
+            db.execute("""UPDATE appointments SET cancel_source = 'Patient', late_cancel = ?, cancelled_at = datetime('now', 'localtime'),
+                          cancel_reason = ? WHERE id = ?""", (late, (request.form.get("cancel_reason") or "").strip()[:300] or None, aid))
+            if late:
+                flash("Cancelled within the cut-off: counted as a late cancellation.", "warning")
+        elif new == "Scheduled":
+            db.execute("UPDATE appointments SET cancel_source = NULL, late_cancel = 0, cancelled_at = NULL WHERE id = ?", (aid,))
+        if new in ("Cancelled", "No-show") and a["status"] == "Scheduled":
+            from .frontdesk import freed_slot
+            freed_slot(db, a)
         if enc and new == "Completed":
             from .encounters import close
             close(db, enc)

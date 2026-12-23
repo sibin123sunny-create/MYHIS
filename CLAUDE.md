@@ -126,7 +126,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~48 min, 421 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~55 min, 441 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -284,6 +284,39 @@ The module list further down is the full target roadmap; this section records wh
   `test_bit_pages_in_arabic`. **OpenCode lesson (23 Dec):** it built BIT-2 … BIT-7 in one go without tests; pages called
   missing tables / functions (`inv_items`, `post_movement`, `uploads.save`) – always run the module's tests before the
   handover.
+- **Housekeeping & facilities, report builder / MOH return, patient portal (23 Dec, built by Claude Code; user):**
+  `facilities.py` (blueprint `fac` /facilities; module *Housekeeping & Facilities*, menus `fac_dashboard`, `hk_cleaning`
+  view / create / edit / approve, `hk_linen`, `hk_waste`, `fac_rounds`; Service Desk menu `helpdesk_facilities` – team
+  Facilities, a ticket on an asset opens a work order): HK-1 risk-based cleaning rounds (made on load, High-risk needs
+  the whole checklist, inspection by another person → re-clean), HK-2 linen par / stock / soiled batches with thermal
+  disinfection, HK-3 GCC waste (colour categories, 24 h storage flag, MWAN-licensed transporter manifest closed with the
+  treatment certificate), HK-4 facility readings → corrective work order via `assets_pm.create_wo`, NFPA 110 generator
+  tests. `bi_builder.py` (blueprint `bi` /reports/bi; BI menus `bi_builder` view / create / edit / confidential /
+  export, `bi_moh` view / create / approve / print): catalogue-only report builder (`DATASETS`, `build_query` – never
+  user SQL) and the monthly MOH statistical return (`moh_figures`, frozen at approval by a second person). `portal.py`
+  (blueprints `portal` /portal – in `modules.PUBLIC_ENDPOINTS`, every page checks `session["portal"]` via
+  `portal_required` – and `portaladmin` /front-office/portal, menu `portal_admin`): activation code from the front desk,
+  lockout / idle, booking through `frontdesk.booking_problems`, results after the delay with held sub-categories, payment
+  requests as `payment_links`, proxy for own children < 18 (`proxies` via `frontdesk.family`); its own `portal/base.html`
+  (no staff shell), `static/portal.webmanifest`. All menus granted by hand.
+- **Front office gaps FO-1 … FO-6 (23 Dec, built by Claude Code; user: "develop FO-1 to FO-6"):** `frontdesk.py`
+  (blueprint `fo` /front-office; Front Office menus `doctor_schedule` view / edit / print, `appointment_waitlist` view /
+  create / edit, `appointment_referrals` view / create / edit, `noshow_report` view / edit / override; family / restrict
+  endpoints on `patients` with the new action **`restrict`**; Privacy menu `restricted_access`; all granted by hand).
+  `appointments.free_slots` = `frontdesk.slot_table` (weekday `doctor_sessions` else daily hours, minus booked,
+  `schedule_blocks` / approved HR leave of the doctor's login, past); `appointments._save` runs
+  `frontdesk.booking_problems` (server slot check, telemedicine only in Telemedicine sessions when the doctor has
+  sessions, no-show block, referral valid / unused) and warns on Pending leave. Affected bookings page cancels as
+  `cancel_source = 'Hospital'` (never a no-show). Waitlist: a cancellation / no-show / move of a future Scheduled slot
+  flashes the matching entries (`freed_slot`, Urgent first) → offer (held `waitlist_hold_minutes`) → book through the
+  normal rules. Family: `patient_family_links` both directions (`REVERSE`), *Register a family member*
+  (`patients.create?family_of=&relation=` pre-fills, `link_after_register`), dependant policy copy. Restricted records:
+  `patients.restricted` VIP / Confidential; `frontdesk.restricted_gate` (before_request after the menu check, `GATED`
+  endpoints) lets in the care team (`in_care_team`: today's / open visit or booking of the user's doctor, assigned
+  nurse), `patients:restrict` holders or an 8-hour break-the-glass (`fo.break_glass`, SIGNED_IN; `patient_access_breaks`,
+  audited), report `fo.access_report`. No-shows (MOH Mawid): No-show only after the slot time; cancelling within
+  `cancel_cutoff_hours` = late cancellation; `no_show_block` computed (limit in window → block days from the last;
+  `no_show_overrides` lifts it); walk-in / ER never blocked. Tests `test_fo1_*` … `test_fo6_*`, `test_fo_pages_in_arabic`.
 - **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
   NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
   `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from

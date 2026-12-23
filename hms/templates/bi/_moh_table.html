@@ -1,0 +1,2 @@
+{% for s, items in sections %}<h3>{{ tr(s) }}</h3><table class="moh"><thead><tr><th>{{ tr("Indicator") }}</th><th>{{ tr("Value") }}</th><th>{{ tr("How it is counted") }}</th></tr></thead>
+<tbody>{% for i, v, h in items %}<tr><td>{{ tr(i) }}</td><td><strong>{{ v }}</strong></td><td class="muted small">{{ tr(h) }}</td></tr>{% endfor %}</tbody></table>{% endfor %}

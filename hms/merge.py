@@ -44,6 +44,14 @@ MOVE = [
     ("nphies_messages", "patient_id", "NPHIES messages"),
     ("hl7_messages", "patient_id", "HL7 messages"),
     ("helpdesk_tickets", "patient_id", "Helpdesk tickets"),
+    ("appointment_waitlist", "patient_id", "Waitlist entries"),
+    ("patient_family_links", "patient_id", "Family links"),
+    ("patient_family_links", "related_patient_id", "Family links (as relative)"),
+    ("patient_access_breaks", "patient_id", "Break-the-glass openings"),
+    ("appointment_referrals", "patient_id", "Appointment referrals"),
+    ("no_show_overrides", "patient_id", "No-show block lifts"),
+    ("portal_accounts", "patient_id", "Patient portal accounts"),
+    ("portal_activation_codes", "patient_id", "Portal activation codes"),
     ("insurance_eligibilities", "patient_id", "Eligibility checks"),
     ("mar_scan_logs", "patient_id", "MAR barcode scans"),
     ("ews_alerts", "patient_id", "early warning alerts"),
@@ -195,6 +203,8 @@ def merge(db, keep, dup, reason):
         cols["allergy_status"] = dup["allergy_status"]
     cols["unidentified"] = 0 if not keep["unidentified"] else int(bool(dup["unidentified"]))
     db.execute(f"UPDATE patients SET {', '.join(k + ' = ?' for k in cols)} WHERE id = ?", [*cols.values(), keep["id"]])
+    from .frontdesk import after_merge
+    after_merge(db, keep["id"])
     db.execute("""UPDATE patients SET deleted = 1, deleted_at = datetime('now', 'localtime'), deleted_by = ?,
                   merged_into_id = ?, merged_at = datetime('now', 'localtime'), merged_by = ?, merge_reason = ?
                   WHERE id = ?""", (g.user["id"], keep["id"], g.user["id"], reason, dup["id"]))

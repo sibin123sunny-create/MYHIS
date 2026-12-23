@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 472 tables, 36 domains |
+| Size today | 500 tables, 40 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -6358,3 +6358,54 @@ Requested / Approved / Rejected / Not covered / Notify (ER) / Notified / Cash; a
 unapproved units become a Rejected order). `patient_insurance.eligibility_status` (Eligible / Ineligible / Not
 verified / Error), `eligibility_note`, `eligibility_at` – added in `db.migrate` after `ensure_schema` (the table is
 created there, not in `schema.sql`).
+
+#### Front office gaps (FO-1 … FO-6, 23 Dec)
+
+`doctor_sessions` (`doctor_id`, `weekday` 0 = Sunday … 6 = Saturday, `start_time` / `end_time`, `slot_minutes`,
+`clinic_id`, `kind` Clinic / Telemedicine / Procedure, `valid_from` / `valid_to`, `active`; no overlap per doctor and
+weekday – checked in `frontdesk.session_problem`; a doctor without active sessions keeps `doctors.work_start` /
+`work_end`). `schedule_blocks` (`doctor_id` NULL = every doctor, `starts_at` / `ends_at`, `reason` Leave / Conference /
+Emergency / Public holiday / Other, `note`, `active`); approved `hr_leaves` of the doctor's login (`users.doctor_id`)
+block too – computed, not copied. `appointment_waitlist` (`patient_id` or `guest_name` / `guest_phone`, `doctor_id` or
+`clinic_id`, `earliest_date` / `latest_date`, `time_pref`, `priority` Routine / Urgent + `urgent_reason`, `status`
+Waiting / Offered / Booked / Expired / Removed, offered doctor / date / time / at, `appointment_id`, `removed_reason`).
+`patient_family_links` (`patient_id`, `related_patient_id`, `relation` = what the related patient is to the patient,
+`guarantor`; one row per pair, shown from both sides with `frontdesk.REVERSE`). `patient_access_breaks` (`patient_id`,
+`user_id`, `reason`, `note`, `at`; a break-the-glass opening lasts 8 hours). `appointment_referrals` (`referral_no`
+REF…, `patient_id`, `source` Internal / External, referring doctor / facility / name, `external_ref`, `to_doctor_id`,
+`reason`, `valid_until`, `max_bookings`, `letter_file`, `status` Active / Cancelled). `no_show_overrides` (`patient_id`,
+`reason`, by / at). `frontdesk_settings` (one row: `cancel_cutoff_hours` 4, `no_show_limit` 2, `no_show_window_days` 60,
+`no_show_block_days` 30, `waitlist_hold_minutes` 30 – MOH Mawid). Added columns: `appointments.referral_id`,
+`cancel_source` (Patient / Hospital), `late_cancel`, `cancelled_at`, `cancel_reason`; `patients.restricted` (VIP /
+Confidential; old `vip = 1` → VIP at upgrade), `restricted_reason`. `merge.MOVE` covers the waitlist, both family
+columns, access breaks, referrals and overrides (`frontdesk.after_merge` drops self-links and duplicate pairs).
+
+#### Housekeeping & facilities (HK-1 … HK-4, 23 Dec)
+
+`hk_areas` (name, kind, `risk` High / Moderate / Low, `cleans_per_day`, active), `hk_tasks` (area, `day`, `round`,
+`kind` Routine / Re-clean, `status` Pending / Done / Missed, done by / at, `checklist_json`, `missed_reason`;
+UNIQUE area + day + round), `hk_inspections` (task, inspector, `items_json`, `score`, `result` Pass / Fail,
+`reclean_task_id`). `linen_items`, `linen_par` (area × item × qty), `linen_moves` (`kind` Purchase / Issue / Condemn,
+area, item, qty, reason), `linen_batches` (LB…, area, `infectious`, `status` Received / Clean, `temp_c`, `minutes`) +
+`linen_batch_lines` (soiled / clean / rejected qty). `waste_contractors` (name, MWAN `licence_no`, `licence_valid_to`),
+`waste_bags` (WB…, area, `category`, `weight_kg`, `sealed_labelled`, collected by / at, `manifest_id`),
+`waste_manifests` (WM…, transporter, vehicle, driver, handed by / at, `total_kg`, `status` Handed over / Closed,
+treatment certificate file / number, `treated_kg`, `difference_note`). `fac_points` (Facility asset, `system`,
+`parameter`, unit, `low` / `high`, `frequency`), `fac_readings` (value, `out_of_range`, `work_order_id`),
+`fac_generator_tests` (run minutes, load %, transfer s, `result`, `work_order_id`). `fac_settings` (one row:
+`waste_storage_hours` 24, `inspection_pass_pct` 85, `weight_tolerance_pct` 5). `helpdesk_tickets.team` adds Facilities
+(table rebuilt by `_rebuild_for`).
+
+#### Report builder and MOH return (R-1, R-2, 23 Dec)
+
+`bi_reports` (name, `dataset`, `definition_json`, `owner_id`, `shared`). `moh_returns` (`period` YYYY-MM unique,
+`status` Draft / Approved / Submitted, `figures_json` – frozen once approved, prepared / approved / submitted by / at,
+`submission_ref`).
+
+#### Patient portal (P-1 … P-6, 23 Dec)
+
+`portal_accounts` (patient, `login_id`, `password_hash`, `status` Active / Locked / Closed, `identity_method`,
+`nafath_ref`, `failed_count`, `locked_until`, privacy notice accepted, `last_login_at`), `portal_activation_codes`
+(patient, `code_hash`, `expires_at`, `used_at`, created by), `portal_settings` (one row: `result_delay_hours` 24,
+`hold_subcategories`, `allow_booking`, `identity_mode`). Portal payment requests are `payment_links` rows with
+`created_by` NULL. `merge.MOVE` covers both patient columns.

@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Housekeeping & Facilities") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Housekeeping & Facilities") }}</h1></div></div>
+<div class="stats">
+  <a class="stat" href="{{ url_for('fac.cleaning') }}"><div class="n">{{ f.cleaning_done }} / {{ f.cleaning_total }}</div><div class="l">{{ tr("Cleaning rounds done today") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.cleaning') }}"><div class="n">{{ f.inspection_fails }}</div><div class="l">{{ tr("Failed inspections (7 days)") }}</div></a>
+  <a class="stat" href="{{ url_for('housekeeping.index') }}"><div class="n">{{ f.beds_cleaning }}</div><div class="l">{{ tr("Beds waiting for cleaning") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.linen') }}"><div class="n">{{ f.linen_short }}</div><div class="l">{{ tr("Linen below par") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.waste') }}"><div class="n">{{ f.waste_overdue }}</div><div class="l">{{ tr("Hazardous waste stored too long") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.waste') }}"><div class="n">{{ f.manifests_open }}</div><div class="l">{{ tr("Manifests waiting for the certificate") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.rounds') }}"><div class="n">{{ f.readings_due }}</div><div class="l">{{ tr("Facility readings due") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.rounds') }}"><div class="n">{{ f.readings_out }}</div><div class="l">{{ tr("Readings out of range") }}</div></a>
+  <a class="stat" href="{{ url_for('fac.rounds') }}"><div class="n">{{ f.generators_due }}</div><div class="l">{{ tr("Generator tests due") }}</div></a>
+  <a class="stat" href="{{ url_for('helpdesk.facilities') if can('helpdesk_facilities') else '#' }}"><div class="n">{{ f.tickets_open }}</div><div class="l">{{ tr("Open facility tickets") }}</div></a>
+</div>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Doctor Schedules") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Doctor Schedules") }}</h1><p class="muted">{{ tr("Weekly clinic sessions, leave and closures. Approved HR leave blocks a doctor's bookings by itself.") }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('fo.affected') }}">{{ tr("Affected bookings") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Doctor") }}</th><th>{{ tr("Specialization") }}</th><th>{{ tr("Sessions") }}</th><th></th></tr></thead>
+<tbody>{% for d in doctors %}<tr><td><a href="{{ url_for('fo.schedule', did=d.id) }}">{{ d.full_name }}</a></td><td>{{ d.specialization or '' }}</td>
+<td>{{ d.sessions if d.sessions else tr("Daily hours") ~ ' ' ~ d.work_start ~ '–' ~ d.work_end }}</td>
+<td><a class="btn small" href="{{ url_for('fo.schedule', did=d.id) }}">{{ tr("Open") }}</a></td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("No doctors.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="card"><h2>{{ tr("Leave and closures") }}</h2>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Doctor") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Note") }}</th><th></th></tr></thead>
+<tbody>{% for b in blocks %}<tr><td>{{ b.doctor_name or tr("All doctors") }}</td><td>{{ b.starts_at[:16] }}</td><td>{{ b.ends_at[:16] }}</td><td>{{ tr(b.reason) }}</td><td>{{ b.note or '' }}</td>
+<td>{% if can('doctor_schedule','edit') %}<form method="post" action="{{ url_for('fo.block_remove', bid=b.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No leave or closures ahead.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('doctor_schedule','edit') %}
+<form method="post" action="{{ url_for('fo.block_save') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Doctor") }}</label><select name="doctor_id"><option value="">{{ tr("All doctors (closure / public holiday)") }}</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("From") }}</label><input type="datetime-local" name="starts_at" required></div>
+  <div class="fld"><label>{{ tr("To") }}</label><input type="datetime-local" name="ends_at" required></div>
+  <div class="fld"><label>{{ tr("Reason") }}</label><select name="reason">{% for r in reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+  <div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Add block") }}</button></div></form>{% endif %}
+</section>
+{% endblock %}

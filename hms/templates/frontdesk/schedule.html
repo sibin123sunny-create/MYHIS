@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ doc.full_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ doc.full_name }}</h1><p class="muted">{{ tr("Weekly sessions; without sessions the doctor's daily hours apply.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('fo.schedules') }}">{{ tr("Back") }}</a>
+{% if can('doctor_schedule','print') %}<a class="btn" href="{{ url_for('fo.week_print', did=doc.id) }}" target="_blank" rel="opener">{{ tr("Print the week") }}</a>{% endif %}</div></div>
+<section class="card"><h2>{{ tr("Next 7 days") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Day") }}</th><th>{{ tr("Slots") }}</th><th>{{ tr("Booked") }}</th><th>{{ tr("Blocked") }}</th></tr></thead>
+<tbody>{% for d in week %}<tr><td>{{ tr(d.weekday) }} {{ d.day|nice_date }}</td><td>{{ d.slots }}</td><td>{{ d.booked }}</td>
+<td>{% for s, e, why in d.blocks %}{{ tr(why) }} {{ s[11:16] }}–{{ e[11:16] }}{% if not loop.last %}; {% endif %}{% else %}—{% endfor %}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Sessions") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Weekday") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Slot (min)") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Clinic") }}</th><th>{{ tr("Valid") }}</th><th></th></tr></thead>
+<tbody>{% for s in sessions %}<tr{% if not s.active %} class="muted"{% endif %}><td>{{ tr(weekdays[s.weekday]) }}</td><td>{{ s.start_time }}–{{ s.end_time }}</td><td>{{ s.slot_minutes }}</td><td>{{ tr(s.kind) }}</td>
+<td>{{ s.clinic or '—' }}</td><td>{{ s.valid_from or '' }}{% if s.valid_to %} – {{ s.valid_to }}{% endif %}</td>
+<td>{% if s.active and can('doctor_schedule','edit') %}<form method="post" action="{{ url_for('fo.session_stop', sid=s.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Stop") }}</button></form>{% elif not s.active %}{{ tr("Stopped") }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No sessions: the daily hours apply.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('doctor_schedule','edit') %}
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="checks">{% for w in weekdays %}<label><input type="checkbox" name="weekday" value="{{ loop.index0 }}"> {{ tr(w) }}</label>{% endfor %}</div>
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Start") }}</label><input type="time" name="start_time" required></div>
+  <div class="fld"><label>{{ tr("End") }}</label><input type="time" name="end_time" required></div>
+  <div class="fld"><label>{{ tr("Slot (min)") }}</label><select name="slot_minutes">{% for m in slots %}<option value="{{ m }}" {% if m == doc.slot_minutes %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Kind") }}</label><select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Clinic") }}</label><select name="clinic_id"><option value="">—</option>{% for c in clinics %}<option value="{{ c.id }}" {% if c.id == doc.clinic_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Valid from") }}</label><input type="date" name="valid_from"></div>
+  <div class="fld"><label>{{ tr("Valid to") }}</label><input type="date" name="valid_to"></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Add session") }}</button></div></form>{% endif %}
+</section>
+{% endblock %}

@@ -237,6 +237,11 @@ def create():
     lists, errors = {k: [] for k in F.LIST_TABLES}, {}
     appt, matches = booking_to_register(request.values.get("appt_id", type=int))
     checkin = bool(appt and request.values.get("checkin"))
+    family_of = request.values.get("family_of", type=int)
+    family_relation = request.values.get("relation") or ""
+    if family_of:  # FO-4: registering a family member starts from the linked patient's address / phone / nationality
+        from .frontdesk import prefill_from_family
+        p.update(prefill_from_family(get_db(), family_of))
     if appt:  # registering someone who was booked without registration: start from the booking
         first, _, last = (appt["guest_name"] or "").partition(" ")
         p.update({k: v for k, v in {"first_name": first, "last_name": last, "phone": appt["guest_phone"],
@@ -277,6 +282,9 @@ def create():
             if appt:
                 from .appointments import link_patient
                 link_patient(db, appt["id"], pid)
+            if family_of:
+                from .frontdesk import link_after_register
+                link_after_register(db, family_of, pid, family_relation)
             db.commit()
             flash("Patient registered.", "success")
             _check_eligibility(db, pid)
@@ -289,7 +297,8 @@ def create():
             if request.form.get("then") == "book":
                 return redirect(url_for("appointments.create", patient_id=pid))
             return redirect(url_for("patients.view", pid=pid))
-    return render_template("patients/form.html", appt=appt, matches=matches, checkin=checkin,
+    return render_template("patients/form.html", appt=appt, matches=matches, checkin=checkin, family_of=family_of,
+                           family_relation=family_relation,
                            bookings=[] if appt else unregistered_bookings(),
                            **form_context(p, lists, errors, editing=False))
 

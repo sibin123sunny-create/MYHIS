@@ -7293,7 +7293,7 @@ CREATE INDEX IF NOT EXISTS ix_asset_wo_parts_wo ON asset_wo_parts(work_order_id)
 CREATE TABLE IF NOT EXISTS helpdesk_tickets (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     ticket_no     TEXT    NOT NULL UNIQUE,                       -- HD2026...
-    team          TEXT    NOT NULL CHECK (team IN ('Biomedical','IT')),
+    team          TEXT    NOT NULL CHECK (team IN ('Biomedical','IT','Facilities')),
     asset_id      INTEGER REFERENCES assets(id),
     category      TEXT    NOT NULL,
     description   TEXT    NOT NULL,
@@ -7470,4 +7470,365 @@ CREATE TABLE IF NOT EXISTS asset_depreciation_runs (
     total_amount REAL   NOT NULL DEFAULT 0,
     lines_count INTEGER NOT NULL DEFAULT 0,
     note        TEXT
+);
+
+-- FO-1: a doctor's weekly clinic sessions (weekday 0 = Sunday … 6 = Saturday); free slots come from these when a doctor has any.
+CREATE TABLE IF NOT EXISTS doctor_sessions (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    doctor_id     INTEGER NOT NULL REFERENCES doctors(id),
+    weekday       INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+    start_time    TEXT    NOT NULL,
+    end_time      TEXT    NOT NULL,
+    slot_minutes  INTEGER NOT NULL,
+    clinic_id     INTEGER REFERENCES clinics(id),
+    kind          TEXT    NOT NULL DEFAULT 'Clinic' CHECK (kind IN ('Clinic', 'Telemedicine', 'Procedure')),
+    valid_from    TEXT,
+    valid_to      TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_doctor_sessions_doctor ON doctor_sessions(doctor_id, weekday);
+
+-- FO-2: periods a doctor (or, with doctor_id NULL, the whole hospital) can't be booked; approved HR leave blocks too (computed).
+CREATE TABLE IF NOT EXISTS schedule_blocks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    doctor_id   INTEGER REFERENCES doctors(id),
+    starts_at   TEXT    NOT NULL,
+    ends_at     TEXT    NOT NULL,
+    reason      TEXT    NOT NULL CHECK (reason IN ('Leave', 'Conference', 'Emergency', 'Public holiday', 'Other')),
+    note        TEXT,
+    active      INTEGER NOT NULL DEFAULT 1,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_schedule_blocks_doctor ON schedule_blocks(doctor_id, starts_at);
+
+-- FO-3: patients waiting for an earlier slot with a doctor or a clinic.
+CREATE TABLE IF NOT EXISTS appointment_waitlist (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id    INTEGER REFERENCES patients(id),
+    guest_name    TEXT,
+    guest_phone   TEXT,
+    doctor_id     INTEGER REFERENCES doctors(id),
+    clinic_id     INTEGER REFERENCES clinics(id),
+    earliest_date TEXT    NOT NULL,
+    latest_date   TEXT    NOT NULL,
+    time_pref     TEXT    NOT NULL DEFAULT 'Any' CHECK (time_pref IN ('Any', 'Morning', 'Afternoon', 'Evening')),
+    priority      TEXT    NOT NULL DEFAULT 'Routine' CHECK (priority IN ('Routine', 'Urgent')),
+    urgent_reason TEXT,
+    reason        TEXT,
+    status        TEXT    NOT NULL DEFAULT 'Waiting' CHECK (status IN ('Waiting', 'Offered', 'Booked', 'Expired', 'Removed')),
+    offered_date  TEXT,
+    offered_time  TEXT,
+    offered_doctor_id INTEGER REFERENCES doctors(id),
+    offered_at    TEXT,
+    appointment_id INTEGER REFERENCES appointments(id),
+    removed_reason TEXT,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_appointment_waitlist_patient_id ON appointment_waitlist(patient_id);
+CREATE INDEX IF NOT EXISTS ix_appointment_waitlist_doctor ON appointment_waitlist(doctor_id, status);
+
+-- FO-4: family links between registered patients (stored once per pair, shown from both sides).
+CREATE TABLE IF NOT EXISTS patient_family_links (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id         INTEGER NOT NULL REFERENCES patients(id),
+    related_patient_id INTEGER NOT NULL REFERENCES patients(id),
+    relation           TEXT    NOT NULL,          -- what the related patient is to the patient (e.g. Father)
+    guarantor          INTEGER NOT NULL DEFAULT 0,
+    created_by         INTEGER REFERENCES users(id),
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_patient_family_links_patient_id ON patient_family_links(patient_id);
+CREATE INDEX IF NOT EXISTS ix_patient_family_links_related_patient_id ON patient_family_links(related_patient_id);
+
+-- FO-5: break-the-glass opening of a restricted (VIP / confidential) record by someone outside the care team.
+CREATE TABLE IF NOT EXISTS patient_access_breaks (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    reason      TEXT    NOT NULL,
+    note        TEXT    NOT NULL,
+    at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_patient_access_breaks_patient_id ON patient_access_breaks(patient_id, at);
+
+-- FO-6: referrals appointments are booked against (internal from a doctor, or external with the letter).
+CREATE TABLE IF NOT EXISTS appointment_referrals (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    referral_no         TEXT    NOT NULL UNIQUE,
+    patient_id          INTEGER NOT NULL REFERENCES patients(id),
+    source              TEXT    NOT NULL CHECK (source IN ('Internal', 'External')),
+    referring_doctor_id INTEGER REFERENCES doctors(id),
+    referring_facility  TEXT,
+    referring_doctor_name TEXT,
+    external_ref        TEXT,
+    to_doctor_id        INTEGER REFERENCES doctors(id),
+    to_clinic_id        INTEGER REFERENCES clinics(id),
+    reason              TEXT    NOT NULL,
+    valid_until         TEXT    NOT NULL,
+    max_bookings        INTEGER NOT NULL DEFAULT 1,
+    letter_file         TEXT,
+    status              TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Cancelled')),
+    cancel_reason       TEXT,
+    created_by          INTEGER REFERENCES users(id),
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_appointment_referrals_patient_id ON appointment_referrals(patient_id);
+
+-- FO-6: a supervisor lifting a patient's no-show booking block (covers the block in force at that time).
+CREATE TABLE IF NOT EXISTS no_show_overrides (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    reason      TEXT    NOT NULL,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_no_show_overrides_patient_id ON no_show_overrides(patient_id);
+
+-- FO: front-desk rules (one row).
+CREATE TABLE IF NOT EXISTS frontdesk_settings (
+    id                    INTEGER PRIMARY KEY CHECK (id = 1),
+    cancel_cutoff_hours   INTEGER NOT NULL DEFAULT 4,
+    no_show_limit         INTEGER NOT NULL DEFAULT 2,
+    no_show_window_days   INTEGER NOT NULL DEFAULT 60,
+    no_show_block_days    INTEGER NOT NULL DEFAULT 30,
+    waitlist_hold_minutes INTEGER NOT NULL DEFAULT 30
+);
+
+-- HK-1: cleaning areas and their daily cleaning rounds (risk-based frequency, GDIPC / CDC environmental cleaning).
+CREATE TABLE IF NOT EXISTS hk_areas (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    kind           TEXT,
+    risk           TEXT    NOT NULL DEFAULT 'Moderate' CHECK (risk IN ('High', 'Moderate', 'Low')),
+    cleans_per_day INTEGER NOT NULL DEFAULT 2 CHECK (cleans_per_day BETWEEN 1 AND 12),
+    active         INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS hk_tasks (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    area_id        INTEGER NOT NULL REFERENCES hk_areas(id),
+    day            TEXT    NOT NULL,
+    round          INTEGER NOT NULL,
+    kind           TEXT    NOT NULL DEFAULT 'Routine' CHECK (kind IN ('Routine', 'Re-clean')),
+    status         TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Done', 'Missed')),
+    done_by        INTEGER REFERENCES users(id),
+    done_at        TEXT,
+    checklist_json TEXT,
+    note           TEXT,
+    missed_reason  TEXT,
+    UNIQUE (area_id, day, round)
+);
+CREATE INDEX IF NOT EXISTS ix_hk_tasks_area_id ON hk_tasks(area_id, day);
+CREATE TABLE IF NOT EXISTS hk_inspections (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id         INTEGER NOT NULL REFERENCES hk_tasks(id),
+    inspector_id    INTEGER NOT NULL REFERENCES users(id),
+    at              TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    items_json      TEXT    NOT NULL,
+    score           REAL    NOT NULL,
+    result          TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    note            TEXT,
+    reclean_task_id INTEGER REFERENCES hk_tasks(id)
+);
+CREATE INDEX IF NOT EXISTS ix_hk_inspections_task_id ON hk_inspections(task_id);
+
+-- HK-2: linen items, par levels per area, stock movements and laundry batches (soiled in → clean / rejected out).
+CREATE TABLE IF NOT EXISTS linen_items (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    name     TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    category TEXT,
+    active   INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS linen_par (
+    area_id  INTEGER NOT NULL REFERENCES hk_areas(id),
+    item_id  INTEGER NOT NULL REFERENCES linen_items(id),
+    qty      INTEGER NOT NULL CHECK (qty >= 0),
+    PRIMARY KEY (area_id, item_id)
+);
+CREATE TABLE IF NOT EXISTS linen_moves (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind      TEXT    NOT NULL CHECK (kind IN ('Purchase', 'Issue', 'Condemn')),
+    area_id   INTEGER REFERENCES hk_areas(id),
+    item_id   INTEGER NOT NULL REFERENCES linen_items(id),
+    qty       INTEGER NOT NULL CHECK (qty > 0),
+    reason    TEXT,
+    batch_id  INTEGER REFERENCES linen_batches(id),
+    by_user   INTEGER REFERENCES users(id),
+    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_linen_moves_item_id ON linen_moves(item_id);
+CREATE TABLE IF NOT EXISTS linen_batches (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_no    TEXT    NOT NULL UNIQUE,
+    area_id     INTEGER NOT NULL REFERENCES hk_areas(id),
+    infectious  INTEGER NOT NULL DEFAULT 0,
+    status      TEXT    NOT NULL DEFAULT 'Received' CHECK (status IN ('Received', 'Clean')),
+    received_by INTEGER REFERENCES users(id),
+    received_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    temp_c      REAL,
+    minutes     INTEGER,
+    cleaned_by  INTEGER REFERENCES users(id),
+    cleaned_at  TEXT,
+    note        TEXT
+);
+CREATE TABLE IF NOT EXISTS linen_batch_lines (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id     INTEGER NOT NULL REFERENCES linen_batches(id),
+    item_id      INTEGER NOT NULL REFERENCES linen_items(id),
+    soiled_qty   INTEGER NOT NULL CHECK (soiled_qty > 0),
+    clean_qty    INTEGER,
+    rejected_qty INTEGER
+);
+CREATE INDEX IF NOT EXISTS ix_linen_batch_lines_batch_id ON linen_batch_lines(batch_id);
+
+-- HK-3: healthcare waste (GCC Unified Law, Royal Decree M/53): bags by category, licensed (MWAN) transporters, manifests.
+CREATE TABLE IF NOT EXISTS waste_contractors (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT    NOT NULL,
+    licence_no       TEXT    NOT NULL,
+    licence_valid_to TEXT    NOT NULL,
+    phone            TEXT,
+    active           INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS waste_manifests (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    manifest_no      TEXT    NOT NULL UNIQUE,
+    contractor_id    INTEGER NOT NULL REFERENCES waste_contractors(id),
+    vehicle_no       TEXT    NOT NULL,
+    driver_name      TEXT    NOT NULL,
+    handed_by        INTEGER NOT NULL REFERENCES users(id),
+    handed_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    total_kg         REAL    NOT NULL,
+    status           TEXT    NOT NULL DEFAULT 'Handed over' CHECK (status IN ('Handed over', 'Closed')),
+    certificate_file TEXT,
+    certificate_no   TEXT,
+    treated_kg       REAL,
+    difference_note  TEXT,
+    closed_by        INTEGER REFERENCES users(id),
+    closed_at        TEXT
+);
+CREATE TABLE IF NOT EXISTS waste_bags (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    bag_no          TEXT    NOT NULL UNIQUE,
+    area_id         INTEGER NOT NULL REFERENCES hk_areas(id),
+    category        TEXT    NOT NULL,
+    weight_kg       REAL    NOT NULL CHECK (weight_kg > 0),
+    sealed_labelled INTEGER NOT NULL DEFAULT 0,
+    collected_by    INTEGER REFERENCES users(id),
+    collected_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    manifest_id     INTEGER REFERENCES waste_manifests(id),
+    note            TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_waste_bags_manifest_id ON waste_bags(manifest_id);
+
+-- HK-4: facility monitoring points (HVAC, medical gases, power, water …) on Facility assets, their readings and
+-- generator load tests (NFPA 110 / CBAHI FMS: monthly, ≥ 30 minutes, ≥ 30 % load, transfer ≤ 10 s).
+CREATE TABLE IF NOT EXISTS fac_points (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id  INTEGER NOT NULL REFERENCES assets(id),
+    system    TEXT    NOT NULL,
+    parameter TEXT    NOT NULL,
+    unit      TEXT,
+    low       REAL,
+    high      REAL,
+    frequency TEXT    NOT NULL DEFAULT 'Daily' CHECK (frequency IN ('Daily', 'Weekly', 'Monthly')),
+    active    INTEGER NOT NULL DEFAULT 1,
+    created_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS fac_readings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    point_id      INTEGER NOT NULL REFERENCES fac_points(id),
+    value         REAL    NOT NULL,
+    out_of_range  INTEGER NOT NULL DEFAULT 0,
+    work_order_id INTEGER REFERENCES asset_work_orders(id),
+    note          TEXT,
+    by_user       INTEGER REFERENCES users(id),
+    at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_fac_readings_point_id ON fac_readings(point_id, at);
+CREATE TABLE IF NOT EXISTS fac_generator_tests (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id         INTEGER NOT NULL REFERENCES assets(id),
+    run_minutes      INTEGER NOT NULL,
+    load_pct         REAL    NOT NULL,
+    transfer_seconds REAL    NOT NULL,
+    result           TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    work_order_id    INTEGER REFERENCES asset_work_orders(id),
+    note             TEXT,
+    by_user          INTEGER REFERENCES users(id),
+    at               TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_fac_generator_tests_asset_id ON fac_generator_tests(asset_id, at);
+
+-- HK: rules (one row).
+CREATE TABLE IF NOT EXISTS fac_settings (
+    id                   INTEGER PRIMARY KEY CHECK (id = 1),
+    waste_storage_hours  INTEGER NOT NULL DEFAULT 24,
+    inspection_pass_pct  INTEGER NOT NULL DEFAULT 85,
+    weight_tolerance_pct INTEGER NOT NULL DEFAULT 5
+);
+
+-- R-1: saved report-builder reports (definition = dataset, columns / group-by, measures, filters, period, sort, limit).
+CREATE TABLE IF NOT EXISTS bi_reports (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    name            TEXT    NOT NULL,
+    dataset         TEXT    NOT NULL,
+    definition_json TEXT    NOT NULL,
+    owner_id        INTEGER NOT NULL REFERENCES users(id),
+    shared          INTEGER NOT NULL DEFAULT 0,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    updated_at      TEXT
+);
+
+-- R-2: monthly MOH statistical return; figures frozen once approved.
+CREATE TABLE IF NOT EXISTS moh_returns (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    period         TEXT    NOT NULL UNIQUE,                 -- YYYY-MM
+    status         TEXT    NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Approved', 'Submitted')),
+    figures_json   TEXT    NOT NULL,
+    prepared_by    INTEGER REFERENCES users(id),
+    prepared_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by    INTEGER REFERENCES users(id),
+    approved_at    TEXT,
+    submission_ref TEXT,
+    submitted_by   INTEGER REFERENCES users(id),
+    submitted_at   TEXT
+);
+
+-- P-1: patient portal accounts (own sign-in, separate from staff logins) and one-time activation codes (hashed).
+CREATE TABLE IF NOT EXISTS portal_accounts (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    login_id          TEXT,
+    password_hash     TEXT    NOT NULL,
+    status            TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Locked', 'Closed')),
+    identity_method   TEXT    NOT NULL DEFAULT 'Activation code',
+    nafath_ref        TEXT,
+    failed_count      INTEGER NOT NULL DEFAULT 0,
+    locked_until      TEXT,
+    privacy_notice_id INTEGER REFERENCES privacy_notices(id),
+    accepted_at       TEXT,
+    last_login_at     TEXT,
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_portal_accounts_patient_id ON portal_accounts(patient_id);
+CREATE TABLE IF NOT EXISTS portal_activation_codes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    code_hash   TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL,
+    used_at     TEXT,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_portal_activation_codes_patient_id ON portal_activation_codes(patient_id);
+CREATE TABLE IF NOT EXISTS portal_settings (
+    id                 INTEGER PRIMARY KEY CHECK (id = 1),
+    result_delay_hours INTEGER NOT NULL DEFAULT 24,
+    hold_subcategories TEXT    DEFAULT 'Histopathology, Cytology',
+    allow_booking      INTEGER NOT NULL DEFAULT 1,
+    identity_mode      TEXT    NOT NULL DEFAULT 'Activation code'
 );

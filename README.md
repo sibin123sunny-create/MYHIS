@@ -35,7 +35,7 @@ and the side menu shows that module's pages.
 
 | Module | Menus |
 |---|---|
-| **Front Office** | Dashboard, Appointment, Patient Registration, Merge Records, Encounter, Billing, Cashier Shift, Corporate Accounts, Lab Reports |
+| **Front Office** | Dashboard, Appointment, Doctor Schedules, Waitlist, Referrals, No-shows, Patient Registration (family links, VIP / confidential access), Patient Portal (activation codes; portal at `/portal/`), Merge Records, Encounter, Billing, Cashier Shift, Corporate Accounts, Lab Reports |
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |

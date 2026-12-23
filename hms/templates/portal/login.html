@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Sign in") }}{% endblock %}
+{% block content %}
+<section class="card narrow"><h1>{{ tr("Sign in") }}</h1>
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("MRN or ID number") }}</label><input name="login_id" autocomplete="username" required></div>
+<div class="fld"><label>{{ tr("Password") }}</label><input type="password" name="password" autocomplete="current-password" required></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Sign in") }}</button></div></form>
+<p><a href="{{ url_for('portal.activate') }}">{{ tr("First time? Activate your account") }}</a></p>
+<p class="muted small">{{ tr("Sign-in with Nafath will be available once the hospital's Nafath service is connected.") }}</p>
+</section>
+{% endblock %}

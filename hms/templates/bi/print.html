@@ -1,0 +1,7 @@
+{% extends "print_base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block subtitle %}{{ tr(title) }} – {{ tr(ds_label) }} – {{ defn['from']|nice_date }} – {{ defn['to']|nice_date }}{% endblock %}
+{% block sheet %}
+<table><thead><tr>{% for h in header %}<th>{{ tr(h) }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in rows %}<tr>{% for v in r %}<td>{{ v if v is not none else '' }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% endblock %}

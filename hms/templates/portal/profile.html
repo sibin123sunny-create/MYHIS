@@ -1,0 +1,14 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Profile") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Profile") }}</h1>
+<section class="card"><dl class="kv"><dt>{{ tr("Name") }}</dt><dd>{{ p.full_name }}</dd><dt>{{ tr("MRN") }}</dt><dd class="mono">{{ p.mrn }}</dd>
+<dt>{{ tr("Date of birth") }}</dt><dd>{{ p.date_of_birth|nice_date if p.date_of_birth else '' }}</dd><dt>{{ tr("Mobile") }}</dt><dd>{{ p.phone or '' }}</dd></dl>
+<p class="muted small">{{ tr("To change your details, visit the front desk with your ID.") }}</p></section>
+{% if g.portal_pid == acc.patient_id %}
+<section class="card"><h2>{{ tr("Change password") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("Current password") }}</label><input type="password" name="current_password" autocomplete="current-password" required></div>
+<div class="fld"><label>{{ tr("New password") }}</label><input type="password" name="new_password" autocomplete="new-password" required></div>
+<div class="fld"><label>{{ tr("Confirm password") }}</label><input type="password" name="confirm_password" autocomplete="new-password" required></div>
+<div class="form-actions"><button class="btn">{{ tr("Change password") }}</button></div></form></section>{% endif %}
+{% endblock %}

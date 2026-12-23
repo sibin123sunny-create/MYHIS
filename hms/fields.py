@@ -283,6 +283,8 @@ LOOKUP_CATEGORIES = {
                                                              "Contaminated", "Other"]),
     "helpdesk_category_biomed": ("Biomedical ticket category", ["Not working", "Error / alarm", "Damaged", "Calibration / accuracy", "Accessory missing", "Other"]),
     "helpdesk_category_it": ("IT ticket category", ["Hardware", "Software", "Account / password", "Network", "Access request", "Printer", "Other"]),
+    "helpdesk_category_facilities": ("Facilities ticket category", ["Air conditioning / temperature", "Electrical / power", "Medical gas",
+                                                                   "Water / plumbing", "Lift", "Lighting", "Door / lock", "Other"]),
     "incident_category": ("Incident category", ["Medication error", "Patient fall", "Patient identification",
                                                  "Pressure injury", "Infection control", "Blood / transfusion",
                                                  "Surgery / procedure", "Diagnostic / lab", "Equipment / device",

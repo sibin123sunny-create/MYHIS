@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Affected bookings") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Affected bookings") }}</h1><p class="muted">{{ tr("Booked patients whose time is now blocked by leave or a closure. Move or cancel each; hospital cancellations never count against the patient.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('fo.schedules') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Phone") }}</th><th>{{ tr("Why") }}</th><th></th></tr></thead>
+<tbody>{% for r in rows %}{% set a = r.a %}<tr><td>{{ a.appt_date|nice_date }} {{ a.appt_time }}</td><td>{{ a.doctor_name }}</td><td>{{ a.patient_name }} <span class="mono muted">{{ a.mrn or '' }}</span></td><td>{{ a.phone or '' }}</td><td>{{ tr(r.why) }}</td>
+<td>{% if can('appointments','edit') %}<a class="btn small" href="{{ url_for('appointments.reschedule', aid=a.id) }}">{{ tr("Reschedule") }}</a>{% endif %}
+{% if can('doctor_schedule','edit') %}<form method="post" action="{{ url_for('fo.affected_cancel', aid=a.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label><input type="checkbox" name="waitlist" value="1" checked> {{ tr("Put on the waitlist") }}</label><button class="btn small danger">{{ tr("Cancel (doctor unavailable)") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No booking falls in blocked time.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -336,3 +336,14 @@ Standing rules for OpenCode's next parts: `CLAUDE.md` → *Rules for OpenCode*. 
 BIT-1 … BIT-7 are built (OpenCode draft, reviewed and rebuilt by Claude Code); see `CLAUDE.md` → *Biomedical, IT &
 Assets*. Lesson for every agent: run the module's own tests before the handover – the draft called tables and functions
 that don't exist and had no tests for six of the seven parts. Build one part at a time and stop for review.
+
+## FO – Front office gaps (built 23 Dec by Claude Code)
+
+FO-1 … FO-6 are built (`hms/frontdesk.py`, rules in `IMPLEMENTATION_PLAN.md` → *FO – Front office gaps*, summary in
+`CLAUDE.md`). Bookings go through `frontdesk.booking_problems`; never insert appointments around it.
+
+## Housekeeping & facilities, report builder / MOH return, patient portal (built 23 Dec by Claude Code)
+
+Rules in `IMPLEMENTATION_PLAN.md` → *HK*, *R*, *P*; summary in `CLAUDE.md`. The patient portal has its own sign-in
+(`session["portal"]`): its endpoints are public to the staff access check and each one uses `portal.portal_required`;
+never give portal pages the staff `base.html`. Report-builder SQL comes only from `bi_builder.DATASETS`.

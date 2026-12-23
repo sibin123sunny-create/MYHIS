@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Referrals") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Referrals") }}</h1><p class="muted">{{ tr("Internal and external referrals; appointments are booked against a valid referral.") }}</p></div></div>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Referral") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Valid until") }}</th><th>{{ tr("Bookings") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+<tbody>{% for r in rows %}<tr><td class="mono">{{ r.referral_no }}</td><td>{{ r.full_name }} <span class="mono muted">{{ r.mrn }}</span></td>
+<td>{% if r.source == 'Internal' %}{{ r.from_doctor or '' }}{% else %}{{ r.referring_facility or '' }} ({{ r.external_ref or '' }}){% endif %}</td>
+<td>{{ r.to_doctor or '—' }}</td><td>{{ r.valid_until|nice_date }}{% if r.valid_until < today %} <span class="badge red">{{ tr("Expired") }}</span>{% endif %}</td>
+<td>{{ r.used }} / {{ r.max_bookings }}</td><td>{{ tr(r.status) }}</td>
+<td>{% if r.letter_file %}<a href="{{ url_for('fo.referral_letter', rid=r.id) }}" target="_blank" rel="opener">{{ tr("Letter") }}</a>{% endif %}
+{% if r.status == 'Active' and can('appointments','create') %} <a class="btn small" href="{{ url_for('appointments.create', patient_id=r.patient_id, referral_id=r.id, doctor_id=r.to_doctor_id or '') }}">{{ tr("Book") }}</a>{% endif %}
+{% if r.status == 'Active' and can('appointment_referrals','edit') %}<form method="post" action="{{ url_for('fo.referral_cancel', rid=r.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("No referrals.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('appointment_referrals','create') %}
+<section class="card"><h2>{{ tr("New referral") }}</h2>
+<form method="post" action="{{ url_for('fo.referral_new') }}" enctype="multipart/form-data" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Patient MRN") }}</label><input name="mrn" maxlength="20" required></div>
+  <div class="fld"><label>{{ tr("Source") }}</label><select name="source">{% for s in sources %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Referring doctor (internal)") }}</label><select name="referring_doctor_id"><option value="">—</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Referring facility (external)") }}</label><input name="referring_facility" maxlength="160"></div>
+  <div class="fld"><label>{{ tr("Referring doctor's name") }}</label><input name="referring_doctor_name" maxlength="120"></div>
+  <div class="fld"><label>{{ tr("Referral number") }}</label><input name="external_ref" maxlength="60"></div>
+  <div class="fld"><label>{{ tr("To doctor") }}</label><select name="to_doctor_id"><option value="">—</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Valid until") }}</label><input type="date" name="valid_until" required></div>
+  <div class="fld"><label>{{ tr("Bookings allowed") }}</label><input type="number" name="max_bookings" min="1" max="52" value="1"></div>
+  <div class="fld"><label>{{ tr("Referral letter") }}</label><input type="file" name="letter" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
+  <div class="fld span2"><label>{{ tr("Reason for referral") }}</label><input name="reason" maxlength="500" required></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Save and book") }}</button></div></form></section>{% endif %}
+{% endblock %}

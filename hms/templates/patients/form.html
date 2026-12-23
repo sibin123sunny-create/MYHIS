@@ -36,6 +36,8 @@
 {% if not editing and not appt and bookings %}{% include "patients/_bookings.html" %}
 {% endif %}
 <form id="regForm" method="post" enctype="multipart/form-data" novalidate>
+  {% if family_of %}<input type="hidden" name="family_of" value="{{ family_of }}"><input type="hidden" name="relation" value="{{ family_relation }}">
+  <p class="flash info">{{ tr("Registering a family member: the address, phone and nationality come from the linked patient – check them.") }}</p>{% endif %}
   {% if appt %}<input type="hidden" name="appt_id" value="{{ appt.id }}">{% if checkin %}<input type="hidden" name="checkin" value="1">{% endif %}{% endif %}
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
 

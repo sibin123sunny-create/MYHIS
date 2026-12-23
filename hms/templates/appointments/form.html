@@ -82,6 +82,8 @@
     <div id="slots" class="slots"><span class="muted small">{{ tr("Choose a doctor and date to see free slots.") }}</span></div>
   </div>
   <label>{{ tr("Reason for visit") }} <input name="reason" value="{{ form.reason or '' }}" maxlength="200" placeholder="{{ tr('e.g. Fever, follow-up') }}"></label>
+  {% if referrals %}<label>{{ tr("Referral") }} <select name="referral_id"><option value="">{{ tr("No referral") }}</option>
+    {% for r in referrals %}<option value="{{ r.id }}" {% if form.referral_id|string == r.id|string %}selected{% endif %}>{{ r.referral_no }} – {{ r.reason }} ({{ tr("valid until") }} {{ r.valid_until|nice_date }})</option>{% endfor %}</select></label>{% endif %}
   <label class="check"><input type="checkbox" name="telemedicine" value="1" {{ 'checked' if form.telemedicine }}> {{ tr("Telemedicine appointment (video / phone consultation)") }}</label>
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('appointments.view', aid=aid) if editing else url_for('appointments.index') }}">{{ tr("Cancel") }}</a>

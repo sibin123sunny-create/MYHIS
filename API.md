@@ -108,7 +108,7 @@ Called by the application's own scripts, same session and privileges as the page
 
 | Method + path | Used by | Access | Query parameters | Response |
 |---|---|---|---|---|
-| `GET /appointments/slots` | Booking form | Appointments menu | `doctor_id`, `date` | `["09:00", "09:15", …]` free slots |
+| `GET /appointments/slots` | Booking form | Appointments menu | `doctor_id`, `date` | `["09:00", "09:15", …]` free slots – from the doctor's weekday sessions (FO-1) or daily hours, minus booked, blocked (leave / closures, FO-2) and past slots |
 | `GET /appointments/patient-search`, `GET /encounters/patient-search` | Booking, registration | Appointments / Encounters menu | `q` (≥ 2 chars: name, Arabic name, MRN, phone) | `[{id, mrn, name, phone}]`, max 10 |
 | `GET /emr/drugs/search` | Prescribing picker | `emr_patients:view` | `q` (generic or brand) | `{results: [{id, name, drug_class} or {id, name, brand, dose_label, dose_id, item_id}]}`, max 20 |
 | `GET /emr/drugs/generic/<gid>` | Prescribing picker | `emr_patients:view` | — | `{id, name, drug_class, doses: [{id, label, route, dose, frequency, duration, brands: [{id, name, manufacturer, pack, price}]}]}` |
@@ -593,6 +593,47 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/appointments/new` | `appointments.create` | appointments | Create |
 | GET | `/appointments/patient-search` | `appointments.patient_search` | appointments | Patient search |
 | GET | `/appointments/slots` | `appointments.slots` | appointments | Slots |
+| GET,POST | `/portal/login` | `portal.login` | public (portal session) | Patient sign-in with MRN or ID and password; 5 failures lock 15 minutes; separate from staff sign-in. |
+| GET,POST | `/portal/activate` | `portal.activate` | public | Open an account: MRN + date of birth + activation code, password rules, privacy notice accepted. |
+| POST | `/portal/logout` | `portal.logout` | public (portal session) | Sign out of the portal. |
+| POST | `/portal/switch` | `portal.switch` | portal session | Act for an own child under 18 linked on the family record (P-6 proxy). |
+| GET | `/portal/` | `portal.home` | portal session | Next appointments, released results, amount due. |
+| GET | `/portal/appointments` | `portal.appointments` | portal session | Appointments; no-show booking block shown (audited view). |
+| GET,POST | `/portal/appointments/book` | `portal.book` | portal session | Book a free slot through frontdesk.booking_problems (sessions, blocks, no-show block, telemedicine sessions) and the doctor's licence check. |
+| POST | `/portal/appointments/<int:aid>/cancel` | `portal.cancel` | portal session | Cancel an own future appointment (late cancellation inside the cut-off). |
+| GET | `/portal/results` | `portal.results` | portal session | Authorised results after portal_settings.result_delay_hours; held sub-categories (histopathology, cytology) left out (audited view). |
+| GET | `/portal/medications` | `portal.medications` | portal session | Active medicines (audited view). |
+| GET | `/portal/bills` | `portal.bills` | portal session | Bills with due amounts (audited view). |
+| POST | `/portal/bills/<int:bid>/pay` | `portal.pay` | portal session | Self-pay balance → a Pending payment link (mada / Apple Pay / STC Pay) for the cashier until the gateway is connected; one pending per bill. |
+| GET,POST | `/portal/profile` | `portal.profile` | portal session | Demographics (read-only) and password change for the account holder. |
+| GET,POST | `/front-office/portal/` | `portaladmin.admin` | portal_admin (view; POST create) | P-1 staff: issue a one-time activation code (hashed, 72 h, ID checked in person; shown once on the page), list accounts, settings. |
+| POST | `/front-office/portal/<int:aid>/status` | `portaladmin.admin_status` | portal_admin (edit) | Set an account Active / Locked / Closed with a reason (resets failed sign-ins). |
+| POST | `/front-office/portal/settings` | `portaladmin.admin_settings` | portal_admin (edit) | Result release delay (0–720 h), sub-categories held for the doctor, online booking on / off. |
+| GET | `/front-office/schedules` | `fo.schedules` | doctor_schedule (view) | FO-1 / FO-2 doctors with their session count; leave and closures ahead; add a block. |
+| GET,POST | `/front-office/schedules/<int:did>` | `fo.schedule` | doctor_schedule (view; POST edit) | A doctor's weekly sessions (weekday, start / end, slot, kind Clinic / Telemedicine / Procedure, clinic, validity) and the next 7 days; an overlapping session on the same weekday is refused. |
+| POST | `/front-office/schedules/session/<int:sid>/stop` | `fo.session_stop` | doctor_schedule (edit) | Stop a session (bookings already made stay). |
+| GET | `/front-office/schedules/<int:did>/print` | `fo.week_print` | doctor_schedule (print) | Printable week of the doctor (audited). |
+| POST | `/front-office/blocks` | `fo.block_save` | doctor_schedule (edit) | Block a doctor (or every doctor: closure / public holiday) from … to with a reason; bookings inside are listed on Affected bookings. |
+| POST | `/front-office/blocks/<int:bid>/remove` | `fo.block_remove` | doctor_schedule (edit) | Remove a block (slots open again). |
+| GET | `/front-office/affected` | `fo.affected` | doctor_schedule (view) | Scheduled future bookings in blocked time (manual blocks or approved HR leave of the doctor's login). |
+| POST | `/front-office/affected/<int:aid>/cancel` | `fo.affected_cancel` | doctor_schedule (edit) | Cancel as a hospital cancellation (never counts as the patient's no-show), optionally onto the waitlist as Urgent. |
+| GET | `/front-office/waitlist` | `fo.waitlist` | appointment_waitlist (view) | FO-3 waitlist by status / doctor; entries a freed slot suits marked ★ (Urgent first, then oldest); Expired / lapsed offers computed on load. |
+| POST | `/front-office/waitlist/new` | `fo.waitlist_new` | appointment_waitlist (create) | Add a patient (MRN, or name + mobile) for a doctor or clinic, date range, time of day, priority (Urgent needs the reason); one waiting entry per patient and doctor / clinic. |
+| POST | `/front-office/waitlist/<int:wid>/offer` | `fo.waitlist_offer` | appointment_waitlist (edit) | Offer a free slot (held for frontdesk_settings.waitlist_hold_minutes). |
+| POST | `/front-office/waitlist/<int:wid>/book` | `fo.waitlist_book` | appointment_waitlist (edit) + appointments (create) | Book the offered slot through the normal booking rules (slots, blocks, no-show block). |
+| POST | `/front-office/waitlist/<int:wid>/remove` | `fo.waitlist_remove` | appointment_waitlist (edit) | Take an entry off the list with a reason. |
+| POST | `/front-office/family/<int:pid>/add` | `fo.family_add` | patients (edit) | FO-4 link a relative by MRN (relation from the list, guarantor flag); no self-link or duplicate pair. |
+| POST | `/front-office/family/link/<int:lid>/remove` | `fo.family_remove` | patients (edit) | Remove a family link (audited). |
+| POST | `/front-office/family/link/<int:lid>/policy` | `fo.family_policy` | patients (edit) | Copy the insurance holder's valid policy to a dependant (spouse / child). |
+| POST | `/front-office/restrict/<int:pid>` | `fo.restrict` | patients (restrict) | FO-5 set a record VIP / Confidential / not restricted, with a reason (audited old → new). |
+| GET,POST | `/front-office/break-glass/<int:pid>` | `fo.break_glass` | signed in | Open a restricted record outside the care team: reason + note, logged (patient_access_breaks) for 8 hours. |
+| GET | `/front-office/restricted-access` | `fo.access_report` | restricted_access (view) | Break-the-glass openings and views of restricted records by date; format=csv (formula-safe, audited). |
+| GET | `/front-office/referrals` | `fo.referrals` | appointment_referrals (view) | FO-6 referrals with validity and bookings used. |
+| POST | `/front-office/referrals/new` | `fo.referral_new` | appointment_referrals (create) | Internal (referring doctor) or external (facility, referral number, letter upload checked by content) referral; then the booking form with it. |
+| POST | `/front-office/referrals/<int:rid>/cancel` | `fo.referral_cancel` | appointment_referrals (edit) | Cancel a referral with a reason. |
+| GET | `/front-office/referrals/<int:rid>/letter` | `fo.referral_letter` | self-checked: appointments or emr_patients view, and the record may be opened | The referral letter (uploads.send). |
+| GET,POST | `/front-office/no-shows` | `fo.noshows` | noshow_report (view; POST edit) | No-shows / late cancellations by doctor, patients blocked from booking, the rules (cut-off hours, limit, window, block days, waitlist hold); format=csv (audited). |
+| POST | `/front-office/no-shows/<int:pid>/lift` | `fo.noshow_override` | noshow_report (override) | Lift a patient's current no-show booking block with a reason (no_show_overrides). |
 | GET | `/ivf/couples` | `ivf.index` | ivf_couples | IVF couples list (search couple no. / name / MRN; Active / Unlinked / All). |
 | GET,POST | `/ivf/couples/new` | `ivf.create` | ivf_couples | Link a couple (create): `?patient_id=` / `female_id` / `male_id`, partner search `q`; POST female_id, male_id, married_since, notes. Female + Male, one active couple each. |
 | GET,POST | `/ivf/couples/<int:cid>` | `ivf.view` | ivf_couples | Couple: both partners, couple visits; POST saves marriage date and notes (edit). |
@@ -1043,6 +1084,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/helpdesk/mine` | `helpdesk.mine` | signed in | The user's own tickets (resolved tickets auto-close after 3 days). |
 | GET | `/helpdesk/biomedical` | `helpdesk.biomed` | helpdesk_biomed (view) | Biomedical queue with SLA due / breached. |
 | GET | `/helpdesk/it` | `helpdesk.it` | helpdesk_it (view) | IT queue with SLA due / breached. |
+| GET | `/helpdesk/facilities` | `helpdesk.facilities` | helpdesk_facilities (view) | Facilities queue (HK-4) with SLA due / breached; a facility ticket on an asset opens a corrective work order. |
 | GET | `/helpdesk/<int:tid>` | `helpdesk.view` | self-checked: requester or the team's view | Ticket, SLA, comments (internal notes only for the team). |
 | GET | `/helpdesk/<int:tid>/attachment` | `helpdesk.attachment` | self-checked: requester or the team's view | Ticket attachment (uploads.send). |
 | POST | `/helpdesk/<int:tid>/comment` | `helpdesk.comment` | self-checked | Add a comment; internal only with the team's edit. |
@@ -1165,6 +1207,29 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |
 |---|---|---|---|---|
 | GET | `/housekeeping/` | `housekeeping.index` | housekeeping | Bed Cleaning: beds waiting by station (Pending / In progress, waiting time) and beds cleaned today. |
+| GET | `/facilities/cleaning` | `fac.cleaning` | hk_cleaning (view) | HK-1 the day's cleaning rounds per area (made on load from cleans a day; past pending = Missed), areas list. |
+| POST | `/facilities/cleaning/task/<int:tid>/done` | `fac.task_done` | hk_cleaning (create) | Record a round; a High-risk area needs every checklist item. |
+| POST | `/facilities/cleaning/task/<int:tid>/missed` | `fac.task_missed` | hk_cleaning (edit) | Mark a round missed with the reason. |
+| POST | `/facilities/cleaning/task/<int:tid>/inspect` | `fac.task_inspect` | hk_cleaning (approve) | Inspection by someone other than the cleaner: score % of items; below fac_settings.inspection_pass_pct → Fail + a re-clean round. |
+| POST | `/facilities/areas` | `fac.area_save` | hk_cleaning (edit) | Add / edit a cleaning area (risk High / Moderate / Low, 1–12 cleans a day, active). |
+| GET | `/facilities/linen` | `fac.linen` | hk_linen (view) | HK-2 laundry clean stock, areas below par, laundry batches. |
+| POST | `/facilities/linen/items` | `fac.linen_item_save` | hk_linen (edit) | Add a linen item. |
+| POST | `/facilities/linen/par` | `fac.linen_par_save` | hk_linen (edit) | Par level of an item in an area. |
+| POST | `/facilities/linen/move` | `fac.linen_move` | hk_linen (create) | Purchase into the laundry, issue to an area or condemn (reason); issue / condemn limited to the clean stock. |
+| POST | `/facilities/linen/batch` | `fac.linen_batch_new` | hk_linen (create) | Soiled linen received from an area (infectious flag); more than the area holds needs 'count checked'. |
+| POST | `/facilities/linen/batch/<int:bid>/clean` | `fac.linen_batch_clean` | hk_linen (edit) | Process a batch: thermal disinfection 65 °C ≥ 10 min or 71 °C ≥ 3 min, clean + rejected = received, rejections explained. |
+| GET | `/facilities/waste` | `fac.waste` | hk_waste (view) | HK-3 waste on site (hazardous past fac_settings.waste_storage_hours flagged), manifests, 30-day totals, licensed transporters. |
+| POST | `/facilities/waste/bag` | `fac.waste_bag` | hk_waste (create) | Collection of a bag: area, category (colour), kg; hazardous must be sealed and labelled. |
+| POST | `/facilities/waste/contractors` | `fac.waste_contractor_save` | hk_waste (edit) | Transporter with its MWAN licence number and validity. |
+| POST | `/facilities/waste/manifest` | `fac.waste_manifest` | hk_waste (edit) | Hand ticked hazardous bags to a transporter with a valid licence (vehicle, driver, transporter signed); general waste refused. |
+| GET | `/facilities/waste/manifest/<int:mid>` | `fac.manifest_view` | hk_waste (view) | Manifest with bags and kg by category; ?print=1 prints the transport document (audited). |
+| POST | `/facilities/waste/manifest/<int:mid>/close` | `fac.manifest_close` | hk_waste (edit) | Close with the treatment certificate (number + upload checked by content) and treated kg; a gap above fac_settings.weight_tolerance_pct needs a note. |
+| GET | `/facilities/waste/manifest/<int:mid>/certificate` | `fac.manifest_certificate` | hk_waste (view) | Treatment certificate file (uploads.send). |
+| GET | `/facilities/rounds` | `fac.rounds` | fac_rounds (view) | HK-4 monitoring points on Facility assets (due by frequency, last reading, out of range), generators and load tests. |
+| POST | `/facilities/rounds/point` | `fac.point_save` | fac_rounds (edit) | New monitoring point: Facility asset, system, parameter, unit, low / high, Daily / Weekly / Monthly. |
+| POST | `/facilities/rounds/point/<int:pid>/reading` | `fac.reading` | fac_rounds (create) | Record a reading; out of range opens a corrective work order on the asset (assets_pm.create_wo) unless one is open. |
+| POST | `/facilities/rounds/generator` | `fac.generator_test` | fac_rounds (create) | Generator load test: Pass only with ≥ 30 min, ≥ 30 % load, transfer ≤ 10 s; a failure opens a corrective work order. |
+| GET | `/facilities/` | `fac.dashboard` | fac_dashboard (view) | HK dashboard: cleaning rounds done today, failed inspections, beds waiting, linen below par, hazardous waste stored too long, open manifests, facility readings due / out of range, generator tests due, open facility tickets. |
 | POST | `/housekeeping/<int:jid>/done` | `housekeeping.done` | housekeeping | Mark the bed clean (optional note): the bed is available again unless blocked. |
 | POST | `/housekeeping/<int:jid>/start` | `housekeeping.start` | housekeeping | Start cleaning a bed (Pending → In progress). |
 
@@ -1464,6 +1529,14 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/reports/revenue/print` | `reports.revenue_print` | bi_revenue | Printable revenue & collections report (print, audited). |
 | GET | `/reports/ivf` | `reports.ivf` | bi_ivf | IVF outcomes by cycle type and female age group, embryo disposition (`format=csv` export). |
 | GET | `/reports/ivf/print` | `reports.ivf_print` | bi_ivf | Printable IVF outcomes report (print, audited). |
+| GET,POST | `/reports/bi/builder` | `bi.builder` | bi_builder (view) + the dataset's menu view; csv needs export | R-1 report builder: dataset (visits, admissions, bills, orders, appointments, prescriptions), group-by + measures or listed columns, filters, period, sort, limit ≤ 5000; SQL from the catalogue only, values as parameters; MRN / name / phone need bi_builder confidential; ?rid= runs a saved (own or shared) report; format=csv (formula-safe, audited) / print (audited). |
+| POST | `/reports/bi/builder/save` | `bi.save` | bi_builder (create) | Save the definition (private, or shared with report users); only the owner updates it. |
+| POST | `/reports/bi/builder/<int:rid>/delete` | `bi.delete` | bi_builder (edit) | Delete an own saved report. |
+| GET | `/reports/bi/moh` | `bi.moh` | bi_moh (view) | R-2 MOH statistical returns by month. |
+| POST | `/reports/bi/moh/prepare` | `bi.moh_prepare` | bi_moh (create) | Prepare / recompute a started month's return while Draft (beds, bed-days, inpatient days, admissions, discharges, deaths < / ≥ 48 h, ALOS, occupancy, turnover, gross / net death rate, OP new / follow-up, ER, operations, deliveries, CS rate, births, LBW, lab / radiology tests). |
+| GET | `/reports/bi/moh/<int:rid>` | `bi.moh_view` | bi_moh (view); csv / print need print | The return with how each figure is counted; format=csv / print (audited). |
+| POST | `/reports/bi/moh/<int:rid>/approve` | `bi.moh_approve` | bi_moh (approve) | Approve after the month ends, by someone other than the preparer; the figures are frozen. |
+| POST | `/reports/bi/moh/<int:rid>/submit` | `bi.moh_submit` | bi_moh (approve) | Record the MOH submission reference of an approved return. |
 
 #### Service Management
 

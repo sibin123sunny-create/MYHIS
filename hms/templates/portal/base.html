@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{{ lang() }}" dir="{{ text_dir() }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>{% block title %}{{ tr("Patient portal") }}{% endblock %} · Ḥayāh</title>
+  <link rel="manifest" href="{{ url_for('static', filename='portal.webmanifest') }}">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='logo-mark.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="portal">
+<header class="portal-top">
+  <a class="brand" href="{{ url_for('portal.home') }}"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""> {{ tr("Patient portal") }}</a>
+  <form method="post" action="{{ url_for('i18n.set_language') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.full_path }}">
+    <button class="btn small ghost" name="language" value="{{ 'en' if lang() == 'ar' else 'ar' }}">{{ 'English' if lang() == 'ar' else 'العربية' }}</button></form>
+  {% if g.get('portal_account') %}
+  <nav class="portal-nav">
+    <a href="{{ url_for('portal.home') }}">{{ tr("Home") }}</a><a href="{{ url_for('portal.appointments') }}">{{ tr("Appointments") }}</a>
+    <a href="{{ url_for('portal.results') }}">{{ tr("Results") }}</a><a href="{{ url_for('portal.medications') }}">{{ tr("Medicines") }}</a>
+    <a href="{{ url_for('portal.bills') }}">{{ tr("Bills") }}</a><a href="{{ url_for('portal.profile') }}">{{ tr("Profile") }}</a>
+  </nav>
+  <form method="post" action="{{ url_for('portal.logout') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Sign out") }}</button></form>
+  {% endif %}
+</header>
+<main class="portal-main">
+  {% if g.get('portal_account') %}
+  <div class="portal-who"><strong>{{ g.portal_patient.full_name }}</strong> <span class="mono muted">{{ g.portal_patient.mrn }}</span>
+  {% if g.portal_proxies %}<form method="post" action="{{ url_for('portal.switch') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="pid" data-autosubmit><option value="{{ g.portal_account.patient_id }}" {% if g.portal_pid == g.portal_account.patient_id %}selected{% endif %}>{{ tr("Me") }}</option>
+    {% for c in g.portal_proxies %}<option value="{{ c.id }}" {% if g.portal_pid == c.id %}selected{% endif %}>{{ c.name }} ({{ c.age }})</option>{% endfor %}</select></form>{% endif %}</div>
+  {% endif %}
+  {% for cat, m in get_flashed_messages(with_categories=true) %}<div class="flash {{ cat }}">{{ msg(m) }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='common.js') }}"></script>
+</body>
+</html>

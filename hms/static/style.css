@@ -1199,3 +1199,16 @@ tr.inc-sentinel td:first-child { box-shadow: inset 4px 0 0 var(--danger); }
 .bb-decision-row td { background: var(--danger-soft); border-inline-start: 3px solid var(--danger); }
 .bb-decision { max-width: 640px; margin-top: .4rem; }
 .bb-late { color: var(--danger); font-weight: 600; }
+
+/* Patient portal (P-1 … P-6): phone first, no staff shell */
+body.portal { background: var(--bg, #f6f7f9); }
+.portal-top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; padding: .6rem 1rem; background: #0f766e; color: #fff; }
+.portal-top a, .portal-top .brand { color: #fff; text-decoration: none; }
+.portal-top .brand { font-weight: 600; display: inline-flex; align-items: center; gap: .4rem; margin-inline-end: auto; }
+.portal-top .logo-img { block-size: 1.6rem; }
+.portal-nav { display: flex; flex-wrap: wrap; gap: .25rem .9rem; inline-size: 100%; order: 3; }
+.portal-main { max-inline-size: 60rem; margin-inline: auto; padding: 1rem; }
+.portal-who { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block-end: .75rem; }
+.card.narrow { max-inline-size: 28rem; margin-inline: auto; }
+form.inline { display: inline; }
+@media (min-width: 48rem) { .portal-nav { inline-size: auto; order: 0; } }

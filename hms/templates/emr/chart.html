@@ -133,6 +133,7 @@
         </tbody>
       </table>
       {% if e.chief_complaint %}<p class="muted small">{{ tr("Reason for visit:") }} <strong>{{ e.chief_complaint }}</strong></p>{% endif %}
+      {% set vref = visit_referral(e.appointment_id) if e.appointment_id else none %}{% if vref %}<p class="small">{{ tr("Referral") }} {{ vref.referral_no }}: {{ vref.reason }}{% if vref.letter_file %} – <a href="{{ url_for('fo.referral_letter', rid=vref.id) }}" target="_blank" rel="opener">{{ tr("Letter") }}</a>{% endif %}</p>{% endif %}
       <label>{{ tr("Complaint details") }} <span class="muted small">{{ tr("(optional)") }}</span>
         <input name="complaint_text" maxlength="500" value="{{ e.complaint_text or '' }}" placeholder="{{ tr('Anything not in the list, onset, severity…') }}"></label>
 
@@ -204,6 +205,7 @@
     <script src="{{ url_for('static', filename='emr_entry.js') }}"></script>
     {% elif e %}
       {% if e.chief_complaint %}<p class="muted small">{{ tr("Reason for visit:") }} <strong>{{ e.chief_complaint }}</strong></p>{% endif %}
+      {% set vref = visit_referral(e.appointment_id) if e.appointment_id else none %}{% if vref %}<p class="small">{{ tr("Referral") }} {{ vref.referral_no }}: {{ vref.reason }}{% if vref.letter_file %} – <a href="{{ url_for('fo.referral_letter', rid=vref.id) }}" target="_blank" rel="opener">{{ tr("Letter") }}</a>{% endif %}</p>{% endif %}
       <h3 class="entry-h">{{ tr("Chief complaints") }}</h3>
       {% for c in complaints %}<div>{{ c.name }}{% if c.duration %} <span class="muted small">· {{ c.duration }} {{ c.duration_unit }}</span>{% endif %}</div>{% endfor %}
       {% if e.complaint_text %}<p>{{ e.complaint_text }}</p>{% elif not complaints %}<p class="muted">—</p>{% endif %}

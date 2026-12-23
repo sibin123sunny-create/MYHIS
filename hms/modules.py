@@ -22,10 +22,11 @@ ACTIONS = {
     "approve": "Approve", "acknowledge": "Acknowledge", "supervise": "Supervise", "discharge": "Discharge",
     "register": "Register", "merge": "Merge",
     "investigate": "Investigate", "close": "Close", "isolate": "Isolate", "hai": "HAI", "record": "Record",
-    "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override",
+    "export": "Export", "run": "Run", "resend": "Resend", "release": "Release", "override": "Override", "restrict": "Restrict",
     "discard": "Discard", "authorise": "Authorise", "issue": "Issue", "administer": "Administer",
 }
 ACTION_HELP = {
+    "restrict": "set a patient record VIP / Confidential, and open restricted records without breaking the glass",
     "administer": "give chemotherapy at the bedside with a second licensed person's verification (Oncology)",
     "cancel": "cancel appointments, encounters or bills",
     "consult": "write consultation notes, prescribe, add clinical reports, call tokens and complete the visit",
@@ -70,8 +71,21 @@ MODULES = {
             {"key": "appointments", "label": "Appointment", "endpoint": "appointments.index",
              "blueprints": ["appointments"],
              "actions": ["view", "create", "edit", "cancel", "consult", "print"]},
+            {"key": "doctor_schedule", "label": "Doctor Schedules", "endpoint": "fo.schedules",
+             "endpoints": ["fo.schedules", "fo.schedule", "fo.session_stop", "fo.week_print", "fo.block_save", "fo.block_remove",
+                           "fo.affected", "fo.affected_cancel"], "actions": ["view", "edit", "print"]},
+            {"key": "appointment_waitlist", "label": "Waitlist", "endpoint": "fo.waitlist",
+             "endpoints": ["fo.waitlist", "fo.waitlist_new", "fo.waitlist_offer", "fo.waitlist_book", "fo.waitlist_remove"],
+             "actions": ["view", "create", "edit"]},
+            {"key": "appointment_referrals", "label": "Referrals", "endpoint": "fo.referrals",
+             "endpoints": ["fo.referrals", "fo.referral_new", "fo.referral_cancel"], "actions": ["view", "create", "edit"]},
+            {"key": "noshow_report", "label": "No-shows", "endpoint": "fo.noshows",
+             "endpoints": ["fo.noshows", "fo.noshow_override"], "actions": ["view", "edit", "override"]},
             {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
-             "blueprints": ["patients"], "actions": ["view", "create", "edit", "delete", "print"]},
+             "blueprints": ["patients"], "endpoints": ["fo.family_add", "fo.family_remove", "fo.family_policy", "fo.restrict"],
+             "actions": ["view", "create", "edit", "delete", "print", "restrict"]},
+            {"key": "portal_admin", "label": "Patient Portal", "endpoint": "portaladmin.admin", "blueprints": ["portaladmin"],
+             "actions": ["view", "create", "edit"]},
             {"key": "patient_merge", "label": "Merge Records", "endpoint": "merge.page", "blueprints": ["merge"],
              "actions": ["view", "merge"]},
             {"key": "encounters", "label": "Encounter", "endpoint": "encounters.index",
@@ -158,6 +172,8 @@ MODULES = {
              "endpoints": ["privacy.index", "privacy.patient", "privacy.record", "privacy.withdraw", "privacy.print_form",
                            "privacy.export"],
              "actions": ["view", "record", "print", "export"]},
+            {"key": "restricted_access", "label": "Restricted Record Access", "endpoint": "fo.access_report",
+             "endpoints": ["fo.access_report"], "actions": ["view"]},
             {"key": "privacy_notice", "label": "Privacy Notice", "endpoint": "privacy.notice_view",
              "endpoints": ["privacy.notice_view", "privacy.publish", "privacy.save_purposes"],
              "actions": ["view", "edit"]},
@@ -180,15 +196,33 @@ MODULES = {
              "endpoints": ["reports.revenue", "reports.revenue_print"], "actions": ["view", "print"]},
             {"key": "bi_ivf", "label": "IVF Outcomes", "endpoint": "reports.ivf",
              "endpoints": ["reports.ivf", "reports.ivf_print"], "actions": ["view", "print"]},
+            {"key": "bi_builder", "label": "Report Builder", "endpoint": "bi.builder",
+             "endpoints": ["bi.builder", "bi.save", "bi.delete"], "actions": ["view", "create", "edit", "confidential", "export"]},
+            {"key": "bi_moh", "label": "MOH Statistical Return", "endpoint": "bi.moh",
+             "endpoints": ["bi.moh", "bi.moh_prepare", "bi.moh_view", "bi.moh_approve", "bi.moh_submit"],
+             "actions": ["view", "create", "approve", "print"]},
         ],
     },
     "housekeeping": {
-        "title": "Housekeeping",
-        "desc": "Cleaning of beds left by patients before they are used again",
+        "title": "Housekeeping & Facilities",
+        "desc": "Bed and area cleaning, linen and laundry, healthcare waste, facility rounds",
         "icon": "🧹",
         "menu": [
+            {"key": "fac_dashboard", "label": "Dashboard", "endpoint": "fac.dashboard", "endpoints": ["fac.dashboard"],
+             "actions": ["view"]},
             {"key": "housekeeping", "label": "Bed Cleaning", "endpoint": "housekeeping.index", "blueprints": ["housekeeping"],
              "actions": ["view", "edit"]},
+            {"key": "hk_cleaning", "label": "Cleaning Schedules", "endpoint": "fac.cleaning",
+             "endpoints": ["fac.cleaning", "fac.task_done", "fac.task_missed", "fac.task_inspect", "fac.area_save"],
+             "actions": ["view", "create", "edit", "approve"]},
+            {"key": "hk_linen", "label": "Linen & Laundry", "endpoint": "fac.linen",
+             "endpoints": ["fac.linen", "fac.linen_item_save", "fac.linen_par_save", "fac.linen_move", "fac.linen_batch_new",
+                           "fac.linen_batch_clean"], "actions": ["view", "create", "edit"]},
+            {"key": "hk_waste", "label": "Healthcare Waste", "endpoint": "fac.waste",
+             "endpoints": ["fac.waste", "fac.waste_bag", "fac.waste_contractor_save", "fac.waste_manifest", "fac.manifest_view",
+                           "fac.manifest_close", "fac.manifest_certificate"], "actions": ["view", "create", "edit"]},
+            {"key": "fac_rounds", "label": "Facility Rounds", "endpoint": "fac.rounds",
+             "endpoints": ["fac.rounds", "fac.point_save", "fac.reading", "fac.generator_test"], "actions": ["view", "create", "edit"]},
         ],
     },
     "dietary": {
@@ -391,6 +425,8 @@ MODULES = {
              "endpoints": ["helpdesk.biomed"], "actions": ["view", "edit"]},
             {"key": "helpdesk_it", "label": "IT Tickets", "endpoint": "helpdesk.it",
              "endpoints": ["helpdesk.it"], "actions": ["view", "edit"]},
+            {"key": "helpdesk_facilities", "label": "Facility Tickets", "endpoint": "helpdesk.facilities",
+             "endpoints": ["helpdesk.facilities"], "actions": ["view", "edit"]},
         ],
     },
     "ot": {
@@ -832,7 +868,11 @@ def menu_item_active(item):
     return current_menu() == item["key"]
 
 
-PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language", "bbeq.fill"}  # auth.mfa checks pending sign-in; bbeq.fill checks token
+PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language", "bbeq.fill",
+                    # patient portal (P-1 … P-6): its own sign-in; every page checks the portal session itself
+                    "portal.login", "portal.activate", "portal.logout", "portal.home", "portal.appointments", "portal.book",
+                    "portal.cancel", "portal.results", "portal.medications", "portal.bills", "portal.pay", "portal.profile",
+                    "portal.switch"}  # auth.mfa checks pending sign-in; bbeq.fill checks token
 
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
@@ -854,11 +894,13 @@ SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboa
                        "auth.keepalive", "incidents.report", "incidents.mine",  # every staff member reports incidents
                        "hr.my_leave", "hr.my_team", "hrrec.my_interviews",
                        "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",
-                       "helpdesk.new", "helpdesk.mine"}  # every staff member raises Biomedical / IT tickets (BIT-4)  # own leave; line managers decide their team's (HR1)
+                       "helpdesk.new", "helpdesk.mine",
+                       "fo.break_glass"}  # every staff member raises Biomedical / IT tickets (BIT-4)  # own leave; line managers decide their team's (HR1)
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
 SELF_CHECKED_ENDPOINTS = {
+    "fo.referral_letter": "appointments view or emr_patients view, and frontdesk.may_open(patient)",
     "helpdesk.view": "helpdesk.may_see(ticket): the requester, or the team's menu view",
     "helpdesk.comment": "helpdesk.may_see(ticket); internal notes only with the team's edit",
     "helpdesk.cancel": "the requester (before work starts) or the team's edit",

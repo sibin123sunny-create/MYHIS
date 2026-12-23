@@ -1,0 +1,10 @@
+{
+  "name": "Ḥayāh patient portal",
+  "short_name": "Ḥayāh",
+  "start_url": "/portal/",
+  "scope": "/portal/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0f766e",
+  "icons": [{"src": "/static/logo-mark.png", "sizes": "192x192", "type": "image/png"}]
+}

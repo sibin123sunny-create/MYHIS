@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient Portal") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Patient Portal") }}</h1><p class="muted">{{ tr("Give a patient a one-time activation code after checking their ID. Nafath sign-in and online payment open once those services are connected.") }}</p></div></div>
+{% if code %}<div class="flash success">{{ tr("Activation code for %(n)s (%(m)s):", n=code.name, m=code.mrn) }} <strong class="mono">{{ code.code }}</strong> – {{ tr("valid %(h)s hours, shown only now.", h=hours) }}</div>{% endif %}
+{% if can('portal_admin','create') %}<section class="card"><form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="mrn" maxlength="20" placeholder="{{ tr('MRN') }}" required><label><input type="checkbox" name="id_checked" value="1"> {{ tr("ID checked in person") }}</label>
+<button class="btn primary">{{ tr("Issue activation code") }}</button></form></section>{% endif %}
+<section class="card"><h2>{{ tr("Accounts") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Last sign-in") }}</th><th></th></tr></thead>
+<tbody>{% for a in accounts %}<tr><td>{{ a.full_name }} <span class="mono muted">{{ a.mrn }}</span></td><td>{{ tr(a.status) }}</td><td>{{ a.last_login_at[:16] if a.last_login_at else '—' }}</td>
+<td>{% if can('portal_admin','edit') %}<form method="post" action="{{ url_for('portaladmin.admin_status', aid=a.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="status">{% for s in ['Active','Locked','Closed'] %}<option value="{{ s }}" {% if a.status == s %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+<input name="reason" maxlength="200" placeholder="{{ tr('Reason') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("No portal accounts yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('portal_admin','edit') %}<section class="card"><h2>{{ tr("Settings") }}</h2><form method="post" action="{{ url_for('portaladmin.admin_settings') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid"><div class="fld"><label>{{ tr("Release results after (hours)") }}</label><input type="number" name="result_delay_hours" min="0" max="720" value="{{ st.result_delay_hours }}"></div>
+<div class="fld span2"><label>{{ tr("Held for the doctor (sub-categories, comma-separated)") }}</label><input name="hold_subcategories" maxlength="300" value="{{ st.hold_subcategories or '' }}"></div>
+<div class="fld"><label><input type="checkbox" name="allow_booking" value="1" {% if st.allow_booking %}checked{% endif %}> {{ tr("Online booking open") }}</label></div></div>
+<div class="form-actions"><button class="btn">{{ tr("Save settings") }}</button></div></form></section>{% endif %}
+{% endblock %}

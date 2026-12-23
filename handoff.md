@@ -81,7 +81,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **421 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
+- **441 tests** (`.venv/Scripts/python -m pytest -q`, about 55 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -177,7 +177,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (421 tests)
+tests/test_app.py     every test (441 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3815,3 +3815,51 @@ Don't start these until the user says so.
 - **Dev database note:** `instance/hms.sqlite` already has OpenCode's draft BIT tables; `seed_assets` rebuilds the empty
   `asset_wo_parts` with the right foreign key at the next start; new columns come through `EXTRA_COLUMNS`.
 - **Tests:** BIT + app-wide checks passed. **Full suite: 421 passed (55 min 23 s).** Pushed to `main`.
+
+## 91 · Session Handover — 2026-12-23 (Claude Code): front office gaps plan for OpenCode
+
+- **Asked:** plan the front office gaps (weekday schedules with leave blocking, waitlist, family linking, VIP access,
+  referral appointments, no-show rules).
+- **Done:** checked the current booking engine (`appointments.free_slots` – one daily window per doctor; no server slot
+  check in `_save`), HR leave, `patients.vip`; researched MOH Mawid (4-hour cancellation cut-off, 2 no-shows in 60 days →
+  30-day block) and CBAHI / PDPL confidentiality; wrote *FO-1 … FO-6* in `IMPLEMENTATION_PLAN.md`, the brief in
+  `CLAUDE.md` → *Next for OpenCode*, pointers in `AGENTS.md` / `GEMINI.md`, a plan line in `vision.md`. No code.
+- **Next step:** OpenCode builds FO-1 only, runs its tests, writes its section here and stops; then "review FO-1".
+
+## 92 · Session Handover — 2026-12-23 (Claude Code): front office gaps FO-1 … FO-6 built
+
+- **Asked:** "develop FO-1 to FO-6" (built here, not by OpenCode); then "dont run the full suite".
+- **Changed:** new `hms/frontdesk.py` (+ `templates/frontdesk/` 10 templates); `appointments.py` (`free_slots` →
+  `frontdesk.slot_table`, `_save` → `booking_problems`, No-show only after the slot, late cancellation, freed-slot
+  notice, referral picker); `patients.py` (*Register a family member*); `patients/view.html` (`frontdesk/_patient_panel.html`:
+  family, access level, no-show state); `emr/chart.html` (referral and letter on the visit); `merge.py`; `modules.py`
+  (4 Front Office menus, `restricted_access`, action `restrict`, `fo.break_glass` SIGNED_IN, `fo.referral_letter`
+  SELF_CHECKED); `__init__.py` (blueprint + `restricted_gate`); `schema.sql` (7 tables), `db.py` (columns, settings row,
+  vip → VIP); `i18n.py`, `ar.json` (182 texts); `API.md` (25 routes); docs.
+- **Errors:** an old test marked a tomorrow booking No-show – refused by the new rule (FO-6.2); the test now moves the
+  booking into the past first. `link_after_register` had its arguments swapped (link stored reversed) – fixed, caught by
+  `test_fo4_*`. `in_care_team` used `encounters.created_at` (doesn't exist) – now `encounter_at`.
+- **Tests:** 7 new FO tests + 27 appointment / merge tests + app-wide checks (54) passed; i18n-missing 0.
+  **Full suite not run** (user). Not committed yet.
+- **Next:** run the full suite before the next push (or once the user allows); grant the new menus by hand; open item:
+  mask restricted names on printed lists that leave a department.
+
+## 93 · Session Handover — 2026-12-23 (Claude Code): housekeeping & facilities, report builder / MOH return, patient portal
+
+- **Asked:** "develop 2. Housekeeping, laundry & facilities"; then Reports & BI (report builder, MOH statistical
+  returns) and the patient portal & mobile, "plan based on existing systems and adaptable for Saudi market", app-wide
+  checks after each, then the full suite.
+- **Changed:** new `hms/facilities.py`, `hms/bi_builder.py`, `hms/portal.py`; templates `facilities/` (7), `bi/` (6),
+  `portal/` (11); `static/portal.webmanifest`, portal CSS in `style.css`; `helpdesk.py` (team Facilities, queue
+  `helpdesk.facilities`, `QUEUE_ENDPOINT`), `fields.py` (facility ticket categories), `modules.py` (module renamed
+  *Housekeeping & Facilities*, menus, BI menus, `portal_admin`, portal endpoints public), `db.py` (seeds, settings rows,
+  `helpdesk_tickets` rebuilt for the new team), `schema.sql` (20 tables → 500), `merge.py`, `i18n.py`, `ar.json`,
+  `base.html` (ticket link mentions Facilities), API rows (24 + 8 + 16), plan / database / docs.
+- **Errors:** cleaning board query missed the users join (`no such column: u.full_name`) – fixed; three flashes built by
+  string concatenation / an English word inside a message – split into whole messages for Arabic; an R-2 test inserted
+  `visit_type` NULL (NOT NULL column) – test fixed.
+- **Tests:** HK 5, BI 3, portal 5 new tests pass; app-wide checks after HK (57) and BI (72) passed. **Full suite:
+  440 passed, 1 failed (66 min)** – `test_every_route_needs_sign_in` listed the portal's own sign-in / activation pages
+  (public on purpose, like `auth.login`); the test now accepts those two only when they show the sign-in form, and
+  passes on its own. Not re-run as a full suite.
+- **Not committed** (user hasn't asked). Grant the new menus by hand; issue portal codes from Front Office → Patient Portal.

@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Appointments") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Appointments") }}</h1>
+{% if blocked_until %}<div class="flash error">{{ tr("Online booking is paused until %(d)s after missed appointments. Call the hospital if you need care sooner.", d=blocked_until|nice_date) }}</div>{% endif %}
+<a class="btn primary" href="{{ url_for('portal.book') }}">{{ tr("Book an appointment") }}</a>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+<tbody>{% for a in rows %}<tr><td>{{ a.appt_date|nice_date }}</td><td>{{ a.appt_time }}</td><td>{{ a.doctor_name }}</td><td>{{ tr(a.status) }}</td>
+<td>{% if a.status == 'Scheduled' and a.appt_date >= today %}<form method="post" action="{{ url_for('portal.cancel', aid=a.id) }}" data-confirm="{{ tr('Cancel this appointment?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Cancel") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No appointments.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

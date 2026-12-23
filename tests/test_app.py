@@ -837,7 +837,11 @@ def test_checkin_of_unregistered_needs_registration_privilege(client, app):
     t = token(client, f"/appointments/{aid}")
     r = client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "Checked-in"}, follow_redirects=True)
     assert "isn&#39;t registered yet" in r.get_data(as_text=True)
-    # a no-show never gets an MRN
+    # a no-show never gets an MRN (recorded only after the slot time – FO-6: move the booking into the past)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE appointments SET appt_date = date('now', 'localtime', '-1 day') WHERE id = ?", (aid,))
+        db.commit()
     client.post(f"/appointments/{aid}/status", data={"_csrf": t, "status": "No-show"})
     with app.app_context():
         a = get_db().execute("SELECT patient_id, status FROM appointments WHERE id = ?", (aid,)).fetchone()
@@ -4122,6 +4126,9 @@ def test_every_route_needs_sign_in(app):
             r = c.open(url, method=method)
             if rule.endpoint == "bbeq.fill":  # public donor link: invalid/missing token must 404 (valid token tested below)
                 ok = r.status_code == 404
+            elif rule.endpoint in ("portal.login", "portal.activate"):  # patients' own way in (P-1), like auth.login
+                html = r.get_data(as_text=True)
+                ok = r.status_code == 200 and "MRN" in html and "portal-nav" not in html
             elif getattr(app.view_functions[rule.endpoint], "json_endpoint", False):  # script helpers: 401 JSON
                 ok = r.status_code == 401 and r.is_json and r.json["ok"] is False
             else:
@@ -21691,3 +21698,838 @@ def test_bit_pages_in_arabic(client, app):
     _bit_grant(app, "admin", BIT_ALL + ["helpdesk_it:view", "helpdesk_it:edit"])
     _bit_asset(app, "AR-1")
     arabic_pages_keep_english_values(app, client, {"assets", "helpdesk", "sw_licences"}, 12)
+
+
+# ---------------- FO-1 … FO-6 front office gaps ----------------
+
+FO_DAY = date.today() + timedelta(days=7)          # same weekday next week: always in the future
+
+
+def _fo_wd(d):
+    return (d.weekday() + 1) % 7                    # 0 = Sunday … 6 = Saturday
+
+
+def _fo_book(client, pid, did, day, hhmm, **extra):
+    t = token(client, "/appointments/new")
+    return client.post("/appointments/new", data={"_csrf": t, "patient_id": pid, "doctor_id": did,
+                                                  "appt_date": str(day), "appt_time": hhmm, "reason": "Check-up", **extra},
+                       follow_redirects=True)
+
+
+def _fo_slots(client, did, day):
+    return client.get(f"/appointments/slots?doctor_id={did}&date={day}").get_json()
+
+
+def _fo_appt(app, pid, did, day):
+    with app.app_context():
+        return get_db().execute("SELECT * FROM appointments WHERE patient_id = ? AND doctor_id = ? AND appt_date = ? ORDER BY id DESC",
+                                (pid, did, str(day))).fetchone()
+
+
+def test_fo1_weekday_sessions_overlap_and_server_slot_check(client, app):
+    login(client)
+    wd = _fo_wd(FO_DAY)
+    t = token(client, "/front-office/schedules/3")
+    base = {"_csrf": t, "weekday": str(wd), "start_time": "09:00", "end_time": "10:00", "slot_minutes": "15", "kind": "Clinic"}
+    assert "Session saved." in client.post("/front-office/schedules/3", data=base, follow_redirects=True).get_data(as_text=True)
+    # rule 1: no overlap on the same weekday, start before end, a weekday ticked
+    html = client.post("/front-office/schedules/3", data={**base, "start_time": "09:30", "end_time": "11:00"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "overlaps the 09:00–10:00 session" in html
+    assert "must start before it ends" in client.post("/front-office/schedules/3", data={**base, "start_time": "12:00", "end_time": "11:00"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    assert "Tick at least one weekday" in client.post("/front-office/schedules/3", data={**base, "weekday": ""},
+                                                      follow_redirects=True).get_data(as_text=True)
+    t = token(client, "/front-office/schedules/3")
+    client.post("/front-office/schedules/3", data={**base, "_csrf": t, "start_time": "14:00", "end_time": "14:30", "kind": "Telemedicine"})
+    # rule 2: slots come from that weekday's sessions only; another weekday has none
+    assert _fo_slots(client, 3, FO_DAY) == ["09:00", "09:15", "09:30", "09:45", "14:00", "14:15"]
+    assert _fo_slots(client, 3, FO_DAY + timedelta(days=1)) == []
+    assert "09:00" in _fo_slots(client, 1, FO_DAY)                     # a doctor without sessions keeps the daily hours
+    # rule 3: the server refuses a time outside the sessions, and telemedicine outside a telemedicine session
+    assert "no longer available" in _fo_book(client, 1, 3, FO_DAY, "11:00").get_data(as_text=True)
+    assert "telemedicine sessions only" in _fo_book(client, 1, 3, FO_DAY, "09:30", telemedicine="1").get_data(as_text=True)
+    assert "Appointment booked." in _fo_book(client, 1, 3, FO_DAY, "14:00", telemedicine="1").get_data(as_text=True)
+    assert "Appointment booked." in _fo_book(client, 2, 3, FO_DAY, "09:15").get_data(as_text=True)
+    assert "09:15" not in _fo_slots(client, 3, FO_DAY)
+    # rule 4: the week page and print; stopping every session brings back the daily hours
+    assert client.get("/front-office/schedules/3").status_code == 200
+    assert client.get("/front-office/schedules/3/print").status_code == 200
+    with app.app_context():
+        ids = [r[0] for r in get_db().execute("SELECT id FROM doctor_sessions WHERE doctor_id = 3")]
+    for sid in ids:
+        client.post(f"/front-office/schedules/session/{sid}/stop", data={"_csrf": token(client, "/front-office/schedules/3")})
+    assert "16:45" in _fo_slots(client, 3, FO_DAY)
+
+
+def test_fo2_blocks_leave_affected_bookings_and_hospital_cancel(client, app):
+    login(client)
+    assert "Appointment booked." in _fo_book(client, 1, 1, FO_DAY, "09:00").get_data(as_text=True)
+    t = token(client, "/front-office/schedules")
+    # rule 1: the block must end after it starts
+    assert "must end after it starts" in client.post("/front-office/blocks", data={
+        "_csrf": t, "doctor_id": "1", "starts_at": f"{FO_DAY}T12:00", "ends_at": f"{FO_DAY}T08:00", "reason": "Conference"},
+        follow_redirects=True).get_data(as_text=True)
+    r = client.post("/front-office/blocks", data={"_csrf": t, "doctor_id": "1", "starts_at": f"{FO_DAY}T08:00",
+                                                 "ends_at": f"{FO_DAY}T12:00", "reason": "Conference"}, follow_redirects=True)
+    html = r.get_data(as_text=True)
+    # rule 4: the booking inside the block is listed to move or cancel
+    assert "fall in blocked time" in html and "Arun Kumar" in html
+    # rule 3: blocked slots are gone and booking into them is refused
+    assert _fo_slots(client, 1, FO_DAY)[0] == "12:00"
+    assert "available then (Conference)" in _fo_book(client, 2, 1, FO_DAY, "10:00").get_data(as_text=True)
+    a = _fo_appt(app, 1, 1, FO_DAY)
+    client.post(f"/front-office/affected/{a['id']}/cancel", data={"_csrf": token(client, "/front-office/affected"), "waitlist": "1"})
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM appointments WHERE id = ?", (a["id"],)).fetchone()
+        w = db.execute("SELECT * FROM appointment_waitlist WHERE patient_id = 1").fetchone()
+    assert a["status"] == "Cancelled" and a["cancel_source"] == "Hospital" and a["late_cancel"] == 0
+    assert w["priority"] == "Urgent" and w["status"] == "Waiting"           # offered first when a slot frees
+    # rule 2: approved HR leave of the doctor's login blocks the day; pending only warns; cancelled frees it
+    uid = make_user(client, app, "drvarma", ["fo_dashboard:view"])
+    d2 = FO_DAY + timedelta(days=1)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = 2 WHERE id = ?", (uid,))
+        lid = db.execute("""INSERT INTO hr_leaves (user_id, type_code, start_date, end_date, days, status)
+                            VALUES (?, 'ANNUAL', ?, ?, 1, 'Approved')""", (uid, str(d2), str(d2))).lastrowid
+        db.commit()
+    assert _fo_slots(client, 2, d2) == []
+    assert "available then (Leave)" in _fo_book(client, 3, 2, d2, "10:00").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE hr_leaves SET status = 'Pending' WHERE id = ?", (lid,))
+        db.commit()
+    html = _fo_book(client, 3, 2, d2, "10:00").get_data(as_text=True)
+    assert "Appointment booked." in html and "leave request waiting for approval" in html
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE hr_leaves SET status = 'Approved' WHERE id = ?", (lid,))
+        db.commit()
+    assert "Meera" not in client.get("/front-office/affected").get_data(as_text=True)  # Meera was never booked with Dr. Varma
+    assert "John Mathew" in client.get("/front-office/affected").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE hr_leaves SET status = 'Cancelled' WHERE id = ?", (lid,))
+        db.commit()
+    assert "10:20" in _fo_slots(client, 2, d2)
+    # rule 5: removing the block opens the slots again (audited)
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM schedule_blocks").fetchone()[0]
+    client.post(f"/front-office/blocks/{bid}/remove", data={"_csrf": token(client, "/front-office/schedules")})
+    assert _fo_slots(client, 1, FO_DAY)[0] == "09:00"
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'schedule_block'").fetchone()[0] >= 2
+
+
+def test_fo3_waitlist_offer_book_hold_and_expiry(client, app):
+    login(client)
+    t = token(client, "/front-office/waitlist")
+    entry = {"_csrf": t, "mrn": "MRN202600002", "doctor_id": "1", "earliest_date": str(date.today()),
+             "latest_date": str(FO_DAY + timedelta(days=5)), "time_pref": "Any", "priority": "Routine"}
+    assert "Added to the waitlist." in client.post("/front-office/waitlist/new", data=entry, follow_redirects=True).get_data(as_text=True)
+    # rule 2: one waiting entry per patient and doctor; no past latest date; urgent needs the reason
+    assert "already on the waitlist" in client.post("/front-office/waitlist/new", data=entry, follow_redirects=True).get_data(as_text=True)
+    assert "latest date can" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "MRN202600003",
+                                            "latest_date": str(date.today() - timedelta(days=1))}, follow_redirects=True).get_data(as_text=True)
+    assert "reason it is urgent" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "MRN202600003", "priority": "Urgent"},
+                                                follow_redirects=True).get_data(as_text=True)
+    # rule 3: a cancelled future booking tells the clerk who it suits
+    _fo_book(client, 3, 1, FO_DAY, "09:30")
+    a = _fo_appt(app, 3, 1, FO_DAY)
+    html = client.post(f"/appointments/{a['id']}/status", data={"_csrf": token(client, f"/appointments/{a['id']}"), "status": "Cancelled"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "suits 1 patient(s) on the waitlist" in html
+    assert "★" in client.get("/front-office/waitlist").get_data(as_text=True)
+    with app.app_context():
+        wid = get_db().execute("SELECT id FROM appointment_waitlist WHERE patient_id = 2").fetchone()[0]
+    t = token(client, "/front-office/waitlist")
+    # rule 4: booking needs an offer, then goes through the normal engine
+    assert "offer a slot first" in client.post(f"/front-office/waitlist/{wid}/book", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/front-office/waitlist/{wid}/offer", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY), "appt_time": "09:30"})
+    html = client.post(f"/front-office/waitlist/{wid}/book", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "booked from the waitlist" in html
+    with app.app_context():
+        db = get_db()
+        w = db.execute("SELECT * FROM appointment_waitlist WHERE id = ?", (wid,)).fetchone()
+        a = db.execute("SELECT * FROM appointments WHERE id = ?", (w["appointment_id"],)).fetchone()
+    assert w["status"] == "Booked" and a["patient_id"] == 2 and a["appt_time"] == "09:30"
+    # the hold lapses back to Waiting; past the latest date the entry expires; removal needs a reason
+    client.post("/front-office/waitlist/new", data={**entry, "_csrf": t, "mrn": "MRN202600004"})
+    with app.app_context():
+        w2 = get_db().execute("SELECT id FROM appointment_waitlist WHERE patient_id = 4").fetchone()[0]
+    client.post(f"/front-office/waitlist/{w2}/offer", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY), "appt_time": "10:00"})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE appointment_waitlist SET offered_at = datetime('now', 'localtime', '-2 hours') WHERE id = ?", (w2,))
+        db.commit()
+    client.get("/front-office/waitlist")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM appointment_waitlist WHERE id = ?", (w2,)).fetchone()[0] == "Waiting"
+    assert "Give the reason" in client.post(f"/front-office/waitlist/{w2}/remove", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE appointment_waitlist SET latest_date = date('now', 'localtime', '-1 day') WHERE id = ?", (w2,))
+        db.commit()
+    client.get("/front-office/waitlist")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM appointment_waitlist WHERE id = ?", (w2,)).fetchone()[0] == "Expired"
+
+
+def test_fo4_family_links_both_sides_register_member_policy_and_merge(client, app):
+    login(client)
+    t = token(client, "/patients/1")
+    # rule 1: stored once, shown from both sides with the reverse relation; no self-link, no duplicate pair
+    assert "Family member linked." in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "MRN202600003", "relation": "Father"},
+                                                  follow_redirects=True).get_data(as_text=True)
+    assert "themselves" in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "MRN202600001", "relation": "Brother"},
+                                       follow_redirects=True).get_data(as_text=True)
+    assert "already linked" in client.post("/front-office/family/3/add", data={"_csrf": t, "mrn": "MRN202600001", "relation": "Son"},
+                                           follow_redirects=True).get_data(as_text=True)
+    # rule 2: both patient pages show the family
+    p1 = client.get("/patients/1").get_data(as_text=True)
+    p3 = client.get("/patients/3").get_data(as_text=True)
+    assert "John Mathew" in p1 and "Father" in p1
+    assert "Arun Kumar" in p3 and ">Son<" in p3
+    # rule 3: registering a family member starts from the linked patient's details and creates the link
+    with app.app_context():
+        phone = get_db().execute("SELECT phone FROM patients WHERE id = 1").fetchone()[0]
+    form = client.get("/patients/new?family_of=1&relation=Daughter").get_data(as_text=True)
+    assert "Registering a family member" in form and f'value="{phone}"' in form
+    t = token(client, "/patients/new")
+    client.post("/patients/new", data={"_csrf": t, **BASIC, "first_name": "Nila", "last_name": "Kumar", "phone": "9822223333",
+                                       "family_of": "1", "relation": "Daughter"})
+    with app.app_context():
+        db = get_db()
+        nid = db.execute("SELECT id FROM patients WHERE first_name = 'Nila'").fetchone()[0]
+        assert db.execute("SELECT relation FROM patient_family_links WHERE patient_id = 1 AND related_patient_id = ?", (nid,)).fetchone()[0] == "Daughter"
+    # rule 4: the holder's policy is copied to a dependant (the son of the policy holder)
+    ins_policy(app, 3, company="Bupa", policy_no="POL-FAM")
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM patient_family_links WHERE patient_id = 1 AND related_patient_id = 3").fetchone()[0]
+    client.post(f"/front-office/family/link/{lid}/policy", data={"_csrf": token(client, "/patients/1")})
+    with app.app_context():
+        pol = get_db().execute("SELECT * FROM patient_insurance WHERE patient_id = 1 AND ins_policy_number = 'POL-FAM'").fetchone()
+    assert pol is not None and pol["ins_relation"] == "Son"
+    # rule 5: links follow merge.MOVE; a merge never leaves a self-link or a duplicate pair
+    from hms import merge as merge_mod
+    assert ("patient_family_links", "patient_id", "Family links") in merge_mod.MOVE
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patient_family_links SET related_patient_id = 1 WHERE patient_id = 1 AND related_patient_id = ?", (nid,))
+        db.execute("INSERT INTO patient_family_links (patient_id, related_patient_id, relation) VALUES (3, 1, 'Son')")
+        from hms.frontdesk import after_merge
+        after_merge(db, 1)
+        rows = db.execute("SELECT patient_id, related_patient_id FROM patient_family_links").fetchall()
+    assert all(r[0] != r[1] for r in rows) and len(rows) == 1
+
+
+def test_fo5_restricted_records_care_team_break_glass_and_report(client, app):
+    login(client)
+    t = token(client, "/patients/2")
+    # rule 1: the level changes only with a reason, audited
+    assert "Give the reason" in client.post("/front-office/restrict/2", data={"_csrf": t, "level": "Confidential"},
+                                            follow_redirects=True).get_data(as_text=True)
+    client.post("/front-office/restrict/2", data={"_csrf": t, "level": "Confidential", "reason": "Staff member"})
+    client.post("/front-office/restrict/3", data={"_csrf": t, "level": "VIP", "reason": "Public figure"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT restricted FROM patients WHERE id = 2").fetchone()[0] == "Confidential"
+        assert db.execute("SELECT vip FROM patients WHERE id = 3").fetchone()[0] == 1
+        assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action = 'restrict'").fetchone()[0] == 2
+    # rule 2: someone outside the care team must break the glass with a reason
+    make_user(client, app, "clerkfo", ["fo_dashboard:view", "patients:view"])
+    uid_doc = make_user(client, app, "drmenon", ["fo_dashboard:view", "patients:view", "emr_patients:view"])
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = 1 WHERE id = ?", (uid_doc,))
+        db.execute("""INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, status)
+                      VALUES (2, 1, date('now', 'localtime'), '23:59', 'Scheduled')""")
+        db.commit()
+    relogin(client, "clerkfo")
+    r = client.get("/patients/2")
+    assert r.status_code == 302 and "/front-office/break-glass/2" in r.headers["Location"]
+    assert "Arun Kumar" in client.get("/patients/").get_data(as_text=True)        # lists still show other patients
+    t = token(client, "/front-office/break-glass/2")
+    assert "explain why" in client.post("/front-office/break-glass/2", data={"_csrf": t, "reason": "Emergency care"},
+                                        follow_redirects=True).get_data(as_text=True)
+    client.post("/front-office/break-glass/2", data={"_csrf": t, "reason": "Emergency care", "note": "Patient collapsed at reception"})
+    assert client.get("/patients/2").status_code == 200
+    # the treating doctor (booked today) opens it without breaking the glass
+    relogin(client, "drmenon")
+    assert client.get("/patients/2").status_code == 200
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM patient_access_breaks WHERE patient_id = 2").fetchone()[0] == 1
+    # rule 3: the access report lists the opening and the views; CSV is audited
+    relogin(client, "admin", "admin-pass-123")
+    html = client.get("/front-office/restricted-access").get_data(as_text=True)
+    assert "Patient collapsed at reception" in html and "MRN202600002" in html
+    csv = client.get("/front-office/restricted-access?format=csv").get_data(as_text=True)
+    assert "Break the glass" in csv and "MRN202600002" in csv
+    # rule 4: VIP never changes clinical order – the appointment list stays in time order
+    _fo_book(client, 3, 1, FO_DAY, "10:00")
+    _fo_book(client, 1, 1, FO_DAY, "09:00")
+    lst = client.get(f"/appointments/?date={FO_DAY}").get_data(as_text=True)
+    assert lst.index("Arun Kumar") < lst.index("John Mathew")
+    # rule 5: the public token screen carries no patient names
+    assert "Meera Nair" not in client.get("/encounters/token-display").get_data(as_text=True)
+
+
+def test_fo6_referral_bookings_no_show_block_and_override(client, app):
+    import io as _io
+    login(client)
+    t = token(client, "/front-office/referrals")
+    valid = str(FO_DAY + timedelta(days=3))
+    ref = {"_csrf": t, "mrn": "MRN202600004", "source": "External", "referring_facility": "King Fahad Hospital",
+           "external_ref": "EXT-77", "reason": "Cardiology opinion", "valid_until": valid, "to_doctor_id": "1", "max_bookings": "1"}
+    # rule 1: an external referral needs the letter (checked file); booking against it within validity, once
+    assert "Upload the referral letter" in client.post("/front-office/referrals/new", data=ref, follow_redirects=True).get_data(as_text=True)
+    r = client.post("/front-office/referrals/new", data={**ref, "letter": (_io.BytesIO(PDF_BYTES), "letter.pdf")},
+                    content_type="multipart/form-data")
+    assert "referral_id=" in r.headers["Location"]
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM appointment_referrals").fetchone()[0]
+    assert client.get(f"/front-office/referrals/{rid}/letter").status_code == 200
+    assert "valid until" in _fo_book(client, 4, 1, FO_DAY + timedelta(days=4), "09:00", referral_id=rid).get_data(as_text=True)
+    assert "Appointment booked." in _fo_book(client, 4, 1, FO_DAY, "09:00", referral_id=rid).get_data(as_text=True)
+    assert "already been used" in _fo_book(client, 4, 1, FO_DAY, "09:15", referral_id=rid).get_data(as_text=True)
+    # rule 2: no-show only after the slot time; cancelling inside the cut-off is a late cancellation
+    _fo_book(client, 2, 1, FO_DAY, "10:00")
+    a = _fo_appt(app, 2, 1, FO_DAY)
+    t = token(client, f"/appointments/{a['id']}")
+    assert "only after the appointment time" in client.post(f"/appointments/{a['id']}/status", data={"_csrf": t, "status": "No-show"},
+                                                            follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE frontdesk_settings SET cancel_cutoff_hours = 400 WHERE id = 1")
+        db.commit()
+    assert "late cancellation" in client.post(f"/appointments/{a['id']}/status", data={"_csrf": t, "status": "Cancelled"},
+                                              follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT late_cancel, cancel_source FROM appointments WHERE id = ?", (a["id"],)).fetchone()[:] == (1, "Patient")
+    # rule 3: two in 60 days (late cancellation + a no-show) block booking for 30 days from the last
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE appointments SET appt_date = date('now', 'localtime', '-10 days') WHERE id = ?", (a["id"],))
+        db.execute("""INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, status)
+                      VALUES (2, 1, date('now', 'localtime', '-3 days'), '09:00', 'No-show')""")
+        db.commit()
+    html = _fo_book(client, 2, 1, FO_DAY, "11:00").get_data(as_text=True)
+    assert "booking is blocked until" in html
+    assert "Booking blocked until" in client.get("/patients/2").get_data(as_text=True)
+    # rule 4: only the override action lifts the block, with a reason
+    make_user(client, app, "fonoperm", ["fo_dashboard:view", "noshow_report:view"])
+    relogin(client, "fonoperm")
+    assert client.post("/front-office/no-shows/2/lift", data={"_csrf": token(client, "/front-office/no-shows"), "reason": "x"}).status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/front-office/no-shows")
+    assert "Give the reason" in client.post("/front-office/no-shows/2/lift", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post("/front-office/no-shows/2/lift", data={"_csrf": t, "reason": "Was admitted elsewhere"})
+    assert "Appointment booked." in _fo_book(client, 2, 1, FO_DAY, "11:00").get_data(as_text=True)
+    # rule 5: report by doctor, CSV
+    assert "Dr. Asha Menon" in client.get(f"/front-office/no-shows?start={date.today() - timedelta(days=30)}&end={FO_DAY}").get_data(as_text=True)
+    assert "No-show rate %" in client.get("/front-office/no-shows?format=csv").get_data(as_text=True)
+
+
+def test_fo_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["fo"], 6) >= 6
+
+
+# ---------------- HK-1 … HK-4 housekeeping, laundry, waste and facilities ----------------
+
+def _hk_area(app, name="HK Test ICU", risk="High", per_day=2):
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("INSERT INTO hk_areas (name, kind, risk, cleans_per_day) VALUES (?, 'Ward', ?, ?)", (name, risk, per_day)).lastrowid
+        db.commit()
+        return aid
+
+
+def test_hk1_cleaning_rounds_checklist_inspection_and_reclean(client, app):
+    login(client)
+    aid = _hk_area(app)
+    today = date.today().isoformat()
+    # rule 1-2: starter areas are seeded; the day's rounds are made from the area's cleans a day
+    html = client.get("/facilities/cleaning").get_data(as_text=True)
+    assert "HK Test ICU" in html and "Emergency Department" in html
+    with app.app_context():
+        tasks = get_db().execute("SELECT * FROM hk_tasks WHERE area_id = ? AND day = ? ORDER BY round", (aid, today)).fetchall()
+    assert [t["round"] for t in tasks] == [1, 2]
+    t = token(client, "/facilities/cleaning")
+    # rule 3: a high-risk round needs every checklist item
+    assert "every checklist item" in client.post(f"/facilities/cleaning/task/{tasks[0]['id']}/done", data={"_csrf": t, "c_0": "1"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    client.post(f"/facilities/cleaning/task/{tasks[0]['id']}/done", data={"_csrf": t, **{f"c_{i}": "1" for i in range(5)}})
+    assert "already recorded" in client.post(f"/facilities/cleaning/task/{tasks[0]['id']}/done", data={"_csrf": t},
+                                             follow_redirects=True).get_data(as_text=True)
+    # rule 4: the cleaner can't inspect their own round; a low score adds a re-clean round
+    assert "someone other than the cleaner" in client.post(f"/facilities/cleaning/task/{tasks[0]['id']}/inspect", data={"_csrf": t},
+                                                           follow_redirects=True).get_data(as_text=True)
+    make_user(client, app, "hksuper", ["hk_cleaning:view", "hk_cleaning:approve"])
+    relogin(client, "hksuper")
+    t = token(client, "/facilities/cleaning")
+    html = client.post(f"/facilities/cleaning/task/{tasks[0]['id']}/inspect", data={"_csrf": t, "i_0": "1", "i_1": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "re-clean round was added" in html
+    with app.app_context():
+        db = get_db()
+        insp = db.execute("SELECT * FROM hk_inspections WHERE task_id = ?", (tasks[0]["id"],)).fetchone()
+        rc = db.execute("SELECT * FROM hk_tasks WHERE id = ?", (insp["reclean_task_id"],)).fetchone()
+    assert insp["result"] == "Fail" and rc["kind"] == "Re-clean" and rc["round"] == 3
+    # rule 5: a missed round needs the reason; past pending rounds show as Missed
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/facilities/cleaning")
+    assert "reason the round was missed" in client.post(f"/facilities/cleaning/task/{tasks[1]['id']}/missed", data={"_csrf": t},
+                                                       follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO hk_tasks (area_id, day, round) VALUES (?, date('now', 'localtime', '-1 day'), 1)", (aid,))
+        db.commit()
+    yday = (date.today() - timedelta(days=1)).isoformat()
+    assert ">Missed<" in client.get(f"/facilities/cleaning?day={yday}").get_data(as_text=True)
+
+
+def test_hk2_linen_par_issue_soiled_batch_and_thermal_disinfection(client, app):
+    login(client)
+    aid = _hk_area(app, "HK Ward 5", "Moderate")
+    t = token(client, "/facilities/linen")
+    client.post("/facilities/linen/items", data={"_csrf": t, "name": "Bed sheet", "category": "Bed linen"})
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM linen_items WHERE name = 'Bed sheet'").fetchone()[0]
+    client.post("/facilities/linen/par", data={"_csrf": t, "area_id": aid, "item_id": iid, "qty": "20"})
+    # rule: an issue can't exceed the clean laundry stock
+    assert "Only 0 clean pieces" in client.post("/facilities/linen/move", data={"_csrf": t, "kind": "Issue", "item_id": iid, "qty": "5", "area_id": aid},
+                                                follow_redirects=True).get_data(as_text=True)
+    client.post("/facilities/linen/move", data={"_csrf": t, "kind": "Purchase", "item_id": iid, "qty": "50"})
+    client.post("/facilities/linen/move", data={"_csrf": t, "kind": "Issue", "item_id": iid, "qty": "15", "area_id": aid})
+    html = client.get("/facilities/linen").get_data(as_text=True)
+    assert "Below par" in html and ">5</strong>" in html           # 20 par − 15 held
+    assert "reason the linen is condemned" in client.post("/facilities/linen/move", data={"_csrf": t, "kind": "Condemn", "item_id": iid, "qty": "1"},
+                                                          follow_redirects=True).get_data(as_text=True)
+    # soiled linen received from the area (more than it holds needs the count checked)
+    assert "More pieces than the area holds" in client.post("/facilities/linen/batch", data={"_csrf": t, "area_id": aid, f"q_{iid}": "16"},
+                                                           follow_redirects=True).get_data(as_text=True)
+    client.post("/facilities/linen/batch", data={"_csrf": t, "area_id": aid, f"q_{iid}": "10", "infectious": "1"})
+    with app.app_context():
+        db = get_db()
+        b = db.execute("SELECT * FROM linen_batches").fetchone()
+        ln = db.execute("SELECT * FROM linen_batch_lines WHERE batch_id = ?", (b["id"],)).fetchone()
+    assert b["infectious"] == 1
+    # thermal disinfection 65 °C ≥ 10 min or 71 °C ≥ 3 min; clean + rejected = received; rejections explained
+    assert "Thermal disinfection not reached" in client.post(f"/facilities/linen/batch/{b['id']}/clean", data={
+        "_csrf": t, "temp_c": "60", "minutes": "20", f"c_{ln['id']}": "10", f"r_{ln['id']}": "0"}, follow_redirects=True).get_data(as_text=True)
+    assert "must add up" in client.post(f"/facilities/linen/batch/{b['id']}/clean", data={
+        "_csrf": t, "temp_c": "71", "minutes": "3", f"c_{ln['id']}": "8", f"r_{ln['id']}": "0"}, follow_redirects=True).get_data(as_text=True)
+    assert "why pieces were rejected" in client.post(f"/facilities/linen/batch/{b['id']}/clean", data={
+        "_csrf": t, "temp_c": "71", "minutes": "3", f"c_{ln['id']}": "8", f"r_{ln['id']}": "2"}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/facilities/linen/batch/{b['id']}/clean", data={"_csrf": t, "temp_c": "71", "minutes": "3", f"c_{ln['id']}": "8",
+                                                                 f"r_{ln['id']}": "2", "note": "Torn"})
+    from hms.facilities import laundry_stock, area_holdings
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM linen_batches WHERE id = ?", (b["id"],)).fetchone()[0] == "Clean"
+        assert laundry_stock(db)[iid] == 50 - 15 + 8 and area_holdings(db, aid)[iid] == 5
+
+
+def test_hk3_waste_bags_storage_limit_manifest_licence_and_certificate(client, app):
+    import io as _io
+    login(client)
+    aid = _hk_area(app, "HK OT 1", "High")
+    t = token(client, "/facilities/waste")
+    # hazardous bags must be sealed and labelled
+    assert "sealed and labelled" in client.post("/facilities/waste/bag", data={"_csrf": t, "area_id": aid, "category": "Infectious", "weight_kg": "4.5"},
+                                                follow_redirects=True).get_data(as_text=True)
+    client.post("/facilities/waste/bag", data={"_csrf": t, "area_id": aid, "category": "Infectious", "weight_kg": "4.5", "sealed_labelled": "1"})
+    client.post("/facilities/waste/bag", data={"_csrf": t, "area_id": aid, "category": "Sharps", "weight_kg": "1.5", "sealed_labelled": "1"})
+    client.post("/facilities/waste/bag", data={"_csrf": t, "area_id": aid, "category": "General", "weight_kg": "8"})
+    with app.app_context():
+        db = get_db()
+        ids = {r["category"]: r["id"] for r in db.execute("SELECT id, category FROM waste_bags")}
+        db.execute("UPDATE waste_bags SET collected_at = datetime('now', 'localtime', '-30 hours') WHERE id = ?", (ids["Infectious"],))
+        db.commit()
+    # storage limit 24 h (GCC): flagged
+    assert "stored longer than 24 hours: 1" in client.get("/facilities/waste").get_data(as_text=True)
+    # transporter licence must be valid; general waste not on a manifest; the transporter signs
+    client.post("/facilities/waste/contractors", data={"_csrf": t, "name": "Old Carrier", "licence_no": "MW-1", "licence_valid_to": "2020-01-01"})
+    client.post("/facilities/waste/contractors", data={"_csrf": t, "name": "Green Carrier", "licence_no": "MW-2", "licence_valid_to": "2030-12-31"})
+    with app.app_context():
+        cs = {r["name"]: r["id"] for r in get_db().execute("SELECT id, name FROM waste_contractors")}
+    man = {"_csrf": t, "contractor_id": cs["Old Carrier"], "bag": [ids["Infectious"], ids["Sharps"]], "vehicle_no": "ABC 123",
+           "driver_name": "Saleh", "transporter_signed": "1"}
+    assert "licence expired" in client.post("/facilities/waste/manifest", data=man, follow_redirects=True).get_data(as_text=True)
+    assert "General waste goes" in client.post("/facilities/waste/manifest", data={**man, "contractor_id": cs["Green Carrier"],
+                                               "bag": [ids["General"]]}, follow_redirects=True).get_data(as_text=True)
+    assert "must sign" in client.post("/facilities/waste/manifest", data={**man, "contractor_id": cs["Green Carrier"], "transporter_signed": ""},
+                                      follow_redirects=True).get_data(as_text=True)
+    r = client.post("/facilities/waste/manifest", data={**man, "contractor_id": cs["Green Carrier"]})
+    mid = int(r.headers["Location"].rsplit("/", 1)[1])
+    with app.app_context():
+        m = get_db().execute("SELECT * FROM waste_manifests WHERE id = ?", (mid,)).fetchone()
+    assert m["total_kg"] == 6.0 and m["status"] == "Handed over"
+    assert "stored longer" not in client.get("/facilities/waste").get_data(as_text=True)
+    assert client.get(f"/facilities/waste/manifest/{mid}?print=1").status_code == 200
+    # closing needs the certificate; a weight gap above 5 % needs the explanation
+    t = token(client, f"/facilities/waste/manifest/{mid}")
+    assert "upload the certificate" in client.post(f"/facilities/waste/manifest/{mid}/close", data={"_csrf": t, "treated_kg": "6"},
+                                                   follow_redirects=True).get_data(as_text=True)
+    assert "explain the difference" in client.post(f"/facilities/waste/manifest/{mid}/close", data={
+        "_csrf": t, "certificate_no": "TC-9", "treated_kg": "5", "certificate": (_io.BytesIO(PDF_BYTES), "c.pdf")},
+        content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    client.post(f"/facilities/waste/manifest/{mid}/close", data={"_csrf": t, "certificate_no": "TC-9", "treated_kg": "5.9",
+                                                                 "certificate": (_io.BytesIO(PDF_BYTES), "c.pdf")}, content_type="multipart/form-data")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM waste_manifests WHERE id = ?", (mid,)).fetchone()[0] == "Closed"
+    assert client.get(f"/facilities/waste/manifest/{mid}/certificate").status_code == 200
+
+
+def test_hk4_facility_readings_open_work_orders_generator_and_tickets(client, app):
+    login(client)
+    ahu = _bit_asset(app, "FAC-AHU1", cls="Facility")
+    gen = _bit_asset(app, "FAC-GEN1", cls="Facility")
+    med = _bit_asset(app, "MED-X1")
+    t = token(client, "/facilities/rounds")
+    # a point needs a Facility asset and sensible limits
+    assert "asset class Facility" in client.post("/facilities/rounds/point", data={"_csrf": t, "asset_id": med, "system": "HVAC",
+                                                 "parameter": "Room pressure", "low": "2.5", "frequency": "Daily"}, follow_redirects=True).get_data(as_text=True)
+    assert "low limit must be below" in client.post("/facilities/rounds/point", data={"_csrf": t, "asset_id": ahu, "system": "HVAC",
+                                                    "parameter": "Room pressure", "low": "5", "high": "2", "frequency": "Daily"}, follow_redirects=True).get_data(as_text=True)
+    client.post("/facilities/rounds/point", data={"_csrf": t, "asset_id": ahu, "system": "HVAC", "parameter": "OT room pressure",
+                                                  "unit": "Pa", "low": "2.5", "frequency": "Daily"})
+    with app.app_context():
+        pid = get_db().execute("SELECT id FROM fac_points").fetchone()[0]
+    assert ">Due<" in client.get("/facilities/rounds").get_data(as_text=True)
+    client.post(f"/facilities/rounds/point/{pid}/reading", data={"_csrf": t, "value": "8"})
+    # out of range → a corrective work order through the asset engine (one open at a time)
+    assert "opened for the asset" in client.post(f"/facilities/rounds/point/{pid}/reading", data={"_csrf": t, "value": "1.2"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    assert "already open" in client.post(f"/facilities/rounds/point/{pid}/reading", data={"_csrf": t, "value": "1.0"},
+                                         follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM asset_work_orders WHERE asset_id = ? AND kind = 'Corrective'", (ahu,)).fetchone()[0] == 1
+    # generator test: ≥ 30 min, ≥ 30 % load, transfer ≤ 10 s
+    html = client.post("/facilities/rounds/generator", data={"_csrf": t, "asset_id": gen, "run_minutes": "20", "load_pct": "40",
+                                                            "transfer_seconds": "12"}, follow_redirects=True).get_data(as_text=True)
+    assert "Generator test failed" in html
+    client.post("/facilities/rounds/generator", data={"_csrf": t, "asset_id": gen, "run_minutes": "30", "load_pct": "35", "transfer_seconds": "8"})
+    with app.app_context():
+        db = get_db()
+        assert [r[0] for r in db.execute("SELECT result FROM fac_generator_tests ORDER BY id")] == ["Fail", "Pass"]
+        assert db.execute("SELECT COUNT(*) FROM asset_work_orders WHERE asset_id = ?", (gen,)).fetchone()[0] == 1
+    # Facilities is a service-desk team: a ticket on an asset opens a work order; the queue needs its menu
+    t = token(client, "/helpdesk/new?team=Facilities")
+    client.post("/helpdesk/new", data={"_csrf": t, "team": "Facilities", "category": "Lift", "priority": "High", "asset_id": gen,
+                                      "description": "Generator room door jammed", "location": "Basement"})
+    with app.app_context():
+        tk = get_db().execute("SELECT * FROM helpdesk_tickets WHERE team = 'Facilities'").fetchone()
+    assert tk is not None and tk["work_order_id"]
+    assert tk["ticket_no"] in client.get("/helpdesk/facilities").get_data(as_text=True)
+    make_user(client, app, "hknoq", ["fac_rounds:view"])
+    relogin(client, "hknoq")
+    assert client.get("/helpdesk/facilities").status_code == 403
+    relogin(client, "admin", "admin-pass-123")
+    html = client.get("/facilities/").get_data(as_text=True)
+    assert "Readings out of range" in html and "Open facility tickets" in html
+
+
+def test_hk_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["fac"], 5) >= 5
+
+
+# ---------------- R-1 report builder, R-2 MOH statistical return ----------------
+
+def test_r1_report_builder_catalogue_only_pii_privilege_save_and_csv(client, app):
+    login(client)
+    today = date.today().isoformat()
+    first = date.today().replace(day=1).isoformat()
+    # a visit to count
+    _fo_book(client, 1, 1, FO_DAY, "09:00")
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, department_id, status, encounter_at)
+                      VALUES ('R1-V1', 'OP', 1, 1, 1, 'Open', datetime('now', 'localtime'))""")
+        db.commit()
+    t = token(client, "/reports/bi/builder")
+    base = {"_csrf": t, "dataset": "visits", "from": first, "to": today}
+    # rule: group by + measure from the catalogue; values are parameters (an injection attempt is just a filter value)
+    html = client.post("/reports/bi/builder", data={**base, "group": "gender", "measures": "count"}).get_data(as_text=True)
+    assert "Result" in html and "Male" in html
+    html = client.post("/reports/bi/builder", data={**base, "group": "gender", "f_gender": "x' OR 1=1 --"}).get_data(as_text=True)
+    assert "No rows." in html
+    # unknown keys are ignored; nothing chosen is refused
+    assert "Choose the columns to list" in client.post("/reports/bi/builder", data={**base, "group": "p.password_hash"},
+                                                       follow_redirects=True).get_data(as_text=True)
+    assert "end date is before" in client.post("/reports/bi/builder", data={**base, "to": "2000-01-01", "group": "gender"}).get_data(as_text=True)
+    # rule: patient-identifying columns need bi_builder:confidential; the dataset needs its menu
+    make_user(client, app, "biuser", ["bi_builder:view", "bi_builder:create", "encounters:view"])
+    relogin(client, "biuser")
+    t = token(client, "/reports/bi/builder")
+    html = client.post("/reports/bi/builder", data={**base, "_csrf": t, "columns": "mrn"}).get_data(as_text=True)
+    assert "need the Confidential privilege" in html and "MRN202600001" not in html
+    assert "access to that dataset" in client.post("/reports/bi/builder", data={**base, "_csrf": t, "dataset": "bills", "group": "payer"}).get_data(as_text=True)
+    assert client.post("/reports/bi/builder", data={**base, "_csrf": t, "group": "gender", "format": "csv"}).status_code == 403
+    # saving: private by default, owner only edits
+    client.post("/reports/bi/builder/save", data={**base, "_csrf": t, "group": "department", "name": "Visits by department"})
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM bi_reports WHERE name = 'Visits by department'").fetchone()[0]
+    assert "Visits by department" in client.get(f"/reports/bi/builder?rid={rid}").get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    assert client.get(f"/reports/bi/builder?rid={rid}").status_code == 404           # not shared
+    t = token(client, "/reports/bi/builder")
+    csv = client.post("/reports/bi/builder", data={**base, "_csrf": t, "columns": ["mrn", "patient"], "format": "csv"}).get_data(as_text=True)
+    assert "MRN202600001" in csv
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'bi_report' AND action = 'export'").fetchone()[0] == 1
+    assert client.post("/reports/bi/builder", data={**base, "_csrf": t, "group": "gender", "format": "print"}).status_code == 200
+
+
+def test_r2_moh_return_figures_second_person_approval_freeze_and_submit(client, app):
+    login(client)
+    from hms.bi_builder import moh_figures
+    last = (date.today().replace(day=1) - timedelta(days=1))
+    period = last.strftime("%Y-%m")
+    with app.app_context():
+        db = get_db()
+        e1 = db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, status, encounter_at)
+                           VALUES ('R2-IP1', 'IP', 1, 1, 'Closed', ?)""", (f"{period}-02 08:00:00",)).lastrowid
+        e2 = db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, status, encounter_at)
+                           VALUES ('R2-IP2', 'IP', 2, 1, 'Closed', ?)""", (f"{period}-03 08:00:00",)).lastrowid
+        db.execute("""INSERT INTO admissions (encounter_id, patient_id, status, admitted_at, discharged_at, discharge_type)
+                      VALUES (?, 1, 'Discharged', ?, ?, 'Death')""", (e1, f"{period}-02 08:00:00", f"{period}-02 20:00:00"))
+        db.execute("""INSERT INTO admissions (encounter_id, patient_id, status, admitted_at, discharged_at, discharge_type)
+                      VALUES (?, 2, 'Discharged', ?, ?, 'Normal')""", (e2, f"{period}-03 08:00:00", f"{period}-07 08:00:00"))
+        for n, vt in (("R2-OP1", "New"), ("R2-OP2", "Follow-up")):
+            db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, status, encounter_at, visit_type)
+                          VALUES (?, 'OP', 3, 1, 'Closed', ?, ?)""", (n, f"{period}-10 09:00:00", vt))
+        db.commit()
+        figs = {i: v for _s, items in moh_figures(db, period) for i, v, _h in items}
+    # rule: definitions – deaths split at 48 h, gross / net death rate, new vs follow-up visits
+    assert figs["Discharges (including deaths)"] == 2 and figs["Deaths"] == 1
+    assert figs["Deaths within 48 hours of admission"] == 1 and figs["Deaths after 48 hours"] == 0
+    assert figs["Gross death rate %"] == 50.0 and figs["Net death rate %"] == 0.0
+    assert figs["Outpatient visits"] == 2 and figs["New outpatient visits"] == 1 and figs["Follow-up outpatient visits"] == 1
+    # rule: a month that hasn't started can't be prepared; a past month is prepared, then approved by someone else
+    t = token(client, "/reports/bi/moh")
+    nxt = (date.today().replace(day=28) + timedelta(days=10)).strftime("%Y-%m")
+    assert "hasn" in client.post("/reports/bi/moh/prepare", data={"_csrf": t, "period": nxt}, follow_redirects=True).get_data(as_text=True)
+    r = client.post("/reports/bi/moh/prepare", data={"_csrf": t, "period": period})
+    rid = int(r.headers["Location"].rsplit("/", 1)[1])
+    t = token(client, f"/reports/bi/moh/{rid}")
+    assert "someone other than the person who prepared" in client.post(f"/reports/bi/moh/{rid}/approve", data={"_csrf": t},
+                                                                       follow_redirects=True).get_data(as_text=True)
+    make_user(client, app, "mohapprover", ["bi_moh:view", "bi_moh:approve", "bi_moh:print"])
+    relogin(client, "mohapprover")
+    t = token(client, f"/reports/bi/moh/{rid}")
+    assert "Approve the return before" in client.post(f"/reports/bi/moh/{rid}/submit", data={"_csrf": t, "submission_ref": "X"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    client.post(f"/reports/bi/moh/{rid}/approve", data={"_csrf": t})
+    # rule: approved figures are frozen – new data doesn't change them and recompute is refused
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, status, encounter_at, visit_type)
+                      VALUES ('R2-OP3', 'OP', 4, 1, 'Closed', ?, 'New')""", (f"{period}-11 09:00:00",))
+        db.commit()
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/reports/bi/moh")
+    assert "already approved" in client.post("/reports/bi/moh/prepare", data={"_csrf": t, "period": period}, follow_redirects=True).get_data(as_text=True)
+    csv = client.get(f"/reports/bi/moh/{rid}?format=csv").get_data(as_text=True)
+    assert "Outpatient visits,2" in csv
+    # submission needs the MOH reference
+    t = token(client, f"/reports/bi/moh/{rid}")
+    assert "submission reference" in client.post(f"/reports/bi/moh/{rid}/submit", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/reports/bi/moh/{rid}/submit", data={"_csrf": t, "submission_ref": "MOH-2026-77"})
+    with app.app_context():
+        assert get_db().execute("SELECT status, submission_ref FROM moh_returns WHERE id = ?", (rid,)).fetchone()[:] == ("Submitted", "MOH-2026-77")
+    assert client.get(f"/reports/bi/moh/{rid}?format=print").status_code == 200
+
+
+def test_bi_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["bi"], 2) >= 2
+
+
+# ---------------- P-1 … P-6 patient portal ----------------
+
+def _portal_code(client, app, mrn="MRN202600001"):
+    t = token(client, "/front-office/portal/")
+    html = client.post("/front-office/portal/", data={"_csrf": t, "mrn": mrn, "id_checked": "1"}).get_data(as_text=True)
+    return re.search(r'<strong class="mono">([A-Z0-9]{8})</strong>', html).group(1)
+
+
+def _portal_open(app, mrn="MRN202600001", pw="portal-pass-2026"):
+    """Activate and sign in on a fresh browser (no staff session). Returns the client."""
+    staff = app.test_client()
+    login(staff)
+    code = _portal_code(staff, app, mrn)
+    with app.app_context():
+        dob = get_db().execute("SELECT date_of_birth FROM patients WHERE mrn = ?", (mrn,)).fetchone()[0][:10]
+    c = app.test_client()
+    t = token(c, "/portal/activate")
+    c.post("/portal/activate", data={"_csrf": t, "mrn": mrn, "date_of_birth": dob, "code": code, "password": pw,
+                                     "confirm_password": pw, "accept_privacy": "1"})
+    c.post("/portal/login", data={"_csrf": token(c, "/portal/login"), "login_id": mrn, "password": pw})
+    return c
+
+
+def test_p1_portal_activation_code_lockout_idle_and_separate_from_staff(client, app):
+    login(client)
+    t = token(client, "/front-office/portal/")
+    # rule 1: the code is issued only after the ID is checked in person; shown once on the page, never flashed
+    assert "ID document in person" in client.post("/front-office/portal/", data={"_csrf": t, "mrn": "MRN202600001"},
+                                                  follow_redirects=True).get_data(as_text=True)
+    code = _portal_code(client, app)
+    with client.session_transaction() as s:
+        assert code not in json.dumps(s.get("_flashes", []))
+    with app.app_context():
+        row = get_db().execute("SELECT * FROM portal_activation_codes WHERE used_at IS NULL").fetchone()
+        dob = get_db().execute("SELECT date_of_birth FROM patients WHERE id = 1").fetchone()[0][:10]
+    assert code not in row["code_hash"]                                     # only the hash is stored
+    # rule 2: activation needs MRN + date of birth + the code, a strong password and the privacy notice
+    p = app.test_client()
+    t = token(p, "/portal/activate")
+    base = {"_csrf": t, "mrn": "MRN202600001", "date_of_birth": dob, "password": "portal-pass-2026", "confirm_password": "portal-pass-2026",
+            "accept_privacy": "1"}
+    assert "don&#39;t match" in p.post("/portal/activate", data={**base, "code": "WRONG123"}, follow_redirects=True).get_data(as_text=True)
+    assert "don&#39;t match" in p.post("/portal/activate", data={**base, "code": code, "date_of_birth": "1901-01-01"},
+                                       follow_redirects=True).get_data(as_text=True)
+    assert "portal account is ready" in p.post("/portal/activate", data={**base, "code": code}, follow_redirects=True).get_data(as_text=True)
+    assert "don&#39;t match" in p.post("/portal/activate", data={**base, "code": code}, follow_redirects=True).get_data(as_text=True)  # one use
+    # rule 3: five failed sign-ins lock the account for 15 minutes
+    t = token(p, "/portal/login")
+    for _ in range(5):
+        p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "wrong-password"})
+    assert "Too many failed attempts" in p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"},
+                                                follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE portal_accounts SET locked_until = NULL")
+        db.commit()
+    assert p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"}).headers["Location"].endswith("/portal/")
+    assert "Arun Kumar" in p.get("/portal/").get_data(as_text=True)
+    # rule 4: the portal sign-in never opens staff pages; idle 15 minutes signs out
+    assert p.get("/patients/").status_code == 302
+    with p.session_transaction() as s:
+        s["portal"] = {**s["portal"], "seen": (datetime.now() - timedelta(minutes=20)).isoformat(timespec="seconds")}
+    assert p.get("/portal/").headers["Location"].endswith("/portal/login")
+    # rule 5: staff can lock / close an account with a reason
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM portal_accounts").fetchone()[0]
+    t = token(client, "/front-office/portal/")
+    client.post(f"/front-office/portal/{aid}/status", data={"_csrf": t, "status": "Locked", "reason": "Lost phone"})
+    t = token(p, "/portal/login")
+    assert "Incorrect sign-in" in p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"},
+                                         follow_redirects=True).get_data(as_text=True)
+
+
+def test_p2_portal_booking_through_rules_cancel_late_and_no_show_block(client, app):
+    p = _portal_open(app)
+    html = p.get(f"/portal/appointments/book?doctor_id=1&appt_date={FO_DAY}").get_data(as_text=True)
+    assert 'value="09:00"' in html
+    t = token(p, "/portal/appointments")
+    assert "Appointment booked." in p.post("/portal/appointments/book", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY),
+                                                                             "appt_time": "09:00", "reason": "Back pain"},
+                                           follow_redirects=True).get_data(as_text=True)
+    assert "no longer available" in p.post("/portal/appointments/book", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY),
+                                                                              "appt_time": "09:00"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("SELECT id FROM appointments WHERE patient_id = 1 AND appt_date = ?", (str(FO_DAY),)).fetchone()[0]
+        db.execute("UPDATE frontdesk_settings SET cancel_cutoff_hours = 400 WHERE id = 1")
+        db.commit()
+    assert "late cancellation" in p.post(f"/portal/appointments/{aid}/cancel", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT late_cancel FROM appointments WHERE id = ?", (aid,)).fetchone()[0] == 1
+        db.execute("""INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, status)
+                      VALUES (1, 1, date('now', 'localtime', '-2 days'), '09:00', 'No-show')""")
+        db.execute("UPDATE appointments SET appt_date = date('now', 'localtime', '-5 days') WHERE id = ?", (aid,))
+        db.commit()
+    assert "booking is paused" in p.get("/portal/appointments").get_data(as_text=True)
+    assert "blocked until" in p.post("/portal/appointments/book", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY),
+                                                                        "appt_time": "10:00"}, follow_redirects=True).get_data(as_text=True)
+    # another patient's appointment can't be cancelled
+    with app.app_context():
+        db = get_db()
+        other = db.execute("INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time) VALUES (2, 1, ?, '11:00')", (str(FO_DAY),)).lastrowid
+        db.commit()
+    assert p.post(f"/portal/appointments/{other}/cancel", data={"_csrf": t}).status_code == 404
+
+
+def test_p3_p4_p5_portal_results_delay_held_medicines_and_payment_request(client, app):
+    p = _portal_open(app)
+    with app.app_context():
+        db = get_db()
+        eid = db.execute("""INSERT INTO encounters (encounter_no, encounter_type, patient_id, doctor_id, status, visit_type)
+                            VALUES ('P3-V1', 'OP', 1, 1, 'Closed', 'New')""").lastrowid
+        def result(name, sub, hours_ago):
+            oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_code, service_name, category_name,
+                                subcategory_name, status) VALUES (?, ?, 1, 'X', ?, 'Laboratory', ?, 'Billed')""",
+                             (f"P3-{name}", eid, name, sub)).lastrowid
+            db.execute("""INSERT INTO diag_results (order_id, section, impression, status, authorised_at)
+                          VALUES (?, 'Laboratory', ?, 'Authorised', datetime('now', 'localtime', ?))""", (oid, f"{name} report", f"-{hours_ago} hours"))
+        result("CBC", "Haematology", 48)
+        result("Lipid", "Biochemistry", 2)
+        result("Breast biopsy", "Histopathology", 72)
+        db.execute("INSERT INTO medications (patient_id, encounter_id, drug, dose, frequency, status) VALUES (1, ?, 'Paracetamol 500 mg', '1 tab', 'TDS', 'Active')", (eid,))
+        db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, gross, discount, net, paid, status)
+                      VALUES ('P5-B1', 1, ?, 'Self pay', 300, 0, 300, 100, 'Partly paid')""", (eid,))
+        db.execute("""INSERT INTO bills (bill_no, patient_id, encounter_id, payer_type, gross, discount, net, paid, status)
+                      VALUES ('P5-B2', 1, ?, 'Insurance', 500, 0, 500, 0, 'Unpaid')""", (eid,))
+        db.commit()
+        b1 = db.execute("SELECT id FROM bills WHERE bill_no = 'P5-B1'").fetchone()[0]
+        b2 = db.execute("SELECT id FROM bills WHERE bill_no = 'P5-B2'").fetchone()[0]
+    # P-3: released after 24 h; histopathology held for the doctor; the view is audited
+    html = p.get("/portal/results").get_data(as_text=True)
+    assert "CBC report" in html and "Lipid report" not in html and "Breast biopsy" not in html
+    with app.app_context():
+        assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE action = 'portal_view_results' AND entity_id = 1").fetchone()[0] == 1
+    # P-4: current medicines
+    assert "Paracetamol 500 mg" in p.get("/portal/medications").get_data(as_text=True)
+    # P-5: a self-pay balance becomes a payment request for the cashier; one at a time; insurance bills paid at the hospital
+    t = token(p, "/portal/bills")
+    assert "Payment request sent" in p.post(f"/portal/bills/{b1}/pay", data={"_csrf": t, "channel": "mada"}, follow_redirects=True).get_data(as_text=True)
+    assert "already waiting" in p.post(f"/portal/bills/{b1}/pay", data={"_csrf": t, "channel": "mada"}, follow_redirects=True).get_data(as_text=True)
+    assert "settled with the payer" in p.post(f"/portal/bills/{b2}/pay", data={"_csrf": t, "channel": "mada"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        link = get_db().execute("SELECT * FROM payment_links WHERE bill_id = ?", (b1,)).fetchone()
+    assert link["amount"] == 200 and link["status"] == "Pending" and link["created_by"] is None
+
+
+def test_p6_portal_proxy_for_children_under_18_and_password(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        kid = db.execute("""INSERT INTO patients (mrn, first_name, last_name, full_name, gender, date_of_birth)
+                            VALUES ('MRN-KID1', 'Sara', 'Kumar', 'Sara Kumar', 'Female', ?)""",
+                         ((date.today() - timedelta(days=365 * 10)).isoformat(),)).lastrowid
+        adult = db.execute("""INSERT INTO patients (mrn, first_name, last_name, full_name, gender, date_of_birth)
+                              VALUES ('MRN-ADULT1', 'Ravi', 'Kumar', 'Ravi Kumar', 'Male', '1995-01-01')""").lastrowid
+        db.execute("INSERT INTO patient_family_links (patient_id, related_patient_id, relation) VALUES (1, ?, 'Daughter')", (kid,))
+        db.execute("INSERT INTO patient_family_links (patient_id, related_patient_id, relation) VALUES (1, ?, 'Son')", (adult,))
+        db.commit()
+    p = _portal_open(app)
+    html = p.get("/portal/").get_data(as_text=True)
+    assert "Sara Kumar" in html and "Ravi Kumar" not in html          # an adult child manages their own record
+    t = token(p, "/portal/")
+    p.post("/portal/switch", data={"_csrf": t, "pid": kid})
+    assert "MRN-KID1" in p.get("/portal/profile").get_data(as_text=True)
+    assert p.post("/portal/switch", data={"_csrf": t, "pid": adult}).status_code == 403
+    assert p.post("/portal/switch", data={"_csrf": t, "pid": 2}).status_code == 403
+    p.post("/portal/switch", data={"_csrf": t, "pid": 1})
+    assert "current password is wrong" in p.post("/portal/profile", data={"_csrf": t, "current_password": "x", "new_password": "new-portal-pass-1",
+                                                                          "confirm_password": "new-portal-pass-1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Password changed." in p.post("/portal/profile", data={"_csrf": t, "current_password": "portal-pass-2026", "new_password": "new-portal-pass-1",
+                                                                   "confirm_password": "new-portal-pass-1"}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_portal_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["portal", "portaladmin"], 2) >= 2
+    p = _portal_open(app)
+    with p.session_transaction() as s:
+        s["lang"] = "ar"
+    html = p.get("/portal/").get_data(as_text=True)
+    assert 'dir="rtl"' in html and "بوابة المرضى" in html

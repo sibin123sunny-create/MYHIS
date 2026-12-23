@@ -1,0 +1,11 @@
+{% extends "print_base.html" %}
+{% block title %}{{ doc.full_name }}{% endblock %}
+{% block subtitle %}{{ tr("Doctor's week") }} – {{ doc.full_name }}{% endblock %}
+{% block sheet %}
+<table><thead><tr><th>{{ tr("Weekday") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Kind") }}</th></tr></thead>
+<tbody>{% for s in sessions %}<tr><td>{{ tr(weekdays[s.weekday]) }}</td><td>{{ s.start_time }}–{{ s.end_time }}</td><td>{{ tr(s.kind) }}</td></tr>
+{% else %}<tr><td colspan="3">{{ tr("No sessions: the daily hours apply.") }} {{ doc.work_start }}–{{ doc.work_end }}</td></tr>{% endfor %}</tbody></table>
+<h3>{{ tr("Next 7 days") }}</h3>
+<table><tbody>{% for d in week %}<tr><td>{{ tr(d.weekday) }} {{ d.day|nice_date }}</td><td>{{ d.booked }} / {{ d.slots }}</td>
+<td>{% for s, e, why in d.blocks %}{{ tr(why) }} {{ s[11:16] }}–{{ e[11:16] }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

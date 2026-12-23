@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Waitlist") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Waitlist") }}</h1><p class="muted">{{ tr("Patients waiting for an earlier slot. When a booking is cancelled the matching patients are marked here – urgent first, then oldest.") }}</p></div></div>
+{% if freed %}<div class="flash warning">{{ tr("Freed slot") }}: {{ freed[1]|nice_date }} {{ freed[2] }} – {{ tr("matching patients are marked ★.") }}</div>{% endif %}
+<form method="get" class="toolbar">
+  <select name="status" data-autosubmit>{% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+  <select name="doctor_id" data-autosubmit><option value="">{{ tr("All doctors") }}</option>{% for d in doctors %}<option value="{{ d.id }}" {% if doctor_id == d.id %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}</select>
+</form>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th></th><th>{{ tr("Patient") }}</th><th>{{ tr("Doctor / clinic") }}</th><th>{{ tr("Between") }}</th><th>{{ tr("Time of day") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+<tbody>{% for w in rows %}<tr>
+<td>{% if w.id in suits %}★{% endif %}</td>
+<td>{{ w.name }} <span class="mono muted">{{ w.mrn or w.guest_phone or '' }}</span></td><td>{{ w.doctor_name or w.clinic or '—' }}</td>
+<td>{{ w.earliest_date|nice_date }} – {{ w.latest_date|nice_date }}</td><td>{{ tr(w.time_pref) }}</td>
+<td>{{ tr(w.priority) }}{% if w.urgent_reason %}<br><span class="muted small">{{ w.urgent_reason }}</span>{% endif %}</td>
+<td>{{ tr(w.status) }}{% if w.status == 'Offered' %}<br><span class="small">{{ w.offered_doctor }} {{ w.offered_date|nice_date }} {{ w.offered_time }}</span>{% endif %}</td>
+<td>
+{% if w.status == 'Waiting' and can('appointment_waitlist','edit') %}
+<form method="post" action="{{ url_for('fo.waitlist_offer', wid=w.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="doctor_id">{% for d in doctors %}<option value="{{ d.id }}" {% if (freed and freed[0] == d.id) or (not freed and w.doctor_id == d.id) %}selected{% endif %}>{{ d.full_name }}</option>{% endfor %}</select>
+<input type="date" name="appt_date" value="{{ freed[1] if freed else '' }}"><input type="time" name="appt_time" value="{{ freed[2] if freed else '' }}"><button class="btn small">{{ tr("Offer") }}</button></form>{% endif %}
+{% if w.status == 'Offered' and can('appointment_waitlist','edit') %}
+<form method="post" action="{{ url_for('fo.waitlist_book', wid=w.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">{{ tr("Book") }}</button></form>{% endif %}
+{% if w.status in ('Waiting','Offered') and can('appointment_waitlist','edit') %}
+<form method="post" action="{{ url_for('fo.waitlist_remove', wid=w.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}
+</td></tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("Nobody on the waitlist.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('appointment_waitlist','create') %}
+<section class="card"><h2>{{ tr("Add to the waitlist") }}</h2>
+<form method="post" action="{{ url_for('fo.waitlist_new') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("MRN") }}</label><input name="mrn" maxlength="20"></div>
+  <div class="fld"><label>{{ tr("Or name (not registered)") }}</label><input name="guest_name" maxlength="100"></div>
+  <div class="fld"><label>{{ tr("Mobile") }}</label><input name="guest_phone" maxlength="20" inputmode="numeric" pattern="[0-9]*"></div>
+  <div class="fld"><label>{{ tr("Doctor") }}</label><select name="doctor_id"><option value="">{{ tr("Any doctor of the clinic") }}</option>{% for d in doctors %}<option value="{{ d.id }}">{{ d.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Clinic") }}</label><select name="clinic_id"><option value="">—</option>{% for c in clinics %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Earliest") }}</label><input type="date" name="earliest_date" value="{{ today }}" required></div>
+  <div class="fld"><label>{{ tr("Latest") }}</label><input type="date" name="latest_date" required></div>
+  <div class="fld"><label>{{ tr("Time of day") }}</label><select name="time_pref">{% for p in prefs %}<option value="{{ p }}">{{ tr(p) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Priority") }}</label><select name="priority">{% for p in priorities %}<option value="{{ p }}">{{ tr(p) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Why urgent") }}</label><input name="urgent_reason" maxlength="300"></div>
+  <div class="fld span2"><label>{{ tr("Reason for visit") }}</label><input name="reason" maxlength="300"></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Add") }}</button></div></form></section>{% endif %}
+{% endblock %}

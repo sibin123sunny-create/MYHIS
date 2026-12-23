@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("MOH Statistical Return") }} {{ r.period }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("MOH Statistical Return") }} {{ r.period }}</h1>
+<p class="muted">{{ tr(r.status) }} · {{ tr("Prepared") }} {{ r.prepared_at[:16] }} {{ r.prepared_name or '' }}{% if r.approved_at %} · {{ tr("Approved") }} {{ r.approved_at[:16] }} {{ r.approved_name }}{% endif %}{% if r.submitted_at %} · {{ tr("Submitted") }} {{ r.submission_ref }}{% endif %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('bi.moh') }}">{{ tr("Back") }}</a>
+{% if can('bi_moh','print') %}<a class="btn" href="{{ url_for('bi.moh_view', rid=r.id, format='csv') }}">{{ tr("CSV") }}</a><a class="btn" href="{{ url_for('bi.moh_view', rid=r.id, format='print') }}" target="_blank" rel="opener">{{ tr("Print") }}</a>{% endif %}</div></div>
+{% if r.status == 'Draft' and not month_closed %}<div class="flash info">{{ tr("The month isn't over: the figures cover the days so far.") }}</div>{% endif %}
+<section class="card">{% include "bi/_moh_table.html" %}</section>
+{% if r.status == 'Draft' %}<section class="card toolbar">
+{% if can('bi_moh','create') %}<form method="post" action="{{ url_for('bi.moh_prepare') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="period" value="{{ r.period }}"><button class="btn">{{ tr("Recompute") }}</button></form>{% endif %}
+{% if can('bi_moh','approve') %}<form method="post" action="{{ url_for('bi.moh_approve', rid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Approve") }}</button></form>{% endif %}
+</section>{% elif r.status == 'Approved' and can('bi_moh','approve') %}
+<section class="card"><form method="post" action="{{ url_for('bi.moh_submit', rid=r.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="submission_ref" maxlength="80" placeholder="{{ tr('MOH submission reference') }}"><button class="btn primary">{{ tr("Record submission") }}</button></form></section>{% endif %}
+{% endblock %}

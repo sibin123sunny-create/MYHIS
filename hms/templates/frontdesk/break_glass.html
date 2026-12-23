@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Restricted record") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Restricted record") }}</h1><p class="muted">{{ p.mrn }} – {{ fo_mask(p.full_name) }}</p></div></div>
+<section class="card">
+<p>{{ tr("This record is restricted. You are not in this patient's care team. You may still open it if you need it – your name, the time and your reason are recorded and reviewed by the privacy officer.") }}</p>
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ nxt }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Reason") }}</label><select name="reason">{% for r in reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+  <div class="fld span2"><label>{{ tr("Why do you need this record?") }}</label><input name="note" maxlength="500" required></div>
+</div>
+<div class="form-actions"><button class="btn danger">{{ tr("Open the record (recorded)") }}</button> <a class="btn ghost" href="{{ url_for('patients.index') }}">{{ tr("Back") }}</a></div>
+</form></section>
+{% endblock %}

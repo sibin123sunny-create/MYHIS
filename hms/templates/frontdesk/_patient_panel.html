@@ -1,0 +1,33 @@
+{# FO-4 / FO-5 / FO-6 on the patient page: access level, no-show state, family #}
+{% if p.restricted %}<div class="flash warning">{{ tr("Restricted record") }}: {{ tr(p.restricted) }} – {{ tr("only the care team opens it; any other opening is recorded.") }}</div>{% endif %}
+{% set ns_until, ns_count = fo_no_show(p.id) %}
+{% if ns_until %}<div class="flash error">{{ tr("Booking blocked until %(d)s after %(n)s missed appointments.", d=ns_until|nice_date, n=ns_count) }}
+  {% if can('noshow_report', 'override') %}<form method="post" action="{{ url_for('fo.noshow_override', pid=p.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back" value="{{ url_for('patients.view', pid=p.id) }}">
+  <input name="reason" maxlength="300" placeholder="{{ tr('Reason to lift the block') }}"><button class="btn small">{{ tr("Lift the block") }}</button></form>{% endif %}</div>
+{% elif ns_count %}<p class="muted small">{{ tr("Missed appointments in the rule window: %(n)s", n=ns_count) }}</p>{% endif %}
+<section class="card"><h2>{{ tr("Family") }}</h2>
+{% set fam = fo_family(p.id) %}
+{% if fam %}<div class="table-wrap"><table><thead><tr><th>{{ tr("Relation") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("MRN") }}</th><th></th></tr></thead><tbody>
+{% for f in fam %}{% set o = f.link %}<tr><td>{{ tr(f.relation) }}{% if o.guarantor %} <span class="badge">{{ tr("Guarantor") }}</span>{% endif %}</td>
+<td>{% if o.restricted %}{{ fo_mask(o.full_name) }}{% else %}<a href="{{ url_for('patients.view', pid=o.oid) }}">{{ o.full_name }}</a>{% endif %}</td><td class="mono">{{ o.mrn }}</td>
+<td>{% if can('patients', 'edit') %}<form method="post" action="{{ url_for('fo.family_remove', lid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="back_pid" value="{{ p.id }}"><button class="btn small ghost">{{ tr("Unlink") }}</button></form>
+<form method="post" action="{{ url_for('fo.family_policy', lid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Add as dependant on the holder's policy") }}</button></form>{% endif %}</td></tr>
+{% endfor %}</tbody></table></div>{% else %}<p class="muted">{{ tr("No family members linked.") }}</p>{% endif %}
+{% if can('patients', 'edit') %}
+<form method="post" action="{{ url_for('fo.family_add', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="mrn" maxlength="20" placeholder="{{ tr('MRN of the relative') }}">
+<select name="relation">{% for r in fo_relations() if r != 'Self' %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
+<label><input type="checkbox" name="guarantor" value="1"> {{ tr("Guarantor") }}</label><button class="btn small">{{ tr("Link") }}</button></form>
+{% endif %}
+{% if can('patients', 'create') %}<form method="get" action="{{ url_for('patients.create') }}" class="toolbar"><input type="hidden" name="family_of" value="{{ p.id }}">
+<select name="relation">{% for r in fo_relations() if r != 'Self' %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
+<button class="btn small">{{ tr("Register a family member") }}</button></form>{% endif %}
+</section>
+{% if can('patients', 'restrict') %}
+<section class="card"><h2>{{ tr("Record access") }}</h2>
+<form method="post" action="{{ url_for('fo.restrict', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="level"><option value="">{{ tr("Not restricted") }}</option>{% for l in ['VIP', 'Confidential'] %}<option value="{{ l }}" {% if p.restricted == l %}selected{% endif %}>{{ tr(l) }}</option>{% endfor %}</select>
+<input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn small">{{ tr("Save") }}</button></form>
+<p class="muted small">{{ tr("VIP never changes clinical priority; it only tells the front office.") }}</p></section>
+{% endif %}

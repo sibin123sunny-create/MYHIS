@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("No-shows") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("No-shows") }}</h1><p class="muted">{{ tr("%(l)s no-shows or late cancellations within %(w)s days block booking for %(b)s days. Hospital cancellations never count.", l=st.no_show_limit, w=st.no_show_window_days, b=st.no_show_block_days) }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('fo.noshows', start=start, end=end, format='csv') }}">{{ tr("CSV") }}</a></div></div>
+<form method="get" class="toolbar"><label>{{ tr("From") }}</label><input type="date" name="start" value="{{ start }}"><label>{{ tr("To") }}</label><input type="date" name="end" value="{{ end }}"><button class="btn">{{ tr("Show") }}</button></form>
+<section class="card"><h2>{{ tr("By doctor") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Doctor") }}</th><th>{{ tr("Booked") }}</th><th>{{ tr("No-shows") }}</th><th>{{ tr("Late cancellations") }}</th><th>{{ tr("No-show rate %") }}</th></tr></thead>
+<tbody>{% for r in by_doctor %}<tr><td>{{ r.doctor }}</td><td>{{ r.booked }}</td><td>{{ r.no_shows or 0 }}</td><td>{{ r.late or 0 }}</td><td>{{ ((r.no_shows or 0) * 100 / r.booked)|round(1) if r.booked else '—' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No bookings in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Patients blocked from booking") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Missed") }}</th><th>{{ tr("Blocked until") }}</th><th></th></tr></thead>
+<tbody>{% for b in blocked %}<tr><td><a href="{{ url_for('patients.view', pid=b.p.id) }}">{{ b.p.full_name }}</a> <span class="mono muted">{{ b.p.mrn }}</span></td><td>{{ b.n }}</td><td>{{ b.until|nice_date }}</td>
+<td>{% if can('noshow_report','override') %}<form method="post" action="{{ url_for('fo.noshow_override', pid=b.p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn small">{{ tr("Lift the block") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("Nobody is blocked.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('noshow_report','edit') %}
+<section class="card"><h2>{{ tr("Rules") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Cancel at least (hours before)") }}</label><input type="number" name="cancel_cutoff_hours" min="0" value="{{ st.cancel_cutoff_hours }}"></div>
+  <div class="fld"><label>{{ tr("No-shows that block") }}</label><input type="number" name="no_show_limit" min="1" value="{{ st.no_show_limit }}"></div>
+  <div class="fld"><label>{{ tr("Within (days)") }}</label><input type="number" name="no_show_window_days" min="1" value="{{ st.no_show_window_days }}"></div>
+  <div class="fld"><label>{{ tr("Block for (days)") }}</label><input type="number" name="no_show_block_days" min="0" value="{{ st.no_show_block_days }}"></div>
+  <div class="fld"><label>{{ tr("Waitlist offer held (minutes)") }}</label><input type="number" name="waitlist_hold_minutes" min="0" value="{{ st.waitlist_hold_minutes }}"></div>
+</div><div class="form-actions"><button class="btn">{{ tr("Save rules") }}</button></div></form></section>{% endif %}
+{% endblock %}

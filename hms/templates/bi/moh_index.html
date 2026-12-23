@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("MOH Statistical Return") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("MOH Statistical Return") }}</h1><p class="muted">{{ tr("Monthly hospital statistics (beds, admissions, deaths, ALOS, occupancy, visits, operations, deliveries, tests). Prepared from the data, approved by a second person, then submitted.") }}</p></div></div>
+{% if can('bi_moh','create') %}<form method="post" action="{{ url_for('bi.moh_prepare') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input type="month" name="period" value="{{ this_month }}" required><button class="btn primary">{{ tr("Prepare") }}</button></form>{% endif %}
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Month") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Prepared") }}</th><th>{{ tr("Submission reference") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="{{ url_for('bi.moh_view', rid=r.id) }}">{{ r.period }}</a></td><td>{{ tr(r.status) }}</td><td>{{ r.prepared_at[:16] }}</td><td>{{ r.submission_ref or '' }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("No returns yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

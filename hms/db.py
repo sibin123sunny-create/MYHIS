@@ -49,6 +49,13 @@ EXTRA_COLUMNS = [
     ("assets", "test_equipment", "INTEGER NOT NULL DEFAULT 0"),  # BIT-3: calibration reference equipment
     ("inv_stores", "is_biomed", "INTEGER NOT NULL DEFAULT 0"),   # BIT-3: biomedical sub-store
     ("inv_stores", "is_it", "INTEGER NOT NULL DEFAULT 0"),       # BIT-3: IT sub-store
+    ("appointments", "referral_id", "INTEGER REFERENCES appointment_referrals(id)"),  # FO-6
+    ("appointments", "cancel_source", "TEXT"),        # FO-2 / FO-6: Patient / Hospital (hospital cancellations never count)
+    ("appointments", "late_cancel", "INTEGER NOT NULL DEFAULT 0"),  # FO-6: cancelled within the cut-off
+    ("appointments", "cancelled_at", "TEXT"),
+    ("appointments", "cancel_reason", "TEXT"),
+    ("patients", "restricted", "TEXT"),               # FO-5: VIP / Confidential (NULL = not restricted)
+    ("patients", "restricted_reason", "TEXT"),
     ("assets", "last_pm_at", "TEXT"),                  # BIT-3: last passed preventive maintenance
     ("assets", "last_calibration_at", "TEXT"),         # BIT-3: last calibration and its result
     ("assets", "last_calibration_result", "TEXT"),
@@ -764,6 +771,7 @@ def migrate():
     rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
     rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
     rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
+    rebuilt |= _rebuild_for(db, "helpdesk_tickets", "'Facilities'")  # HK-4: Facilities team on the service desk
     if had_ipd:
         rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
     if rebuilt:
@@ -1260,7 +1268,12 @@ def migrate():
     seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
     from .ambulance import seed_ambulance
     seed_ambulance(db)  # Ambulance & Fleet: starter shift readiness checklist (when empty; menu is granted by hand)
+    db.execute("INSERT OR IGNORE INTO frontdesk_settings (id) VALUES (1)")  # FO: front-desk rules
+    db.execute("UPDATE patients SET restricted = 'VIP' WHERE vip = 1 AND restricted IS NULL")  # FO-5: old VIP tick
     from .assets import seed_assets
+    from .facilities import seed_facilities
+    seed_facilities(db)  # HK: rules row, starter cleaning areas
+    db.execute("INSERT OR IGNORE INTO portal_settings (id) VALUES (1)")  # P: portal rules row
     seed_assets(db)  # BIT: helpdesk SLA starter rows; fixes OpenCode's draft asset_wo_parts (item_id → inv_items)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

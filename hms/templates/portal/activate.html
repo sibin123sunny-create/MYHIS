@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Activate your account") }}{% endblock %}
+{% block content %}
+<section class="card narrow"><h1>{{ tr("Activate your account") }}</h1>
+<p class="muted">{{ tr("Ask the front desk for an activation code (they check your ID). The code works once, for 72 hours.") }}</p>
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("MRN") }}</label><input name="mrn" required></div>
+<div class="fld"><label>{{ tr("Date of birth") }}</label><input type="date" name="date_of_birth" required></div>
+<div class="fld"><label>{{ tr("Activation code") }}</label><input name="code" maxlength="12" autocomplete="one-time-code" required></div>
+<div class="fld"><label>{{ tr("New password") }}</label><input type="password" name="password" autocomplete="new-password" required></div>
+<div class="fld"><label>{{ tr("Confirm password") }}</label><input type="password" name="confirm_password" autocomplete="new-password" required></div>
+{% if notice %}<details open><summary>{{ tr("Privacy notice") }}</summary><div class="small">{{ (notice.body_ar if lang() == 'ar' and notice.body_ar else notice.body) }}</div></details>
+<label><input type="checkbox" name="accept_privacy" value="1"> {{ tr("I have read and accept the privacy notice") }}</label>{% endif %}
+<div class="form-actions"><button class="btn primary">{{ tr("Activate") }}</button></div></form>
+</section>
+{% endblock %}

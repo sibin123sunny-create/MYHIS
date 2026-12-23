@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Report Builder") }}{% endblock %}
+{% block content %}
+{% set ds = datasets.get(defn.dataset) %}
+<div class="head"><div><h1>{{ tr("Report Builder") }}{% if saved %} – {{ saved.name }}{% endif %}</h1>
+<p class="muted">{{ tr("Choose a dataset, then list columns or group and count. Patient names, MRNs and phones need the Confidential privilege.") }}</p></div></div>
+{% if saved_list %}<section class="card"><h2>{{ tr("Saved reports") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Name") }}</th><th>{{ tr("Dataset") }}</th><th>{{ tr("Owner") }}</th><th>{{ tr("Shared") }}</th><th></th></tr></thead>
+<tbody>{% for r in saved_list %}<tr><td><a href="{{ url_for('bi.builder', rid=r.id) }}">{{ r.name }}</a></td><td>{{ tr(datasets[r.dataset].label) if r.dataset in datasets else r.dataset }}</td>
+<td>{{ r.owner }}</td><td>{{ tr("Yes") if r.shared else tr("No") }}</td>
+<td>{% if r.owner_id == g.user.id and can('bi_builder','edit') %}<form method="post" action="{{ url_for('bi.delete', rid=r.id) }}" data-confirm="{{ tr('Delete this report?') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Delete") }}</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+<section class="card">
+<form method="get" class="toolbar"><label>{{ tr("Dataset") }}</label>
+<select name="dataset" data-autosubmit>{% for k, d in datasets.items() %}<option value="{{ k }}" {% if k == defn.dataset %}selected{% endif %}>{{ tr(d.label) }}</option>{% endfor %}</select></form>
+{% if ds %}
+<form method="post" action="{{ url_for('bi.builder') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="dataset" value="{{ defn.dataset }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("From") }}</label><input type="date" name="from" value="{{ defn['from'] }}" required></div>
+  <div class="fld"><label>{{ tr("To") }}</label><input type="date" name="to" value="{{ defn['to'] }}" required></div>
+  <div class="fld"><label>{{ tr("Row limit") }}</label><input type="number" name="limit" min="1" max="{{ max_rows }}" value="{{ defn.limit or 500 }}"></div>
+</div>
+<h3>{{ tr("Group by") }}</h3><div class="checks">{% for k, c in ds.columns.items() if not c.numeric and (may_pii or not c.pii) %}<label><input type="checkbox" name="group" value="{{ k }}" {% if k in (defn.group or []) %}checked{% endif %}> {{ tr(c.label) }}</label>{% endfor %}</div>
+<h3>{{ tr("Measures") }}</h3><div class="checks">{% for k, m in ds.measures.items() %}<label><input type="checkbox" name="measures" value="{{ k }}" {% if k in (defn.measures or []) %}checked{% endif %}> {{ tr(m[0]) }}</label>{% endfor %}</div>
+<h3>{{ tr("Or list the columns") }}</h3><div class="checks">{% for k, c in ds.columns.items() if may_pii or not c.pii %}<label><input type="checkbox" name="columns" value="{{ k }}" {% if k in (defn.columns or []) %}checked{% endif %}> {{ tr(c.label) }}</label>{% endfor %}</div>
+<h3>{{ tr("Filters") }}</h3><div class="fgrid">{% for k, c in ds.columns.items() if not c.numeric and (may_pii or not c.pii) and k not in ('date','month','visit_no','bill_no') %}<div class="fld"><label>{{ tr(c.label) }}</label><input name="f_{{ k }}" value="{{ (defn.filters or {}).get(k, '') }}" maxlength="120"></div>{% endfor %}</div>
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Sort by") }}</label><select name="sort"><option value="">—</option>{% for k, c in ds.columns.items() %}<option value="{{ k }}" {% if defn.sort == k %}selected{% endif %}>{{ tr(c.label) }}</option>{% endfor %}{% for k, m in ds.measures.items() %}<option value="{{ k }}" {% if defn.sort == k %}selected{% endif %}>{{ tr(m[0]) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label><input type="checkbox" name="desc" value="1" {% if defn.desc %}checked{% endif %}> {{ tr("Highest first") }}</label></div>
+</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Run") }}</button>
+{% if can('bi_builder','export') %}<button class="btn" name="format" value="csv">{{ tr("CSV") }}</button>{% endif %}
+<button class="btn" name="format" value="print" formtarget="_blank">{{ tr("Print") }}</button></div>
+{% if can('bi_builder','create') %}<div class="toolbar">{% if saved and saved.owner_id == g.user.id %}<input type="hidden" name="rid" value="{{ saved.id }}">{% endif %}
+<input name="name" maxlength="120" placeholder="{{ tr('Report name') }}" value="{{ saved.name if saved and saved.owner_id == g.user.id else '' }}">
+<label><input type="checkbox" name="shared" value="1" {% if saved and saved.shared %}checked{% endif %}> {{ tr("Share with report users") }}</label>
+<button class="btn small" formaction="{{ url_for('bi.save') }}">{{ tr("Save report") }}</button></div>{% endif %}
+</form>{% endif %}
+</section>
+{% if header %}
+<section class="card"><h2>{{ tr("Result") }} ({{ rows|length }})</h2><div class="table-wrap"><table>
+<thead><tr>{% for h in header %}<th>{{ tr(h) }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in rows %}<tr>{% for v in r %}<td>{{ v if v is not none else '' }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ header|length }}" class="muted">{{ tr("No rows.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

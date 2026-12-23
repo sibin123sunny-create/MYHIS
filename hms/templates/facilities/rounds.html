@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Facility Rounds") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Facility Rounds") }}</h1><p class="muted">{{ tr("Readings of HVAC, medical gases, power and other systems on Facility assets. A reading out of range opens a corrective work order on the asset.") }}</p></div>
+<div class="actions">{% if can('helpdesk_facilities') %}<a class="btn" href="{{ url_for('helpdesk.facilities') }}">{{ tr("Facility Tickets") }}</a>{% endif %}{% if can('asset_pm') %}<a class="btn" href="{{ url_for('assets.work_orders') }}">{{ tr("Work orders") }}</a>{% endif %}</div></div>
+<section class="card"><h2>{{ tr("Monitoring points") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("System") }}</th><th>{{ tr("Asset") }}</th><th>{{ tr("Parameter") }}</th><th>{{ tr("Range") }}</th><th>{{ tr("Frequency") }}</th><th>{{ tr("Last") }}</th><th></th></tr></thead>
+<tbody>{% for x in points %}{% set p = x.p %}<tr{% if p.last_out %} class="row-alert"{% endif %}>
+<td>{{ tr(p.system) }}</td><td>{{ p.asset_tag }} {{ p.asset_name }}</td><td>{{ p.parameter }}</td>
+<td>{{ p.low if p.low is not none else '…' }} – {{ p.high if p.high is not none else '…' }} {{ p.unit or '' }}</td><td>{{ tr(p.frequency) }}</td>
+<td>{% if p.last_at %}{{ p.last_value }} ({{ p.last_at[:16] }}){% if p.last_out %} <span class="badge red">{{ tr("Out of range") }}</span>{% endif %}{% else %}—{% endif %}{% if x.due %} <span class="badge">{{ tr("Due") }}</span>{% endif %}</td>
+<td>{% if can('fac_rounds','create') %}<form method="post" action="{{ url_for('fac.reading', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="value" inputmode="decimal" size="6" placeholder="{{ tr('Value') }}"><button class="btn small">{{ tr("Record") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No monitoring points yet.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('fac_rounds','edit') %}
+<form method="post" action="{{ url_for('fac.point_save') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Facility asset") }}</label><select name="asset_id">{% for a in assets %}<option value="{{ a.id }}">{{ a.asset_tag }} {{ a.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("System") }}</label><select name="system">{% for s in systems %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Parameter") }}</label><input name="parameter" maxlength="80"></div>
+  <div class="fld"><label>{{ tr("Unit") }}</label><input name="unit" maxlength="20"></div>
+  <div class="fld"><label>{{ tr("Low") }}</label><input name="low" inputmode="decimal"></div>
+  <div class="fld"><label>{{ tr("High") }}</label><input name="high" inputmode="decimal"></div>
+  <div class="fld"><label>{{ tr("Frequency") }}</label><select name="frequency">{% for fq in frequencies %}<option value="{{ fq }}">{{ tr(fq) }}</option>{% endfor %}</select></div>
+</div><div class="form-actions"><button class="btn">{{ tr("Add point") }}</button></div></form>{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Generator load tests") }}</h2>
+<p class="muted small">{{ tr("Monthly, at least 30 minutes at 30 % load or more, transfer within 10 seconds (NFPA 110 / CBAHI).") }}</p>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Generator") }}</th><th>{{ tr("Last test") }}</th><th></th></tr></thead>
+<tbody>{% for x in gens %}<tr><td>{{ x.a.asset_tag }} {{ x.a.name }}</td><td>{% if x.due[1] %}{{ x.due[1].at[:16] }} – {{ tr(x.due[1].result) }}{% else %}—{% endif %}</td>
+<td>{% if x.due[0] %}<span class="badge red">{{ tr("Due") }}</span>{% endif %}</td></tr>{% else %}<tr><td colspan="3" class="muted">{{ tr("No generators yet.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('fac_rounds','create') %}
+<form method="post" action="{{ url_for('fac.generator_test') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="asset_id">{% for a in assets %}<option value="{{ a.id }}">{{ a.asset_tag }} {{ a.name }}</option>{% endfor %}</select>
+<label>{{ tr("Run (min)") }} <input type="number" name="run_minutes" min="0"></label><label>{{ tr("Load %") }} <input name="load_pct" inputmode="decimal" size="5"></label>
+<label>{{ tr("Transfer (s)") }} <input name="transfer_seconds" inputmode="decimal" size="5"></label><button class="btn small">{{ tr("Record test") }}</button></form>{% endif %}
+{% if tests %}<div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Generator") }}</th><th>{{ tr("Run (min)") }}</th><th>{{ tr("Load %") }}</th><th>{{ tr("Transfer (s)") }}</th><th>{{ tr("Result") }}</th></tr></thead>
+<tbody>{% for t in tests %}<tr><td>{{ t.at[:16] }}</td><td>{{ t.asset_tag }}</td><td>{{ t.run_minutes }}</td><td>{{ t.load_pct }}</td><td>{{ t.transfer_seconds }}</td><td>{{ tr(t.result) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</section>
+{% endblock %}

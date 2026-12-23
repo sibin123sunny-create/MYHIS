@@ -1,0 +1,9 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Medicines") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Medicines") }}</h1>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Medicine") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("How often") }}</th><th>{{ tr("For how long") }}</th><th>{{ tr("Instructions") }}</th></tr></thead>
+<tbody>{% for m in rows %}<tr><td>{{ m.drug }}</td><td>{{ m.dose or '' }} {{ m.route or '' }}</td><td>{{ m.frequency or '' }}</td><td>{{ m.duration or '' }}</td><td>{{ m.instructions or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No current medicines.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}
