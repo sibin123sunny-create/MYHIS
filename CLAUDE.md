@@ -126,7 +126,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~57 min, 452 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 468 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1051,7 +1051,7 @@ The module list further down is the full target roadmap; this section records wh
   per channel from `HMS_HL7_CHANNELS` / config `HL7_CHANNELS`, fixture `[]`), called in patients create / update
   (A28 / A31), ER quick (A28), `create_encounter` non-IP (A04), ADT admit / transfer / discharge / cancel (A01 / A02 /
   A03 / A11), `orders.place_services` (ORM^O01); never raises. Worker job `hl7_send` → `send_pending` (MLLP, ACK,
-  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: deferred, inventory only
+  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: decided 23 Dec, not started
   (`IMPLEMENTATION_PLAN.md`; taken up when scale, automatic switch-over or hosting policy needs it).
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
@@ -1294,18 +1294,34 @@ The module list further down is the full target roadmap; this section records wh
   step, `mfa_policy`, `users.mfa_reset`; session stamp = `auth.user_stamp`); *Audit Trail* menu `audit_trail` +
   `flask --app hms verify-audit`. The audit chain needs a stable SECRET_KEY (`HMS_SECRET_KEY` / `instance/secret_key`).
 
+- **Attendance, ICU 2, dialysis follow-ups, kiosk, finance follow-ups, staff mobile (23 Dec, Claude Code):**
+  `hr_attendance.py` (`hratt` /hr/attendance, menu `hr_attendance` view / edit / approve; `hratt.my` / `team` / `overtime`
+  SIGNED_IN): rosters (8 h / 48 h, Ramadan 6 h / 36 h for Muslim staff, break after 5 h, a seventh working day needs an
+  approver's reason), holidays, clock in / out → late / overtime, overtime approved by the line manager; `month_attendance`
+  feeds `hr_payroll.compute_slip` (approved overtime replaces the typed hours, absent rostered days unpaid); a nurse is
+  assigned only when rostered for that shift and not on leave. `icu_infusions.py` (`icuinf`): mL/h from dose / weight /
+  strength, usual maximum needs a reason, one running line per drug; episode unit ICU / CCU / PICU (PICU age bands, PALS
+  hypotension; CCU rhythm, chest pain, STEMI door-to-ECG / balloon / needle). `dialysis_ext.py` (`dialx` on menu
+  `dialysis`, `portalpd` public portal page): monthly KDIGO lab dashboard; PD prescription (doctor), exchange diary by the
+  unit or the patient, cloudy bag / exit-site alert closed with the action. `kiosk.py` (menu `kiosk` view): kiosk mode,
+  two identifiers, check-in through `create_encounter`, printed token, pay at the cashier. `gl_extras.py` (`glx`): monthly
+  end-of-service provision (art. 84, second approver, sweep source `eos_provision`), budgets and budget vs actual.
+  `mobile.py` (`m` /m): nurse doses due (recorded through `mar.record`, `next=/m/…`) and the doctor's list / patient view.
+  Tests `test_hra_*`, `test_icu2_*`, `test_dialysis_monthly_*`, `test_dialysis_pd_*`, `test_kiosk_*`, `test_finance_eos_*`,
+  `test_staff_mobile_*`. Menus granted once on upgrade (`upgrade_steps` step `grant_hr_attendance_kiosk`): `hr_attendance` to `hr_staff:edit` / `nursing_assign:edit` (view, edit) and `hr_leave:approve` (view, approve) holders, `kiosk:view` to `encounters:create` holders; a new one-time step goes in `upgrade_steps` (works on databases that already have the tables).
+
 ### Not built yet (the plan: `IMPLEMENTATION_PLAN.md` → *Future development plan*)
 - **Decisions / outside work first (block go-live):** VAT-inclusive vs exclusive prices (phase 48 assumes inclusive),
   the tax adviser's OK on zero-rating, adding `segno` / `cryptography`, ZATCA and CHI (NPHIES) onboarding, licensed
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
-  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL deferred: needs `psycopg`, a test server and the hosting decision).
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target, not started: needs `psycopg`, a test server and the hosting decision).
   Next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis,
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
-- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 72 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
+- **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 86 % built on 23 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
 Menus granted by hand (only admin has them on upgrade): `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,

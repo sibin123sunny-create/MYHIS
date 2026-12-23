@@ -3903,3 +3903,65 @@ Don't start these until the user says so.
   nuclear medicine need the dose before completion.
 - **Not committed.** Grant by hand: `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`; set
   `HMS_ICU_DEVICE_KEYS` before connecting monitors; import the hospital's CBAHI standards CSV.
+
+## 95 · Session Handover — 2026-12-23 (Claude Code): attendance, ICU 2, dialysis follow-ups, kiosk, finance, staff mobile
+
+- **Session:** Claude Code, branch `main`, last commit `749d260` (this work uncommitted).
+- **Asked:** after the full suite, build (1) attendance and rosters to the Saudi Labour Law linked to nursing assignment,
+  holidays and payroll, (2) ICU infusions + CCU / PICU, (3) dialysis monthly labs + peritoneal dialysis, (4) kiosk,
+  (5) end-of-service provision + budget vs actual, (6) staff mobile pages. No commit or full suite requested yet.
+- **Changed:** new `hms/hr_attendance.py` (`hratt`), `icu_infusions.py` (`icuinf`), `dialysis_ext.py` (`dialx`,
+  `portalpd`), `kiosk.py` (`kiosk`), `gl_extras.py` (`glx`), `mobile.py` (`m`); templates `hr/` (6), `icu/infusions.html`,
+  `dialysis/` (labs, pd, pd_alerts), `portal/pd.html`, `kiosk/` (base, start, home, token), `finance/` (eos, budgets),
+  `mobile/` (6); edits to `hr_payroll.compute_slip` (approved overtime and absences from attendance), `nursing_shift`
+  (assignment follows the roster and leave), `hr.py` (religion), `icu.py` (unit, PICU age bands, PALS hypotension, CCU
+  rhythm / chest pain), `gl_post.py` (source `eos_provision`; a settlement award after a provision run is taken from 2600),
+  `mar.record` (`next=/m/…`), `modules.py`, `__init__.py`, `i18n.py`, `ar.json`, `db.py`, `schema.sql` (10 tables → 533),
+  `style.css`, `base.html` / portal `base.html` links, API (34 rows).
+- **Errors fixed:** `make_user` full names are `username.title()`; a Row has no `.get` (dashboard); patients' ID numbers
+  are in `patient_documents`, not `patients`; journals use `entry_date`, accounts `type`; finance templates live in
+  `templates/finance/`; mobile dose times need seconds (`%H:%M:%S`) or the MAR says "Unknown dose time".
+- **Rules:** kiosk mode confines the browser to kiosk pages until the starting user's password; two identifiers (MRN or
+  ID + date of birth), 5 tries → 2-minute pause, check-in 60 min before to 30 min after through `read_form` /
+  `create_encounter`; PD cloudy bag = presumed peritonitis (ISPD) → alert closed with the action; KDIGO targets Hb 10–11.5,
+  albumin ≥ 35, phosphate 1.13–1.78, PTH 130–585, Kt/V ≥ 1.2; EOS provision art. 84, second approver.
+- **Tests:** 12 new; module tests + app-wide checks 122 passed (18 min). Full suite not run for this batch.
+- **Next:** the user decides on the full suite / commit; the EMR documentation upgrade and the Siratech priorities
+  (`research/siratech_review.md`) wait for the user's go-ahead. New menus granted once on upgrade (`upgrade_steps`): Rosters & Attendance (HR editors, nurse managers, leave approvers),
+  Self Check-in Kiosk (whoever creates encounters).
+- **Review fixes (user's list, same session):** `icu.end` / `nicu.end` read `admissions.bed_id`, which doesn't exist –
+  a transfer to another hospital could fail before the ambulance request; now the bed comes from `ipd.ADM_SQL` (the
+  main bed stay). `nphies.build_for_preauth` selected `ot_request_procedures.service_name` – the column is `name`.
+  `einvoice.fatoora_submit` called `abort` without importing it. Tests `test_icu_nicu_transfer_out_creates_transport_request`,
+  `test_nphies_surgical_preauth_bundle_and_missing_einvoice_404`; ICU / NICU / NPHIES / e-invoice / ambulance tests 23 passed.
+- **Upgrade grant:** new table `upgrade_steps`; step `grant_hr_attendance_kiosk` (test `test_upgrade_grants_attendance_and_kiosk_once`).
+- **vision.md:** eleven out-of-date module lines raised; overall ≈ 86 % (sections 90 / 87 / 86 / 87 / 83 %). 467 tests.
+
+## 96 · Session Handover — 2026-12-23 (Claude Code): vision rewritten for a multi-facility group
+
+- **Session:** Claude Code, new branch `docs/enterprise-vision` (from `main` at `749d260`); the uncommitted work of section 95 is
+  still in the working tree. Nothing committed. Documents only – no code changed, no tests run.
+- **Asked:** improve the vision for a large multi-site hospital group (Epic / Oracle Health breadth, Saudi-aligned), then
+  "Rewrite the vision".
+- **Changed:** `vision.md` – direction (one shared system, many facilities; assumes one hospital group), enterprise foundation
+  (organisation structure, data ownership, patient index, access per facility, shared services, group finance), enterprise
+  capabilities, proposed service targets, roadmap E0–E6 with exit criteria, Saudi questions to confirm. The 36 modules keep their
+  Screens / Flows / Saudi Alignment; status lines were cleaned (built items no longer listed as gaps) and each has a
+  *Multi-facility target*. Progress now has four measures; multi-site ready = 0 of 36.
+- **Findings:** no facility column in the 534 tables; MRN, encounter, clinic, ward and store names unique system-wide;
+  `nphies_settings`, `einvoice_settings`, `bb_settings` are single-row; `user_privileges` has no site.
+- **Then ("Update both"):** `ARCHITECTURE.md` (§14.3 rewritten as the multi-facility target; direction note, §2, §11a, §15) and phase
+  57d in `IMPLEMENTATION_PLAN.md` (deferred → decided, not started; constructs recounted; parts 57d-1 … 57d-6). Status lines in
+  `DATABASE.md` and `CLAUDE.md` follow. This supersedes the 57d deferral recorded in earlier sections.
+- **Then (57d-1 rules):** 25 numbered rules for the database adapter in `IMPLEMENTATION_PLAN.md` → *Phase 57d-1*. 57d-1a (rules 1–15)
+  needs no server and no dependency and can be built now; 57d-1b (16–25) needs `psycopg` and a PostgreSQL test server. Read
+  findings F1–F7 there first.
+- **Found, not fixed:** `critical.py` (raise) and `rad_safety.after_authorise` read `lastrowid` after `INSERT OR IGNORE`; when the alert
+  already exists the audit row can name another record. Rule 9 corrects it.
+- **Next:** 57d-1a when the user asks. Open: hosting, the test server, the module freeze; rules for stage E2 are not written yet.
+- **Full suite (23 Dec, sections 95 + 96):** 466 passed, 1 failed in 1 h 26 min.
+  `test_backup_db_copy_is_complete_and_restorable`: Windows refused the rename of the finished backup folder (`PermissionError`,
+  WinError 5; most likely a virus scanner or indexer holding a new file). A real nightly backup could fail the same way.
+- **Fixed:** `db.move_into_place` retries a refused rename for up to 5 seconds; used by `db.backup`, `dr.py` (bundles, manifest,
+  pull, restore) and `offsite.py`. New test `test_backup_waits_for_a_file_windows_holds_for_a_moment` (468 tests). After the fix the
+  14 backup / recovery / worker tests and the app-wide checks were run, not the full suite again.

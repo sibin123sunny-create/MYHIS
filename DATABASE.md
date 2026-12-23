@@ -39,8 +39,8 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 523 tables, 40 domains |
-| Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
+| Size today | 534 tables, 40 domains |
+| Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; not started). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
 
@@ -6441,3 +6441,21 @@ people notified at / method / count / message, `root_cause`, `actions`). `hh_aud
 patient, `ratings_json` (5 × 1–5), `nps` 0–10, `comment`, `low_score`), `pro_requests` (patient, `instrument` PHQ-9 /
 GAD-7 / PAIN, `due_on`, `status` Pending / Completed / Expired, `answers_json`, `score`, `severity`, `alert`, alert
 acknowledged by / at / `alert_action`). `merge.MOVE` covers both patient columns.
+
+### Attendance, ICU 2, dialysis follow-ups, finance follow-ups (23 Dec)
+- `hr_shift_types` (code, start / end, `break_minutes`), `hr_rosters` (user × day UNIQUE, `shift_type_id` or `is_rest`,
+  `override_reason` for a seventh working day), `hr_attendance` (user × day UNIQUE, clock in / out, `source` Self / Manual,
+  late / early / worked / overtime minutes, `ot_status` Pending / Approved / Rejected + decision), `hr_holidays` (`day` PK),
+  `hr_attendance_settings` (grace, minimum overtime, Ramadan dates). `hr_profiles.religion` (Muslim → Ramadan 6 h / 36 h).
+- `icu_infusions` (episode, drug, strength amount / unit / volume, dose + unit, `rate_ml_h`, above-maximum reason, start /
+  stop, `stop_reason` incl. *Dose changed*), `icu_stemi` (episode UNIQUE; door, ECG, balloon, needle times).
+  `icu_episodes.unit` ICU / CCU / PICU; `icu_obs.rhythm`, `chest_pain`.
+- `dialysis_patients.modality` HD / PD; `dialysis_pd_prescriptions` (CAPD / APD, exchanges, fill, dextrose, signed by a
+  doctor; one active), `dialysis_pd_logs` (dp × day UNIQUE, exchanges, UF, weight, effluent, exit site, `source` Unit /
+  Patient, `alert`, review by / at / action).
+- `hr_eos_provisions` (period UNIQUE, opening / closing liability, awards paid, expense, Draft / Approved, preparer ≠
+  approver) + `hr_eos_provision_lines` (per employee years, wage, liability); `gl_budgets` (period × account × cost centre
+  – `cost_centre_key` generated – UNIQUE, amount).
+- `upgrade_steps` (`step` PK, `done_at`): one-time upgrade steps already run – `grant_hr_attendance_kiosk` gave Rosters &
+  Attendance to HR file editors / nurse managers (view, edit) and leave approvers (view, approve), and the kiosk to whoever
+  creates encounters.

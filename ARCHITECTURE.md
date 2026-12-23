@@ -29,9 +29,13 @@ Visual and UX rules come from `DESIGN.md`. This document covers everything under
 The guiding rule: **one deployable application, one database, server-rendered pages.** That is enough for a
 single hospital on a LAN. Add a component only when a measured need appears, and only the step listed in §14.
 
+**Direction (23 Dec 2026):** one hospital group with many facilities on one shared system and one PostgreSQL database
+(`vision.md`, §14.3 below). The guiding rule stays; the database and the hosting change. Unless a section says *target*, this
+document describes what runs **today**: one hospital on SQLite.
+
 ---
 
-## 1. Context and constraints
+## 1. Context and constraints (today)
 
 | Constraint | Consequence for the architecture |
 |---|---|
@@ -69,7 +73,8 @@ what it replaces, its licence and how it is maintained. Prefer the standard libr
 - **SPA framework / bundler** — adds a build pipeline and a second application to maintain; server-rendered pages
   meet `DESIGN.md`.
 - **ORM** — the schema is simple SQL; hand-written parameterised queries are easier to read and tune.
-- **Microservices, message brokers, caches** — one hospital does not produce the load that would justify them.
+- **Microservices, message brokers, caches** — neither one hospital nor the planned group justifies them; the
+  multi-facility target (§14.3) keeps the modular monolith.
 - **Cloud-only services** — the system must work when the internet is down.
 
 ---
@@ -427,8 +432,8 @@ Secrets never go in git, logs, chat or the database dump shared for support.
   generations and restores the newest good one into a runnable folder.
 - **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
   `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
-- **PostgreSQL (57d):** deferred; SQLite with WAL plus the recovery bundles meets the need until scale, automatic
-  switch-over or hosting policy requires a database server.
+- **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); not
+  started. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
 
 ## 12. Error handling and logging
 
@@ -492,15 +497,44 @@ Secrets never go in git, logs, chat or the database dump shared for support.
   newest 14) nightly via Task Scheduler / cron and before each release; copied off the server, encrypted;
   restore tested monthly. Steps in `README.md`.
 
-### 14.3 Scaling path (only when measured)
+### 14.3 Multi-facility target and scaling path
+
+**Decision (23 Dec 2026):** all facilities of one hospital group share **one application and one PostgreSQL database**. This
+replaces the earlier position (*one installation per hospital first*). Unrelated hospitals are not mixed in one database: each
+gets its own installation. Nothing below is built yet; the stages are those of `vision.md` §6.
+
+| Topic | Today | Target |
+|---|---|---|
+| Database | SQLite, one file | PostgreSQL with a streaming standby and automatic switch-over (57d, E1) |
+| Application | One process, several threads | The same monolith, several processes on two or more servers behind the proxy (E1) |
+| Facility | Not modelled | Group → legal entity → facility; facility-owned rows carry `facility_id`, shared rows don't (E2) |
+| Patient | `patients.mrn` unique | One enterprise identity with linked facility MRNs (E2) |
+| Privileges | `user_privileges` (user, menu, action) | The same, per facility; checked on the server for every route and record (E2) |
+| Numbers and names | Unique in the whole system | Unique per facility or legal entity (E2) |
+| Settings | One row (`nphies_settings`, `einvoice_settings`, `bb_settings`, …) | One row per facility or legal entity, with group defaults (E2) |
+| Uploads | Local folder | Storage shared by every application server, copied to the second site (E1) |
+| Sign-in | Password and two-step sign-in | Single sign-on added (E2) |
+| Network loss | Works on the hospital LAN | Two independent links per site; downtime summary and paper forms at each facility; back-entry (E2) |
+| Hosting | One server on the LAN | Two data centres in the Kingdom (E1) |
+
+**Rules for the target**
+
+1. Facility scoping is applied in one place in the data layer, not repeated by hand in each view. A test checks that every
+   facility-owned table is scoped.
+2. Before adding `facility_id`, each table is classified as *shared*, *facility-owned* or *default with override*
+   (`vision.md` §3.2) and recorded in `DATABASE.md`.
+3. A shared record seen from another facility follows the cross-facility access rules and is audited.
+4. State kept in one process must move to the database before a second process runs: the JSON rate limit
+   (`app.extensions["hms_rate"]`) is one.
+5. The audit chain writes one row after another. Load-test it early, because every facility will write to it.
+
+**Other scaling steps (only when measured)**
 
 | Signal | Step |
 |---|---|
-| Write contention ("database is locked") at peak despite WAL and short transactions | Move to PostgreSQL: same SQL, a thin connection layer, migrations ported; keep the monolith |
-| One server's CPU saturated | Several app processes behind the proxy (sessions are cookie-based, so no sticky sessions needed) |
 | Slow reports blocking clinical screens | Run heavy reports from a read replica / nightly reporting copy |
-| Background work needed (reminders, interface messages) | A single worker process reading a jobs table (`SELECT … FOR UPDATE SKIP LOCKED` on PostgreSQL) — no message broker |
-| Multiple hospitals | One installation per hospital first; a multi-tenant design only with a clear business case |
+| Background work grows | More workers on the jobs table (`SELECT … FOR UPDATE SKIP LOCKED` on PostgreSQL) — no message broker |
+| One database can't hold the group's load | Tune, then partition the largest tables; no split per facility without a new decision |
 
 Not on the path: microservices, Kubernetes, event buses. Each would cost more in operation than it would save.
 
@@ -511,7 +545,8 @@ Not on the path: microservices, Kubernetes, event buses. Each would cost more in
 | Area | MVP (now) | Future (when needed) |
 |---|---|---|
 | App | Flask modular monolith, server-rendered | Same; split large modules into packages |
-| Database | SQLite WAL, one file | PostgreSQL |
+| Database | SQLite WAL, one file | PostgreSQL (decided 23 Dec 2026, §14.3) |
+| Facilities | One hospital | Many facilities of one group in one system (§14.3) |
 | Auth | Password + session, per-menu / action privileges, lockout, optional / required TOTP two-step sign-in, idle timeout, hash-chained audit trail | QR enrolment and recovery codes, LDAP / SSO, named roles |
 | API | Internal JSON for page features | Versioned `/api/v1/`, HL7 v2, FHIR, API keys |
 | Integrations | Browser printing; ZATCA invoice XML / QR data generated (no Fatoora call yet); NPHIES FHIR R4 client built (`MockTransport` active, CHI HTTP ready); outbound HL7 v2 MLLP built | ZATCA stamp + Fatoora, live CHI NPHIES onboarding, SMS / email, PACS DICOM, inbound LIS ORU, payment gateway, national platforms (plan phase 49) |

@@ -26,7 +26,7 @@
 Plan for the remaining MVP work, derived from `CLAUDE.md` ("Not built yet"), the gaps recorded in
 `ARCHITECTURE.md`, `DATABASE.md` §12 and `API.md`, and the rules in `AGENTS.md`. No new technologies: Flask,
 SQLite, Jinja, plain JavaScript, pytest. Phases 0–58c and 59a–59d (plus the front-office outpatient flow) are written up below as built (12–13 wait for a confirmed LIS / PACS
-vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is deferred); M1 (Obstetrics / ANC OPD) is built and written up below; **what comes next is in
+vendor; 49 awaits ZATCA onboarding; 57d PostgreSQL is decided, not started); M1 (Obstetrics / ANC OPD) is built and written up below; **what comes next is in
 [Future development plan](#future-development-plan-from-14-dec-2026)** at the end (pending decisions, planned phase
 49, live CHI sandbox runs for 51, national platforms, follow-ups, roadmap modules, recommended order; see also
 [`vision.md`](vision.md) for the Saudi-aligned enterprise module catalogue).
@@ -109,7 +109,7 @@ own. Each phase lists its prerequisites; phases without a dependency between the
 | 54b | Infection control (isolation precautions, HAI log) and quality KPIs for accreditation | 1, 43, 53a, 54a |
 | 55 | Arabic / RTL: own translation layer, per-user language, mirrored layout, bilingual patient prints; 55b: messages, scripts and every module's pages (IT pages stay English) | 11 |
 | 56 | PDPL consent / retention, downtime view (56a, 56b) | 46 |
-| 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL option *deferred* (the DR setup meets the backup / recovery need) | — |
+| 57 | Platform: 57a disaster recovery (standby server), 57b job worker + hourly off-site backups, 57c HL7 v2 hand-off built; 57d PostgreSQL *decided 23 Dec 2026, not started* (first step of the multi-facility target, `vision.md` stage E1) | — |
 | 58a | Blood Bank: ISBT product & questionnaire masters, blood bag store link, donor registration, e-questionnaire & manual fill, verification, permanent/temporary blocking, physical exam | 45, 56a |
 | 58b | Blood Bank: collection (ISBT 128 DIN, bag use, labels), component separation with time limits, TTI / ABO testing (Laboratory Donor Tests or Blood Bank entry) with the reactive decision (block donor / repeat test), release by a second person, two-person manual release, blood stock, expiry and discard | 58a |
 | 58c | Blood Bank: blood requests (EMR, OT), patient sample, group and antibody screen, compatibility rules, cross-match and reservation (58c-1); issue, bedside two-person check, transfusion monitoring, reactions, returns, charging (58c-2) | 58b, 37–41 |
@@ -2534,39 +2534,175 @@ instruments** found in a physical set (operational check at inspection / packing
 
 ---
 
-## Phase 57d — PostgreSQL option — deferred (inventory only)
+## Phase 57d — PostgreSQL — decided, not started (`vision.md` stage E1)
 
-**Deferred (15 Dec 2026, agreed with the user):** 57a–57c meet the backup and recovery need (standby restore, hourly
-verified off-site copies; data loss up to one bundle interval, switch-over by a person in about 15–30 minutes).
-PostgreSQL is taken up only when scale (many concurrent writers or several application servers), zero-downtime
-automatic switch-over, or the hosting provider / IT policy requires it.
+**Decided (23 Dec 2026, by the user):** Ḥayāh becomes one shared system for many facilities of one hospital group
+(`vision.md`, `ARCHITECTURE.md` §14.3). Many sites writing at once and automatic switch-over need PostgreSQL, so it
+**replaces** SQLite in production instead of being an option beside it.
 
-**Goal:** PostgreSQL as an alternative database, with streaming replication to a standby (data loss measured in
-seconds instead of the bundle interval) and room for more concurrent users.
+**History:** deferred on 15 Dec 2026, agreed with the user, because 57a–57c met the backup and recovery need of one hospital
+(standby restore, hourly verified off-site copies; switch-over by a person in about 15–30 minutes). It was to be taken up when
+scale, automatic switch-over or hosting policy required it; the multi-facility direction now does.
 
-**Not started in code, on purpose:** it needs a new dependency (`psycopg`, the project has added none so far), a
-PostgreSQL server to test against (none on the development machine), and the hosting decision. Inventory of what
-the port touches (15 Dec 2026, `hms/*.py` + `schema.sql`, approximate):
+**Goal:** PostgreSQL with streaming replication to a standby and automatic switch-over, sized for all facilities. Proposed
+targets are in `vision.md` §5.
 
-| SQLite construct | Count | PostgreSQL |
-|---|---|---|
-| `.execute(` calls (all `?` placeholders) | ~2,200 | adapter converts `?` → `%s` (or psycopg's `qmark` style) |
-| `datetime('now', 'localtime')` / `date('now', …)` | ~226 / ~27 | a `now_local()` SQL function (hospital time zone), `CURRENT_DATE` |
-| `INSERT OR IGNORE` | ~93 | `INSERT … ON CONFLICT DO NOTHING` |
-| `cursor.lastrowid` | ~144 | `RETURNING id` |
-| `INTEGER PRIMARY KEY AUTOINCREMENT` | ~178 | `GENERATED BY DEFAULT AS IDENTITY` |
-| `PRAGMA` / `sqlite_master` (migrations, checks) | ~35 / ~43 | `information_schema` / `pg_catalog` |
-| `strftime(` / `julianday(` / `group_concat` in SQL | some of ~103 / 8 / 7 | `to_char`, date arithmetic, `string_agg` |
-| `BEGIN IMMEDIATE` (write lock before read) | 4 | `SERIALIZABLE` transactions or advisory / row locks |
-| Triggers with `RAISE(ABORT …)` (audit chain, e-invoices) | 4 | PL/pgSQL trigger functions |
-| `executescript(schema.sql)`, `EXTRA_COLUMNS` / `_rebuild_for` migrations | – | a migration runner per dialect |
-| Text comparison (`LIKE` is case-insensitive in SQLite) | many | `ILIKE` / `lower()` |
+**Needed before coding**
 
-**Proposed approach (when decided):** a thin `db` adapter (placeholders, `RETURNING`, the time function, upsert),
-SQL rewritten module by module behind the existing tests run against both engines (`HMS_DATABASE_URL`), a one-off
-copy tool SQLite → PostgreSQL with row counts and the audit-chain verify, then streaming replication + the existing
-bundles for code / uploads. Until then: SQLite with hourly bundles (57a / 57b); near-continuous copies would need an
-external WAL-shipping tool (e.g. Litestream) – also a dependency decision.
+| Item | Who |
+|---|---|
+| Hosting in the Kingdom, and the second data centre | Group / IT |
+| A PostgreSQL server for development and tests (none on the development machine) | IT |
+| PostgreSQL version, and `psycopg` as a new dependency (written reason, licence, maintenance – `ARCHITECTURE.md` §2) | Project |
+| A freeze on new departmental modules while the SQL is ported (safety and defect fixes continue) | User |
+
+**What the port touches** (`hms` Python files + `schema.sql`; 23 Dec is a text count over all sub-packages, 15 Dec was approximate
+and may have counted fewer files):
+
+| SQLite construct | 15 Dec | 23 Dec | PostgreSQL |
+|---|---|---|---|
+| `.execute(` calls (all `?` placeholders) | ~2,200 | 5,268 | adapter converts `?` → `%s` |
+| `datetime('now', 'localtime')` / `date('now', …)` | ~226 / ~27 | 624 / 76 | a `now_local()` SQL function (hospital time zone), `CURRENT_DATE` |
+| `INSERT OR IGNORE` | ~93 | 153 | `INSERT … ON CONFLICT DO NOTHING` |
+| `cursor.lastrowid` | ~144 | 390 | `RETURNING id` |
+| `INTEGER PRIMARY KEY AUTOINCREMENT` | ~178 | 503 | `GENERATED BY DEFAULT AS IDENTITY` |
+| `PRAGMA` / `sqlite_master` (migrations, checks) | ~35 / ~43 | 41 / 59 | `information_schema` / `pg_catalog` |
+| `strftime(` (also Python) / `julianday(` / `group_concat` | ~103 / 8 / 7 | 229 / 20 / 6 | `to_char`, date arithmetic, `string_agg` |
+| `BEGIN IMMEDIATE` (write lock before read) | 4 | 5 | `SERIALIZABLE` transactions or advisory / row locks |
+| Triggers with `RAISE(ABORT …)` (audit chain, e-invoices) | 4 | 4 | PL/pgSQL trigger functions |
+| `executescript(schema.sql)`, `EXTRA_COLUMNS` / `_rebuild_for` migrations | – | – | a PostgreSQL migration runner |
+| Text comparison (`LIKE` is case-insensitive in SQLite) | many | many | `ILIKE` / `lower()` |
+| Money and quantities stored as `REAL` | many | many | `numeric` (`DATABASE.md`) |
+
+**Proposed parts** (numbered rules are written before each part is built)
+
+1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
+   57d-1b adds the PostgreSQL connection. Rules below.
+2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
+3. **57d-3 SQL port:** module by module, with the existing tests run on both engines.
+4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
+   audit chain) gets explicit locks and a test with parallel requests.
+5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
+6. **57d-6 Operation:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
+
+**Done when:** the full suite passes on PostgreSQL, copied data reconciles, and the recovery targets are met in a drill. The
+facility structure (stage E2) is planned separately and starts after this phase.
+
+**Until then:** SQLite with hourly bundles (57a / 57b) stays in production use, for one hospital per installation.
+
+### Phase 57d-1 — Database adapter: rules (planned 23 Dec 2026, not built)
+
+**Goal:** all database access goes through one module, `hms/dbapi.py`, so that the engine can change without touching the 177
+files that use the database. After 57d-1 the application still runs on SQLite exactly as before.
+
+**Two steps.** 57d-1a needs no PostgreSQL server and no new dependency. 57d-1b needs both, and is not started before the items
+under *Needed before coding* exist.
+
+**Found in the code (23 Dec 2026)** – about 5,325 `execute` / `executemany` calls, 617 of them f-strings; 390 uses of `lastrowid`; 57
+`executemany`; 8 places outside `db.py` that read `PRAGMA table_info` or `sqlite_master`. These need more than a text translation:
+
+| # | Finding | Where | Why it matters |
+|---|---|---|---|
+| F1 | `db.in_transaction` means "a **write** is open" in SQLite; in PostgreSQL a plain SELECT normally opens a transaction too | `security.chain_insert`, `security.log_view`, `dr.make_bundle` | View audits would be skipped, or audit rows never committed, without any error |
+| F2 | After a database error PostgreSQL refuses every statement until a rollback; SQLite carries on | Errors swallowed in `hl7.emit`, `contracts.check_policy`, `security.log_view` | A failed HL7 insert would make the registration it belongs to fail; a failed eligibility check would lose its result |
+| F3 | Every POST takes the single write lock before its first read | `db.get_db` | Document numbers, stock, beds and the audit chain rely on it |
+| F4 | `INSERT OR IGNORE` followed by `lastrowid`: when the row already exists SQLite gives the id of an **earlier** insert | `critical.py` (raise), `rad_safety.after_authorise` | The audit row can name the wrong alert – possible today, on SQLite |
+| F5 | `SELECT last_insert_rowid()` | `obstetrics.py` (ANC visit) | SQLite only |
+| F6 | `sqlite3.IntegrityError` caught by name | `appointments.py` (2) | Another engine raises another class |
+| F7 | `IS ?` compares with NULL allowed | 7 uses in 5 files | Not valid in PostgreSQL |
+
+**Decisions**
+
+- D1. No ORM and no SQL builder: the SQL stays as written, with `?` placeholders. New code keeps writing it that way.
+- D2. PostgreSQL first reproduces SQLite's single writer with one global lock. It is safe but **not faster**; more simultaneous
+  writers come only with 57d-4.
+- D3. Dates and times stay text (`YYYY-MM-DD HH:MM:SS`, hospital local time) in the first PostgreSQL version, because the code
+  compares and cuts them as text. Real timestamp types are a later change.
+- D4. Decimal values are read as Python `float`, as today, so calculations, templates and JSON don't change.
+- D5. Left to 57d-2 / 57d-3: SQL that needs rewriting (`group_concat`, `strftime`, `julianday`, date arithmetic, `LIKE` /
+  `COLLATE NOCASE`, sums of comparisons, loose `GROUP BY`), triggers and migrations.
+
+#### 57d-1a – one door to the database (SQLite only)
+
+1. **One module.** `hms/dbapi.py` is the only file in `hms/` that imports `sqlite3`. `db.py`, `dr.py` and `appointments.py` use it.
+2. **Same connection.** On SQLite, `dbapi.connect()` returns a subclass of `sqlite3.Connection` (`factory=`) with the same row type,
+   10-second wait, foreign keys and commit behaviour. Existing calls such as `db.execute(...)` don't change.
+3. **Engine choice.** `HMS_DATABASE_URL` (environment) or `DATABASE_URL` (app config). Empty = SQLite at `DATABASE`. Any other scheme
+   stops the start with a clear message; in 57d-1a `postgresql://` answers "not available yet". It never falls back to SQLite
+   silently.
+4. **The URL is a secret.** It is never logged, flashed, shown on a page, written to the audit trail or put in a recovery bundle.
+   Error messages name only the engine and the host.
+5. **Write transaction.** `db.begin_write()` replaces every literal `BEGIN IMMEDIATE` in `hms/`. `get_db()` still calls it for each
+   POST before the first read (F3).
+6. **Meaning of `in_transaction`.** Documented as "this connection holds an open write", and tested: False after a SELECT, True
+   after an INSERT, False after commit and rollback (F1).
+7. **Savepoints.** `with db.savepoint():` undoes only its own block when it fails, then passes the error on. Code that swallows a
+   database error and carries on in the same transaction must use it: `hl7.emit`, `contracts.check_policy`, `security.log_view`
+   and the document loop in `gl_post` (which keeps its behaviour). A POST must still save when the swallowed part fails (F2). If a
+   called function commits inside the block (as an NPHIES check may), that call is moved out of the block or its commit removed
+   first.
+8. **Errors.** `dbapi.IntegrityError`, `dbapi.OperationalError` and `dbapi.Error` are the only names caught outside `dbapi.py` (F6).
+   After an `IntegrityError` the code rolls back or is inside a savepoint before its next statement.
+9. **New row id.** `.lastrowid` stays and is used only on a single-row INSERT that always inserts. It is refused by a source check
+   on `INSERT OR IGNORE` / `ON CONFLICT`; those callers check `rowcount`, then read the id by the unique key. `critical.py` and
+   `rad_safety.py` are corrected: an existing alert is found, and no second "raise" is audited (F4). `obstetrics.py` uses
+   `.lastrowid` (F5).
+10. **Looking at the schema.** `dbapi.table_exists(db, name)`, `dbapi.columns(db, table)` and `dbapi.integrity_problem(db)` replace
+    `PRAGMA table_info`, `sqlite_master` and `PRAGMA integrity_check` outside `db.py` and `dbapi.py`. Table names are checked against
+    `[a-z_][a-z0-9_]*`. The stored-SQL check in `assets.py` moves into `db.migrate()`.
+11. **NULL-safe comparison.** The 7 `IS ?` become `IS NOT DISTINCT FROM ?`, which both engines accept (SQLite 3.39 or later). The
+    start stops with a message on an older SQLite library.
+12. **Translator.** `dbapi.to_postgres(sql)` is a pure function, tested on text and not used on SQLite:
+    - `?` → `%s`, but never inside quotes, quoted names or comments; every literal `%` → `%%`;
+    - `INSERT OR IGNORE INTO …` → `INSERT INTO … ON CONFLICT DO NOTHING`;
+    - `datetime('now', 'localtime')` and `date('now', 'localtime')` without further modifiers → `now_local()` and `today_local()`
+      (created in 57d-2, in the hospital's time zone, never the database server's);
+    - anything it knows it can't translate raises `UntranslatedSQL` naming the construct. It never passes such SQL on unchanged.
+13. **Statement list for 57d-3.** A test option writes every distinct SQL text used by the suite, with file and line, to
+    `.pytest_cache/`. Texts only, never parameter values. The report counts how many the translator accepts and groups the rest by
+    construct; this is the work list for 57d-3.
+14. **No new coupling.** A source test fails on `sqlite3`, `PRAGMA`, `sqlite_master`, `BEGIN IMMEDIATE` or `last_insert_rowid` in any
+    `hms/` file other than `dbapi.py` and `db.py`. Comments and docstrings are ignored.
+15. **No change for users.** No screen, route, privilege, table or message changes, except the audit correction in rule 9.
+
+**Tests (one per rule, names `test_dbapi_<rule>_*`):** SQLite connection settings and rows; engine choice and refusal; URL never in a
+log or error page; `in_transaction`; a registration that survives a failing HL7 insert, and an eligibility error that is still stored on the policy; savepoint
+undo; double booking still refused; a second authorisation of a critical result audits once with the right alert; schema helpers
+refuse a bad table name; NULL-safe comparison; translator cases (quotes, comments, `%`, a `?` inside text, multi-line, f-string
+results, already with `ON CONFLICT`); source check. Existing tests that open the file with `sqlite3` may stay: they check the SQLite
+file itself.
+
+**Done when:** the **full** suite passes on SQLite, the statement report exists, and the suite is not more than 5 % slower than the
+run before the change on the same machine.
+
+#### 57d-1b – PostgreSQL connection (needs the test server and `psycopg`)
+
+16. **Dependency.** `psycopg` 3 is added with its reason, licence and maintenance in `ARCHITECTURE.md` §2. It is imported only when the
+    engine is PostgreSQL, so a SQLite installation doesn't need it.
+17. **Same transaction behaviour.** The connection runs in autocommit; the adapter sends `BEGIN` itself on `begin_write()` or before
+    the first writing statement (also a `WITH` that writes). A page that only reads holds no transaction, and `in_transaction` keeps
+    the meaning of rule 6.
+18. **Single writer (D2).** Starting a write takes one transaction-level advisory lock, waits at most 10 seconds and then gives the
+    same "try again" outcome as SQLite. The lock ends with commit or rollback, also when the connection drops.
+19. **Same rows.** Rows work by position, by name (any letter case), with `keys()`, `len()`, iteration and `dict(row)`, and have no
+    `.get`, so a mistake shows on both engines.
+20. **Same values.** Text dates stay `str`, decimals become `float`, whole numbers `int`. The audit-chain hash of the same row is
+    identical on both engines.
+21. **Row ids.** For an INSERT into a table with an `id` column the adapter adds `RETURNING id` and fills `.lastrowid`. Which tables
+    have one is read once from the database.
+22. **Percent signs.** Statements with and without parameters take the same path, so `LIKE 'A%'` works in both.
+23. **Secure connection.** Except on localhost, TLS with certificate check is required. The application's database user can't create
+    roles or databases, and isn't a superuser.
+24. **Backup and recovery.** `backup-db` and the recovery bundles refuse on PostgreSQL with a clear message until 57d-6. PostgreSQL
+    can't be used in production before then.
+25. **Tests.** The `dbapi` tests run on both engines when `HMS_TEST_DATABASE_URL` is set; without it the PostgreSQL ones are reported
+    as skipped. Each test uses its own schema, removed afterwards. They refuse a database whose name doesn't end in `_test`.
+
+**Done when:** the adapter tests pass on both engines, including two simultaneous writers that must not interleave, and the SQLite
+suite still passes.
+
+**Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
+(stage E2).
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 
@@ -3665,7 +3801,7 @@ Apple Pay / STC Pay. This block records the user's requirements against what the
 
 ## Future development plan (from 14 Dec 2026)
 
-Phases 0–58c, 59a–59d, M1 (ANC OPD) and M2 (antenatal risk, investigations, overdue visits) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is deferred). The plan below continues from the Saudi
+Phases 0–58c, 59a–59d, M1 (ANC OPD) and M2 (antenatal risk, investigations, overdue visits) are built (CSSD complete; phases 12–13 wait for a confirmed LIS / PACS vendor; phase 49 awaits ZATCA onboarding; phase 51 runs on `MockTransport` and awaits CHI sandbox credentials for live endpoint verification; phase 57d PostgreSQL is decided, not started). The plan below continues from the Saudi
 requirements gap analysis of 14 Dec 2026 (NPHIES / CHI, HIMSS EMRAM, national platforms, CBAHI / MOH, PDPL / NCA ECC /
 ZATCA, Arabic and technical requirements), whose agreed steps 1–4 are phases 45–48 (with phase 50 NPHIES foundation now built). Numbers are planned, not promised:
 renumber freely, and write each phase up in full (goal, tasks, files, DB, tests, done when) when it starts.
@@ -3696,7 +3832,7 @@ renumber freely, and write each phase up in full (goal, tasks, files, DB, tests,
 | 54 | Quality and safety (CBAHI): incident reporting (anonymous option, severity, investigation, actions, closure), infection-control basics (isolation flag on the patient / bed, HAI log), KPI list for accreditation evidence | — | — |
 | 55 | Arabic / RTL *(built — see Phase 55 and 55b above: every module's pages, messages and scripts; IT pages stay English)*: own translation layer, `dir="rtl"` layouts, bilingual patient-facing prints (invoice, discharge summary, prescription, consents, wristband), per-user language | 11 | Arabic translations reviewed by the hospital |
 | 56 | PDPL and continuity *(built – 56a privacy notice, consents, data export; 56b retention, downtime view; see above)*: patient privacy notice / consent record, purpose and retention schedule with a purge / anonymise job, data-subject access export, a read-only downtime view (allergies, active medicines, problems, recent results) and a downtime export | 46 | Retention periods from the hospital |
-| 57 | Platform *(57a–57c built – disaster recovery, job worker with off-site backups, HL7 v2 hand-off; 57d PostgreSQL deferred, see above)*: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
+| 57 | Platform *(57a–57c built – disaster recovery, job worker with off-site backups, HL7 v2 hand-off; 57d PostgreSQL decided 23 Dec 2026, not started, see above)*: PostgreSQL option with a migration path, replication / DR runbook, background job worker (outgoing messages, Fatoora / NPHIES retries, reminders), integration engine hand-off (e.g. Mirth Connect) for HL7 v2 (ADT, ORM / OML, ORU, SIU, MDM, DFT) and DICOM / IHE | — | Hosting decision |
 
 **National platforms** (one phase each, once the agreement and credentials exist): Yaqeen / Absher identity check from
 registration (phase 45 numbers), SCFHS licence verification and renewal sync (phase 45 licences), Wasfaty
@@ -3730,7 +3866,7 @@ and SMS / WhatsApp reminders · Telemedicine · HR / payroll · Finance (general
 
 1. **Now, by the hospital:** settle the decisions above (VAT pricing, libraries) and start ZATCA and CHI onboarding;
    obtain the licensed code lists.
-2. **Next development:** paused by the user on 21 Dec evening; resumed only on explicit requests. The front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was built (16 Dec); M1 ANC OPD (17 Dec), M2–M4 maternity and N1–N2 NICU (20 Dec), dietary, dialysis and D1–D3 (21 Dec), then AMB-1 fleet register / readiness checks (21 Dec) were built. Next on the user's list: the five reported defects (HR Exit settlement loans, Corporate Billing cancelled bills, Revenue Reports advance cash flow, Card Reconciliation terminal totals, Payroll joining-date proration), then the remaining Ambulance slices or another Track C module. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is deferred until scale, automatic switch-over or hosting policy calls for it.
+2. **Next development:** paused by the user on 21 Dec evening; resumed only on explicit requests. The front-office flow part (nurse token call, nurse allergy / social-history intake, structured follow-up, doctor-completed queue, pharmacy prescription print, mobile input check) was built (16 Dec); M1 ANC OPD (17 Dec), M2–M4 maternity and N1–N2 NICU (20 Dec), dietary, dialysis and D1–D3 (21 Dec), then AMB-1 fleet register / readiness checks (21 Dec) were built. Next on the user's list: the five reported defects (HR Exit settlement loans, Corporate Billing cancelled bills, Revenue Reports advance cash flow, Card Reconciliation terminal totals, Payroll joining-date proration), then the remaining Ambulance slices or another Track C module. 55b is built (16 Dec: form validation messages, problem-check helpers and warning lists added to the coverage check and translated – 412 texts –, and a whole-app Arabic sweep fixed the interface text still in English; what stays English is data – master records, dropdown values, seeded texts – for the 55b follow-up, and the IT pages); 57d PostgreSQL is decided (23 Dec 2026) as the first build step of the multi-facility target, not started.
 3. **When onboarding completes:** phase 49 (ZATCA stamp & Fatoora) and live CHI sandbox verification for 51.
 4. **Alongside, as the hospital prioritises:** Track B items and Track C modules (blood bank and CSSD pair naturally
    with OT).
