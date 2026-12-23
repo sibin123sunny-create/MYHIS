@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ b.breach_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Data breach") }} <span class="mono">{{ b.breach_no }}</span></h1>
+<p class="muted">{{ tr(b.status) }} · {{ tr("Discovered") }} {{ b.discovered_at[:16] }} · {{ tr("SDAIA deadline") }} {{ deadline.strftime('%Y-%m-%d %H:%M') }}{% for s in state %} · <strong>{{ tr(s) }}</strong>{% endfor %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('gov.breaches') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><p>{{ b.description }}</p><p class="muted small">{{ b.categories }}{% if b.subjects_estimate %} · {{ tr("about %(n)s people", n=b.subjects_estimate) }}{% endif %}{% if b.reporter %} · {{ b.reporter }}{% endif %}</p>
+{% if b.risk %}<p>{{ tr("Risk") }}: <strong>{{ tr(b.risk) }}</strong> ({{ tr(b.likelihood) }} × {{ tr(b.severity) }}) – {{ b.assessment }}</p>{% endif %}
+{% if b.sdaia_at %}<p>{{ tr("SDAIA notified") }} {{ b.sdaia_at[:16] }} – {{ b.sdaia_ref }}{% if b.late_reason %} ({{ tr("late") }}: {{ b.late_reason }}){% endif %}</p>{% endif %}
+{% if b.subjects_notified_at %}<p>{{ tr("People notified") }} {{ b.subjects_notified_at[:16] }} – {{ tr(b.subjects_method) }}, {{ b.subjects_count }}</p>{% endif %}
+{% if b.status == 'Closed' %}<p>{{ tr("Root cause") }}: {{ b.root_cause }}<br>{{ tr("Corrective actions") }}: {{ b.actions }}</p>{% endif %}</section>
+{% if b.status != 'Closed' and can('privacy_breaches','edit') %}
+<section class="card"><h2>{{ tr("Risk assessment") }}</h2><form method="post" action="{{ url_for('gov.breach_step', bid=b.id, step='assess') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld"><label>{{ tr("Likelihood of harm") }}</label><select name="likelihood">{% for l in levels %}<option value="{{ l }}" {% if b.likelihood == l %}selected{% endif %}>{{ tr(l) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Severity of harm") }}</label><select name="severity">{% for l in levels %}<option value="{{ l }}" {% if b.severity == l %}selected{% endif %}>{{ tr(l) }}</option>{% endfor %}</select></div>
+<div class="fld"><label><input type="checkbox" name="contained" value="1" {% if b.contained %}checked{% endif %}> {{ tr("Contained") }}</label></div>
+<div class="fld span2"><label>{{ tr("Assessment") }}</label><input name="assessment" maxlength="1000" value="{{ b.assessment or '' }}"></div></div>
+<div class="form-actions"><button class="btn">{{ tr("Save assessment") }}</button></div></form></section>
+{% if b.notifiable and not b.sdaia_at %}<section class="card"><h2>{{ tr("Notify SDAIA") }}</h2><form method="post" action="{{ url_for('gov.breach_step', bid=b.id, step='sdaia') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="checks">{% for c in contents %}<label><input type="checkbox" name="c_{{ loop.index0 }}" value="1"> {{ tr(c) }}</label>{% endfor %}</div>
+<input name="sdaia_ref" maxlength="80" placeholder="{{ tr('SDAIA reference') }}"><input name="late_reason" maxlength="500" placeholder="{{ tr('Reason, if after 72 hours') }}"><button class="btn primary">{{ tr("Record SDAIA notification") }}</button></form></section>{% endif %}
+{% if b.notifiable and not b.subjects_notified_at %}<section class="card"><h2>{{ tr("Notify the people affected") }}</h2>{% if b.notifiable %}<p class="muted small">{{ tr("Required when the breach may harm the people affected.") }}</p>{% endif %}
+<form method="post" action="{{ url_for('gov.breach_step', bid=b.id, step='subjects') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="method">{% for m in methods %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select><input type="number" name="notified_count" min="1" placeholder="{{ tr('How many') }}">
+<input name="message" maxlength="1000" placeholder="{{ tr('Message sent') }}"><button class="btn">{{ tr("Record notification") }}</button></form></section>{% endif %}
+{% if b.status == 'Assessed' %}<section class="card"><h2>{{ tr("Close") }}</h2><form method="post" action="{{ url_for('gov.breach_step', bid=b.id, step='close') }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label><input type="checkbox" name="contained" value="1" {% if b.contained %}checked{% endif %}> {{ tr("Contained") }}</label>
+<input name="root_cause" maxlength="1000" placeholder="{{ tr('Root cause') }}"><input name="actions" maxlength="1000" placeholder="{{ tr('Corrective actions') }}"><button class="btn">{{ tr("Close breach") }}</button></form></section>{% endif %}
+{% endif %}
+{% endblock %}

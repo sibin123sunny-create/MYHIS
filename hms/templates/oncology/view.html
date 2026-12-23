@@ -3,7 +3,7 @@
 {% block content %}
 <div class="head"><div><h1>{{ e.patient_name }} <span class="mono muted">{{ e.mrn }}</span> <span class="badge">{{ tr(e.status) }}</span></h1>
   <p class="muted">{{ e.primary_site }}{% if e.histology %} · {{ e.histology }}{% endif %}{% if e.icdo_topography %} · ICD-O-3 {{ e.icdo_topography }} / {{ e.icdo_morphology }}{% endif %}{% if e.stage_group %} · {{ tr("Stage") }} {{ e.stage_group }}{% endif %}{% if e.intent %} · {{ tr(e.intent) }}{% endif %}</p></div>
-  <div class="actions">{% if can('oncology', 'print') %}<a class="btn ghost" href="{{ url_for('onc.print_summary', eid=e.id) }}" target="_blank">{{ tr("Treatment summary") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('oncx.rt', eid=e.id) }}">{{ tr("Radiotherapy") }}</a><a class="btn" href="{{ url_for('oncx.followup', eid=e.id) }}">{{ tr("Follow-up") }}</a>{% if can('oncology', 'print') %}<a class="btn ghost" href="{{ url_for('onc.print_summary', eid=e.id) }}" target="_blank">{{ tr("Treatment summary") }}</a>{% endif %}<a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div></div>
 {% if cums %}<section class="card"><h2>{{ tr("Cumulative doses") }}</h2>{% for k, v in cums.items() %}<p class="small {{ 'warn' if v.value > 0.8 * v.limit }}">{{ k }}: {{ v.value }} {{ v.unit }} · {{ tr("lifetime limit %(n)s", n=v.limit) }}</p>{% endfor %}</section>{% endif %}
 <section class="card" id="staging"><h2>{{ tr("Staging and status") }}</h2>
   {% if can('oncology', 'edit') %}<form method="post" action="{{ url_for('onc.staging', eid=e.id) }}" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">

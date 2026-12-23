@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Safety & dose") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Safety & dose") }}</h1><p class="muted">{{ o.service_name }} – {{ o.patient_name }} <span class="mono">{{ o.mrn }}</span> · {{ tr(needs.modality) }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('radiology.worklist') }}">{{ tr("Worklist") }}</a></div></div>
+<section class="card"><h2>{{ tr("Safety screening") }}</h2>
+{% if s %}
+<dl class="kv"><dt>{{ tr("Pregnancy") }}</dt><dd>{{ tr(s.pregnancy) }}{% if s.lmp %} ({{ tr("LMP") }} {{ s.lmp }}){% endif %}</dd>
+<dt>{{ tr("Contrast") }}</dt><dd>{{ tr("Yes") if s.contrast else tr("No") }}{% if s.contrast %} – eGFR {{ s.egfr }}{% if s.contrast_reaction %} – {{ tr("previous reaction") }}{% endif %}{% if s.metformin %} – {{ tr("on metformin") }}{% endif %}{% endif %}</dd>
+{% if needs.mri %}<dt>{{ tr("MRI implant") }}</dt><dd>{{ tr("Yes") if s.mri_implant else tr("No") }}{% if s.mri_implant %} – {{ tr("MR conditional confirmed") if s.mri_conditional else tr("not confirmed: MRI blocked") }}{% endif %}</dd>{% endif %}
+{% if s.approved_at %}<dt>{{ tr("Radiologist approval") }}</dt><dd>{{ s.approved_at[:16] }} – {{ s.justification }}</dd>{% endif %}</dl>
+{% if o.work_status in (none, 'Acknowledged', 'Arrived') and can('rad_worklist','edit') %}<p><a href="{{ url_for('radx.screen', oid=o.id, redo=1) }}">{{ tr("Change the screening") }}</a></p>{% endif %}
+{% if reasons and not s.approved_by %}<div class="flash warning">{{ tr("Radiologist approval needed") }}: {% for r in reasons %}{{ tr(r) }}{% if not loop.last %}; {% endif %}{% endfor %}</div>
+{% if may_approve %}<form method="post" action="{{ url_for('radx.approve', oid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="justification" maxlength="500" placeholder="{{ tr('Justification') }}"><button class="btn small primary">{{ tr("Approve the exam") }}</button></form>{% endif %}{% endif %}
+{% endif %}
+{% if (not s or redo) and can('rad_worklist','edit') %}
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+{% if s %}<div class="fld span2"><label>{{ tr("Reason for changing the screening") }}</label><input name="redo_reason" maxlength="300" required></div>{% endif %}
+{% if needs.pregnancy %}<div class="fld"><label>{{ tr("Pregnancy") }}</label><select name="pregnancy" required><option value="">{{ tr("Select") }}</option>{% for p in pregnancy[:3] %}<option value="{{ p }}">{{ tr(p) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("LMP") }}</label><input type="date" name="lmp"></div>{% endif %}
+<div class="fld"><label><input type="checkbox" name="contrast" value="1"> {{ tr("Contrast will be given") }}</label></div>
+<div class="fld"><label>eGFR</label><input name="egfr" inputmode="decimal"><label><input type="checkbox" name="egfr_unavailable" value="1"> {{ tr("No eGFR result available") }}</label></div>
+<div class="fld"><label><input type="checkbox" name="contrast_reaction" value="1"> {{ tr("Previous reaction to contrast") }}</label></div>
+<div class="fld"><label><input type="checkbox" name="metformin" value="1"> {{ tr("Takes metformin") }}</label></div>
+{% if needs.mri %}<div class="fld"><label>{{ tr("Implant, pacemaker or metal fragment") }}</label><select name="mri_implant" required><option value="">{{ tr("Select") }}</option><option value="0">{{ tr("No") }}</option><option value="1">{{ tr("Yes") }}</option></select></div>
+<div class="fld"><label><input type="checkbox" name="mri_conditional" value="1"> {{ tr("Implant confirmed MR conditional") }}</label></div>{% endif %}
+<div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Save screening") }}</button></div></form>
+{% elif not s %}<p class="muted">{{ tr("Not screened yet.") }}</p>{% endif %}
+</section>
+{% if needs.modality in ('CT', 'X-ray', 'Fluoroscopy', 'Nuclear medicine', 'Mammography') and can('rad_worklist','edit') %}
+<section class="card"><h2>{{ tr("Radiation dose") }}</h2>
+<form method="post" action="{{ url_for('radx.dose', oid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="value" inputmode="decimal" placeholder="{{ tr('Dose value') }}">{% if needs.modality == 'CT' %}<input name="ctdivol" inputmode="decimal" placeholder="CTDIvol (mGy)">{% endif %}
+<input name="justification" maxlength="300" placeholder="{{ tr('Justification (above the reference level)') }}"><button class="btn small">{{ tr("Save dose") }}</button></form></section>{% endif %}
+{% endblock %}

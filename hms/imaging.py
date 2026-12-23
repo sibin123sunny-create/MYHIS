@@ -91,6 +91,12 @@ def make_blueprint(section):
         if step == "start" and not rid:
             flash("Choose the room / resource the service is done in.", "error")
             return back
+        if section == "Radiology" and step in ("start", "complete"):
+            from .rad_safety import complete_problem, start_problem
+            problem = start_problem(db, o) if step == "start" else complete_problem(db, o)
+            if problem:
+                flash(problem, "error")
+                return back
         sets = {"work_status": to, "resource_id": rid}
         if step == "acknowledge":
             sets.update(accession_no=o["accession_no"] or next_no(db, "service_orders", "accession_no", "ACC"),

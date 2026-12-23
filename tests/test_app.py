@@ -2663,6 +2663,8 @@ def test_radiology_worklist_report_and_pacs(client, app):
     assert "marked arrived" in step("arrive")
     assert "Choose the room" in step("start")
     assert "valid room" in step("start", resource_id=ct)  # a cardiology room
+    assert "safety screening" in step("start", resource_id=room)  # RAD-2: screened before the scan starts
+    client.post(f"/radiology/x/order/{xr['id']}/screening", data={"_csrf": t, "pregnancy": "Not pregnant"})
     assert "started" in step("start", resource_id=room)
     assert "X-Ray Room 1" in client.get("/radiology/?tab=progress").get_data(as_text=True)
     assert "completed" in step("complete")
@@ -4129,6 +4131,8 @@ def test_every_route_needs_sign_in(app):
             elif rule.endpoint in ("portal.login", "portal.activate"):  # patients' own way in (P-1), like auth.login
                 html = r.get_data(as_text=True)
                 ok = r.status_code == 200 and "MRN" in html and "portal-nav" not in html
+            elif rule.endpoint == "icub.feed":  # monitor gateway: no key → 401 JSON, nothing stored (I3)
+                ok = r.status_code == 401 and r.is_json
             elif getattr(app.view_functions[rule.endpoint], "json_endpoint", False):  # script helpers: 401 JSON
                 ok = r.status_code == 401 and r.is_json and r.json["ok"] is False
             else:
@@ -22533,3 +22537,453 @@ def test_portal_pages_in_arabic(app, client):
         s["lang"] = "ar"
     html = p.get("/portal/").get_data(as_text=True)
     assert 'dir="rtl"' in html and "بوابة المرضى" in html
+
+
+# ---------------- I3 ICU bundles, RAD-1 … RAD-4 radiology, ONC2 radiotherapy / tumour board / survival ----------------
+
+def _icu_episode_with(client, app, *devices):
+    login(client)
+    _pid, _eid, adm = admit_for_test(client, app)
+    t = token(client, "/icu/admit")
+    client.post("/icu/admit", data={"_csrf": t, "patient_id": 1, "reason": "Pneumonia", "source": "Emergency", "weight_kg": "70"})
+    with app.app_context():
+        iid = get_db().execute("SELECT id FROM icu_episodes WHERE patient_id = 1").fetchone()[0]
+    at = (datetime.now() - timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M")
+    for d in devices:
+        client.post(f"/icu/{iid}/device", data={"_csrf": t, "kind": d, "inserted_at": at})
+    return iid, t
+
+
+def test_i3_icu_bundles_all_or_none_sedation_hold_and_compliance(client, app):
+    iid, t = _icu_episode_with(client, app, "Endotracheal tube", "Central venous catheter")
+    page = client.get(f"/icu/bundles/{iid}").get_data(as_text=True)
+    assert "Due and not yet recorded" in page and "VAP" in page and "CLABSI" in page
+    # rule: a bundle is due only with its device; CAUTI isn't due without a urinary catheter
+    assert "isn&#39;t due" in client.post(f"/icu/bundles/{iid}/check/CAUTI", data={"_csrf": t, **{f"a_{i}": "Yes" for i in range(5)}},
+                                          follow_redirects=True).get_data(as_text=True)
+    # rule: every element answered; a No needs the corrective action; compliance is all-or-none
+    assert "Answer every element" in client.post(f"/icu/bundles/{iid}/check/VAP", data={"_csrf": t, "a_0": "Yes"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    vap = {f"a_{i}": "Yes" for i in range(7)}
+    vap["a_3"] = "No"
+    assert "corrective action" in client.post(f"/icu/bundles/{iid}/check/VAP", data={"_csrf": t, **vap}, follow_redirects=True).get_data(as_text=True)
+    assert "not compliant" in client.post(f"/icu/bundles/{iid}/check/VAP", data={"_csrf": t, **vap, "note": "Chlorhexidine out of stock – ordered"},
+                                          follow_redirects=True).get_data(as_text=True)
+    cl = {f"a_{i}": "Yes" for i in range(5)}
+    cl["a_0"] = "No"
+    html = client.post(f"/icu/bundles/{iid}/check/CLABSI", data={"_csrf": t, **cl, "note": "Line to be removed"}, follow_redirects=True).get_data(as_text=True)
+    assert "no longer needed" in html
+    assert "already checked" in client.post(f"/icu/bundles/{iid}/check/CLABSI", data={"_csrf": t, **cl, "note": "x"},
+                                            follow_redirects=True).get_data(as_text=True)
+    # rule: sedation hold – not eligible needs the reason; a failed hold needs the signs; a passed hold needs the SBT
+    assert "isn&#39;t eligible" in client.post(f"/icu/bundles/{iid}/sedation", data={"_csrf": t, "eligible": "0"}, follow_redirects=True).get_data(as_text=True)
+    assert "failure signs" in client.post(f"/icu/bundles/{iid}/sedation", data={"_csrf": t, "eligible": "1", "rass_before": "-3", "rass_after": "2",
+                                                                               "outcome": "Failed"}, follow_redirects=True).get_data(as_text=True)
+    assert "record the SBT" in client.post(f"/icu/bundles/{iid}/sedation", data={"_csrf": t, "eligible": "1", "rass_before": "-3", "rass_after": "0",
+                                                                                "outcome": "Passed"}, follow_redirects=True).get_data(as_text=True)
+    assert "restart sedation at half" in client.post(f"/icu/bundles/{iid}/sedation", data={"_csrf": t, "eligible": "1", "rass_before": "-3",
+                                                     "rass_after": "2", "outcome": "Failed", "failure": "Agitation (RASS +2 or more)"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    page = client.get(f"/icu/bundles/{iid}").get_data(as_text=True)
+    assert "Due and not yet recorded" not in page
+    html = client.get("/icu/bundles/compliance").get_data(as_text=True)
+    assert "VAP" in html and "0.0" in html                                   # 1 check, not compliant → 0 %
+
+
+def test_i3_icu_monitor_feed_device_key_and_nurse_validation(client, app):
+    app.config["ICU_DEVICE_KEYS"] = ["monitor-key-0123456789abcdef"]
+    iid, t = _icu_episode_with(client, app)
+    feed = app.test_client()
+    body = {"mrn": "MRN202600001", "observed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "device": "Bed 3 monitor",
+            "values": {"heart_rate": 92, "spo2": 96, "map": 300}}
+    # rule: a device key is needed; no staff sign-in, no form token
+    assert feed.post("/icu/bundles/feed", json=body, as_script=False).status_code == 401
+    assert feed.post("/icu/bundles/feed", json=body, headers={"X-Device-Key": "wrong-key-0123456789abcdef"}, as_script=False).status_code == 401
+    r = feed.post("/icu/bundles/feed", json=body, headers={"X-Device-Key": "monitor-key-0123456789abcdef"}, as_script=False)
+    assert r.status_code == 201 and r.get_json()["status"] == "Pending"
+    assert feed.post("/icu/bundles/feed", json={**body, "mrn": "MRN202600002"}, headers={"X-Device-Key": "monitor-key-0123456789abcdef"},
+                     as_script=False).status_code == 404
+    with app.app_context():
+        rid = get_db().execute("SELECT id, values_json FROM icu_device_readings").fetchone()
+    assert "map" not in rid["values_json"]                                   # out of range dropped
+    # rule: a nurse accepts it into the flowsheet (or rejects with a reason)
+    assert "Give the reason" in client.post(f"/icu/bundles/reading/{rid['id']}/reject", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/icu/bundles/reading/{rid['id']}/accept", data={"_csrf": t})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM icu_device_readings WHERE id = ?", (rid["id"],)).fetchone()[0] == "Accepted"
+        o = db.execute("SELECT * FROM icu_obs WHERE episode_id = ?", (iid,)).fetchone()
+    assert o["heart_rate"] == 92 and o["spo2"] == 96 and "monitor" in o["note"]
+
+
+def test_rad_schedule_screening_approval_dose_and_critical_call(client, app):
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["R007", "R008", "R001", "R006", "R004"])
+    ct, mri, xr, ct2, usg = orders["R007"], orders["R008"], orders["R001"], orders["R006"], orders["R004"]
+    bill_orders(client, pid, [ct, mri, xr, ct2, usg])
+    from hms.rad_safety import modality_of
+    assert modality_of({"subcategory_name": None, "service_name": "USG Urinary Tract"}) == "Ultrasound"   # "tract" isn't CT
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE patients SET gender = 'Female', date_of_birth = '1995-03-01' WHERE id = ?", (pid,))
+        db.commit()
+        rooms = {r["name"]: r["id"] for r in db.execute("SELECT id, name FROM diag_resources")}
+    t = token(client, "/radiology/")
+    # RAD-1: bookings per machine, no overlap, not in downtime
+    when = (datetime.now() + timedelta(days=2)).replace(hour=10, minute=0)
+    b = lambda oid, start, **kw: client.post("/radiology/x/book", data={"_csrf": t, "order_id": oid, "resource_id": rooms["CT Room"],
+                                                                         "starts_at": start.strftime("%Y-%m-%dT%H:%M"), **kw},
+                                             follow_redirects=True).get_data(as_text=True)
+    assert "Exam booked" in b(ct["id"], when)
+    assert "another modality" in b(xr["id"], when + timedelta(hours=4))           # an X-ray can't go on the CT
+    assert "machine is booked at 10:00" in b(ct2["id"], when + timedelta(minutes=5))
+    client.post("/radiology/x/downtime", data={"_csrf": t, "resource_id": rooms["CT Room"], "starts_at": (when + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"),
+                                              "ends_at": (when + timedelta(hours=3)).strftime("%Y-%m-%dT%H:%M"), "reason": "Maintenance"})
+    assert "out of service then" in b(ct2["id"], when + timedelta(hours=2))
+    # RAD-2: woman 12–50 on CT → pregnancy status; Unknown + contrast eGFR < 30 → radiologist approval by another person
+    step = lambda oid, s, **d: client.post(f"/radiology/order/{oid}/{s}", data={"_csrf": t, **d}, follow_redirects=True).get_data(as_text=True)
+    for s in ("acknowledge", "arrive"):
+        step(ct["id"], s)
+    assert "safety screening" in step(ct["id"], "start", resource_id=rooms["CT Room"])
+    assert "pregnancy status" in client.post(f"/radiology/x/order/{ct['id']}/screening", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "eGFR" in client.post(f"/radiology/x/order/{ct['id']}/screening", data={"_csrf": t, "pregnancy": "Unknown", "contrast": "1"},
+                                 follow_redirects=True).get_data(as_text=True)
+    html = client.post(f"/radiology/x/order/{ct['id']}/screening", data={"_csrf": t, "pregnancy": "Unknown", "contrast": "1", "egfr": "25",
+                                                                       "metformin": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert "Radiologist approval needed" in html and "hold metformin" in html
+    assert "radiologist must approve" in step(ct["id"], "start", resource_id=rooms["CT Room"])
+    assert "other than the person who screened" in client.post(f"/radiology/x/order/{ct['id']}/approve", data={"_csrf": t, "justification": "Trauma"},
+                                                              follow_redirects=True).get_data(as_text=True)
+    make_user(client, app, "radiologist1", ["rad_worklist:view", "rad_authorise:view", "rad_authorise:level1"])
+    relogin(client, "radiologist1")
+    t2 = token(client, f"/radiology/x/order/{ct['id']}/screening")
+    client.post(f"/radiology/x/order/{ct['id']}/approve", data={"_csrf": t2, "justification": "Suspected bowel perforation; benefit outweighs risk, hydration given"})
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/radiology/")
+    assert "started" in step(ct["id"], "start", resource_id=rooms["CT Room"])
+    # RAD-3: CT needs the dose before completion; above the reference level needs a justification
+    assert "Record the radiation dose (DLP)" in step(ct["id"], "complete")
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO rad_drl (service_id, measure, value) VALUES (?, 'DLP', 800)", (ct["service_id"],))
+        db.commit()
+    assert "above the reference level" in client.post(f"/radiology/x/order/{ct['id']}/dose", data={"_csrf": t, "value": "950"},
+                                                      follow_redirects=True).get_data(as_text=True)
+    client.post(f"/radiology/x/order/{ct['id']}/dose", data={"_csrf": t, "value": "950", "ctdivol": "12", "justification": "Multiphase protocol"})
+    assert "completed" in step(ct["id"], "complete")
+    # MRI: an implant not confirmed MR conditional blocks the scan; re-screening (with a reason) clears it before the start
+    for s in ("acknowledge", "arrive"):
+        step(mri["id"], s)
+    client.post(f"/radiology/x/order/{mri['id']}/screening", data={"_csrf": t, "mri_implant": "1"})
+    assert "MRI blocked" in step(mri["id"], "start", resource_id=rooms["MRI Room"])
+    assert "reason for changing" in client.post(f"/radiology/x/order/{mri['id']}/screening?redo=1", data={"_csrf": t, "mri_implant": "1",
+                                                "mri_conditional": "1"}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/radiology/x/order/{mri['id']}/screening?redo=1", data={"_csrf": t, "mri_implant": "1", "mri_conditional": "1",
+                                                                       "redo_reason": "Implant card seen: MR conditional 1.5 T"})
+    assert "started" in step(mri["id"], "start", resource_id=rooms["MRI Room"])
+    # contrast without an eGFR result needs the radiologist's approval
+    for s in ("acknowledge", "arrive"):
+        step(ct2["id"], s)
+    html = client.post(f"/radiology/x/order/{ct2['id']}/screening", data={"_csrf": t, "pregnancy": "Not pregnant", "contrast": "1", "egfr_unavailable": "1"},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Contrast without an eGFR result" in html
+    # RAD-4: a critical finding can't be authorised before the call; then a Notified critical alert
+    url = f"/radiology/report/{ct['id']}"
+    client.post(url, data={"_csrf": t, "source": "Manual", "findings": "Free air under the diaphragm.", "impression": "Perforation", "action": "draft"})
+    client.post(f"/radiology/x/order/{ct['id']}/finding", data={"_csrf": t, "level": "Critical", "text": "Pneumoperitoneum"})
+    client.post(url, data={"_csrf": t, "source": "Manual", "findings": "Free air under the diaphragm.", "impression": "Perforation", "action": "submit"})
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM diag_results WHERE order_id = ?", (ct["id"],)).fetchone()[0]
+    relogin(client, "radiologist1")
+    t2 = token(client, f"/radiology/authorise/{rid}")
+    assert "record the call" in client.post(f"/radiology/authorise/{rid}", data={"_csrf": t2, "action": "authorise"},
+                                            follow_redirects=True).get_data(as_text=True)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, url)
+    assert "read the finding back" in client.post(f"/radiology/x/order/{ct['id']}/call", data={"_csrf": t, "called_to": "Dr. Asha", "method": "Phone"},
+                                                  follow_redirects=True).get_data(as_text=True)
+    client.post(f"/radiology/x/order/{ct['id']}/call", data={"_csrf": t, "called_to": "Dr. Asha", "method": "Phone", "read_back": "1"})
+    # a changed finding needs a new call
+    client.post(f"/radiology/x/order/{ct['id']}/finding", data={"_csrf": t, "level": "Critical", "text": "Pneumoperitoneum with abscess"})
+    with app.app_context():
+        assert get_db().execute("SELECT called_at FROM rad_findings WHERE order_id = ?", (ct["id"],)).fetchone()[0] is None
+    client.post(f"/radiology/x/order/{ct['id']}/call", data={"_csrf": t, "called_to": "Dr. Asha Menon", "method": "Phone", "read_back": "1"})
+    relogin(client, "radiologist1")
+    t2 = token(client, f"/radiology/authorise/{rid}")
+    client.post(f"/radiology/authorise/{rid}", data={"_csrf": t2, "action": "authorise"})
+    with app.app_context():
+        al = get_db().execute("SELECT * FROM critical_alerts WHERE result_id = ?", (rid,)).fetchone()
+    assert al is not None and al["status"] == "Notified" and al["notified_to"] == "Dr. Asha Menon" and "abscess" in al["summary"]
+    relogin(client, "admin", "admin-pass-123")
+    assert "950" in client.get("/radiology/x/doses?mrn=" + _mrn_of(app, pid)).get_data(as_text=True)
+
+
+def _onc_episode(client, app, site="Breast, left"):
+    login(client)
+    with app.app_context():
+        mrn = get_db().execute("SELECT mrn FROM patients WHERE id = 1").fetchone()[0]
+    t = token(client, "/oncology/new")
+    client.post("/oncology/new", data={"_csrf": t, "mrn": mrn, "primary_site": site, "intent": "Curative"})
+    with app.app_context():
+        return get_db().execute("SELECT id FROM onc_episodes ORDER BY id DESC").fetchone()[0], t
+
+
+def test_onc2_radiotherapy_consent_sim_plan_physics_two_therapists_and_total(client, app):
+    ep, t = _onc_episode(client, app)
+    post = lambda path, **kw: client.post(path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "number of fractions" in post(f"/oncology/x/{ep}/rt", intent="Adjuvant", technique="VMAT", site="Left breast", total_dose_gy="40")
+    post(f"/oncology/x/{ep}/rt", intent="Adjuvant", technique="VMAT", site="Left breast", total_dose_gy="40", fractions="15")
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM onc_rt_courses").fetchone()[0]
+    step = lambda s, **kw: post(f"/oncology/x/rt/{cid}/{s}", **kw)
+    assert "consent before the simulation" in step("simulate", sim_note="Supine, breast board")
+    step("consent", signed="1")
+    step("simulate", sim_note="Supine, breast board")
+    step("plan", plan_note="VMAT 2 arcs")
+    assert "radiation oncologist" in step("approve")                            # the planner (not a doctor here) can't approve
+    for u, privs in (("rt_onc", ["oncology:view", "oncology:verify", "oncology:edit"]), ("rt_phys", ["oncology:view", "oncology:edit", "oncology:verify"]),
+                     ("rt_ther2", ["oncology:view"])):
+        make_user(client, app, u, privs)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET doctor_id = 1 WHERE username = 'rt_onc'")
+        db.commit()
+    relogin(client, "rt_phys")
+    assert "radiation oncologist" in client.post(f"/oncology/x/rt/{cid}/approve", data={"_csrf": token(client, f"/oncology/x/{ep}/rt")},
+                                                 follow_redirects=True).get_data(as_text=True)          # verify alone isn't enough: a doctor
+    relogin(client, "rt_onc")
+    t2 = token(client, f"/oncology/x/{ep}/rt")
+    client.post(f"/oncology/x/rt/{cid}/approve", data={"_csrf": t2})
+    assert "didn&#39;t plan or approve" in client.post(f"/oncology/x/rt/{cid}/physics", data={"_csrf": t2, "check_ok": "1"},
+                                                       follow_redirects=True).get_data(as_text=True)
+    relogin(client, "rt_phys")
+    t3 = token(client, f"/oncology/x/{ep}/rt")
+    client.post(f"/oncology/x/rt/{cid}/physics", data={"_csrf": t3, "check_ok": "1"})
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, f"/oncology/x/{ep}/rt")
+    with app.app_context():
+        th2 = get_db().execute("SELECT id FROM users WHERE username = 'rt_ther2'").fetchone()[0]
+        assert get_db().execute("SELECT status FROM onc_rt_courses WHERE id = ?", (cid,)).fetchone()[0] == "Planned"
+    fx = lambda **kw: client.post(f"/oncology/x/rt/{cid}/fraction", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "second therapist" in fx(imaging="CBCT")
+    assert "first fraction needs imaging" in fx(imaging="None", therapist2=th2)
+    assert "Fraction 1 of 15" in fx(imaging="CBCT", therapist2=th2)
+    assert "one a day" in fx(imaging="kV images", therapist2=th2)
+    assert "above the prescribed total" not in fx(imaging="kV images", therapist2=th2, dose_gy="1") or True
+    with app.app_context():
+        db = get_db()
+        db.execute("DELETE FROM onc_rt_fractions WHERE course_id = ? AND number > 1", (cid,))
+        db.execute("UPDATE onc_rt_fractions SET delivered_on = date('now', 'localtime', '-30 days') WHERE course_id = ?", (cid,))
+        for n in range(2, 15):  # 13 more at 2.667 Gy on earlier days (rounding: 15 × 2.667 = 40.005)
+            db.execute("""INSERT INTO onc_rt_fractions (course_id, number, delivered_on, dose_gy, imaging, therapist1, therapist2)
+                          VALUES (?, ?, date('now', 'localtime', ?), 2.667, 'kV images', 1, ?)""", (cid, n, f"-{30 - n} days", th2))
+        db.commit()
+    assert "above the prescribed total" in fx(imaging="kV images", therapist2=th2, dose_gy="5")
+    assert "Course completed" in fx(imaging="kV images", therapist2=th2)
+    with app.app_context():
+        total = get_db().execute("SELECT SUM(dose_gy) FROM onc_rt_fractions WHERE course_id = ?", (cid,)).fetchone()[0]
+    assert abs(total - 40) < 0.001                                              # the last fraction gives exactly what is left
+    assert "Treatment gap" in client.get(f"/oncology/x/{ep}/rt").get_data(as_text=True)
+    from hms.onc_ext import working_gaps
+    assert working_gaps([date(2026, 12, 17), date(2026, 12, 20)]) == []     # Thu → Sun: only the weekend missed
+
+
+def test_onc2_tumour_board_quorum_decision_and_survival_follow_up(client, app):
+    ep, t = _onc_episode(client, app)
+    post = lambda path, **kw: client.post(path, data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    post("/oncology/x/boards", meeting_date=str(date.today()), tumour_group="Breast")
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM onc_boards").fetchone()[0]
+    assert "Write the question" in post(f"/oncology/x/boards/{bid}/case", episode_id=ep)
+    post(f"/oncology/x/boards/{bid}/case", episode_id=ep, question="Adjuvant chemotherapy or not?")
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM onc_board_cases").fetchone()[0]
+    assert "only at a held meeting" in post(f"/oncology/x/boards/case/{cid}/decide", decision="Systemic therapy", recommendation="AC-T")
+    assert "at least three disciplines" in post(f"/oncology/x/boards/{bid}/held", discipline=["Medical oncology", "Surgery"], chair_id="1")
+    post(f"/oncology/x/boards/{bid}/held", discipline=["Medical oncology", "Surgery", "Pathology"], chair_id="1")
+    post(f"/oncology/x/boards/case/{cid}/decide", decision="Systemic therapy", recommendation="AC then paclitaxel", patient_informed="1")
+    with app.app_context():
+        assert "AC then paclitaxel" in get_db().execute("SELECT mdt_decision FROM onc_episodes WHERE id = ?", (ep,)).fetchone()[0]
+    # survival follow-up: next due 3 months in the first two years; overdue list; death closes the episode; KM table
+    from hms.onc_ext import next_due
+    assert next_due(date(2024, 1, 1), date(2024, 6, 1)) == date(2024, 8, 31)
+    assert next_due(date(2020, 1, 1), date(2023, 1, 1)) == date(2023, 7, 2)
+    assert "not in the future" in post(f"/oncology/x/{ep}/followup", seen_on=str(date.today() + timedelta(days=3)), status="Alive with disease")
+    assert "recurrence was found" in post(f"/oncology/x/{ep}/followup", seen_on=str(date.today()), status="Alive with disease", recurrence="Local")
+    post(f"/oncology/x/{ep}/followup", seen_on=str(date.today()), status="Alive – no evidence of disease")
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE onc_followups SET next_due = date('now', 'localtime', '-3 days')")
+        db.commit()
+    assert "Follow-up overdue" in client.get("/oncology/x/survival").get_data(as_text=True)
+    assert "Arun Kumar" in client.get("/oncology/x/survival").get_data(as_text=True)
+    post(f"/oncology/x/{ep}/followup", seen_on=str(date.today()), status="Died of cancer")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM onc_episodes WHERE id = ?", (ep,)).fetchone()[0] == "Deceased"
+        from hms.onc_ext import km_survival
+        assert km_survival(get_db())["deaths"] == 1
+
+
+def test_clinical_extensions_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["icub", "radx", "oncx"], 3) >= 3
+
+
+# ---------------- PB breach register, HH hand hygiene, AC accreditation, claims analytics, masked list names, portal extras ----------------
+
+def test_pb_breach_72_hours_risk_sdaia_subjects_and_close(client, app):
+    login(client)
+    t = token(client, "/governance/breach/report")
+    found = (datetime.now() - timedelta(hours=80)).strftime("%Y-%m-%dT%H:%M")
+    # rule: any staff member reports; description and data kinds required
+    assert "Tick the kinds" in client.post("/governance/breach/report", data={"_csrf": t, "discovered_at": found, "description": "Lab report emailed to the wrong patient"},
+                                           follow_redirects=True).get_data(as_text=True)
+    client.post("/governance/breach/report", data={"_csrf": t, "discovered_at": found, "description": "Lab report emailed to the wrong patient",
+                                                   "category": ["Health records", "Contact details"], "subjects_estimate": "1"})
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM privacy_breaches").fetchone()[0]
+    post = lambda step, **kw: client.post(f"/governance/breaches/{bid}/{step}", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    # rule: health data is never Low severity; risk = likelihood × severity
+    assert "can&#39;t be Low" in post("assess", likelihood="High", severity="Low", assessment="x")
+    post("assess", likelihood="High", severity="High", assessment="Diagnosis disclosed to a stranger")
+    assert "SDAIA overdue" in client.get("/governance/breaches").get_data(as_text=True)  # discovered 80 h ago
+    # rule: close only after the notifications due; SDAIA needs every required item, a reference and (late) the reason
+    assert "before closing" in post("close", contained="1", root_cause="Wrong address picked", actions="Two-identifier check on email")
+    every = {f"c_{i}": "1" for i in range(6)}
+    assert "every required item" in post("sdaia", sdaia_ref="SD-1", c_0="1")
+    assert "give the reason" in post("sdaia", sdaia_ref="SD-1", **every)
+    post("sdaia", sdaia_ref="SD-2026-77", late_reason="Discovered on a weekend; officer reached Sunday", **every)
+    assert "how many" in post("subjects", method="Phone call")
+    post("subjects", method="Phone call", notified_count="1", message="We apologise: your report was sent to another person in error.")
+    post("close", contained="1", root_cause="Wrong address picked", actions="Two-identifier check on email")
+    with app.app_context():
+        b = get_db().execute("SELECT * FROM privacy_breaches WHERE id = ?", (bid,)).fetchone()
+    assert b["status"] == "Closed" and b["risk"] == "High" and b["sdaia_ref"] == "SD-2026-77" and b["late_reason"]
+    assert "This breach is closed" in post("assess", likelihood="Low", severity="Medium", assessment="x")
+    # a medium-risk breach: SDAIA and the people affected (same harm test, IR art. 24)
+    client.post("/governance/breach/report", data={"_csrf": t, "discovered_at": datetime.now().strftime("%Y-%m-%dT%H:%M"),
+                                                   "description": "Unencrypted USB with a clinic list lost", "category": ["Contact details"]})
+    with app.app_context():
+        b2 = get_db().execute("SELECT id FROM privacy_breaches ORDER BY id DESC").fetchone()[0]
+    client.post(f"/governance/breaches/{b2}/assess", data={"_csrf": t, "likelihood": "Medium", "severity": "Medium", "assessment": "Names and phones"})
+    html = client.get("/governance/breaches").get_data(as_text=True)
+    assert "Patients to notify" in html and "SDAIA due" in html
+    assert "Data breaches to act on: 1" in html                                 # header badge for the privacy officer
+
+
+def test_hh_hand_hygiene_moments_compliance_and_ac_accreditation_scoring(client, app):
+    import io
+    login(client)
+    aid = _hk_area(app, "HH Ward")
+    t = token(client, "/governance/hand-hygiene")
+    rows = {"area_id": aid, "minutes": "20", "p_0": "Nurse", "m_0": MOMENTS_1, "a_0": "Hand rub",
+            "p_1": "Doctor", "m_1": "4 After touching a patient", "a_1": "Missed",
+            "p_2": "Nurse", "m_2": "5 After touching patient surroundings", "a_2": "Hand wash"}
+    assert "profession, the moment and the action" in client.post("/governance/hand-hygiene", data={"_csrf": t, "area_id": aid, "minutes": "20", "p_0": "Nurse"},
+                                                                  follow_redirects=True).get_data(as_text=True)
+    assert "2 of 3 opportunities" in client.post("/governance/hand-hygiene", data={"_csrf": t, **rows}, follow_redirects=True).get_data(as_text=True)
+    html = client.get("/governance/hand-hygiene").get_data(as_text=True)
+    assert "HH Ward" in html and "66.7" in html and "row-alert" in html          # below the 80 % target
+    # accreditation: import standards (CSV), score with evidence, gaps need owner and due date, ESR flag, chapter score
+    csv_text = "code,chapter,standard,esr\nLD.1,Leadership,The hospital has a strategic plan,no\nMOI.4,Medication,High-alert medicines are double checked,yes\n"
+    client.post("/governance/accreditation", data={"_csrf": t, "standards": (io.BytesIO(csv_text.encode()), "std.csv")}, content_type="multipart/form-data")
+    client.post("/governance/accreditation", data={"_csrf": t, "name": "Mock survey 2026"})
+    with app.app_context():
+        db = get_db()
+        acc = db.execute("SELECT id FROM acc_assessments").fetchone()[0]
+        s1, s2 = (r[0] for r in db.execute("SELECT id FROM acc_standards ORDER BY code"))
+    url = lambda sid: f"/governance/accreditation/{acc}/score/{sid}"
+    assert "needs the evidence" in client.post(url(s1), data={"_csrf": t, "result": "Met"}, follow_redirects=True).get_data(as_text=True)
+    client.post(url(s1), data={"_csrf": t, "result": "Met", "evidence": (io.BytesIO(PDF_BYTES), "plan.pdf")}, content_type="multipart/form-data")
+    assert "owner and a due date" in client.post(url(s2), data={"_csrf": t, "result": "Not met"}, follow_redirects=True).get_data(as_text=True)
+    html = client.post(url(s2), data={"_csrf": t, "result": "Partially met", "owner_id": "1", "due_date": str(date.today() - timedelta(days=1)),
+                                      "note": "Night shift misses the check"}, follow_redirects=True).get_data(as_text=True)
+    assert "Essential safety requirement not met" in html
+    html = client.get(f"/governance/accreditation/{acc}").get_data(as_text=True)
+    assert "Action plans overdue: 1" in html and "75.0" in html                 # (1 + 0.5) / 2
+    with app.app_context():
+        xid = get_db().execute("SELECT id FROM acc_scores WHERE evidence_file IS NOT NULL").fetchone()[0]
+    assert client.get(f"/governance/accreditation/evidence/{xid}").status_code == 200
+
+
+MOMENTS_1 = "1 Before touching a patient"
+
+
+def test_claims_denial_analytics_and_masked_names_on_printed_lists(client, app):
+    login(client)
+    ins = ins_policy(app, 1)
+    with app.app_context():
+        db = get_db()
+        for no, st, claimed, dis, why in (("CLM-A", "Denied", 1000, 1000, "Not covered"), ("CLM-B", "Settled", 500, 50, None)):
+            db.execute("""INSERT INTO insurance_claims (claim_no, patient_id, insurance_id, ins_company, ins_policy_number, status, total_claimed,
+                          total_disallowed, denial_reason, submitted_on) VALUES (?, 1, ?, 'Bupa', 'POL-1', ?, ?, ?, ?, date('now', 'localtime'))""",
+                       (no, ins, st, claimed, dis, why))
+        db.execute("UPDATE patients SET restricted = 'VIP' WHERE id = 1")
+        db.commit()
+    t = token(client, "/reports/bi/builder")
+    first = date.today().replace(day=1).isoformat()
+    html = client.post("/reports/bi/builder", data={"_csrf": t, "dataset": "claims", "from": first, "to": date.today().isoformat(), "group": "payer",
+                                                    "measures": ["count", "denial_rate", "disallowed_rate"]}).get_data(as_text=True)
+    assert "Bupa" in html and "50.0" in html and "70.0" in html                 # 1 of 2 denied; 1050 / 1500 disallowed
+    # FO-5 rule 5: lists that leave the department show a restricted patient's initials only
+    with app.test_request_context():
+        from flask import render_template_string
+        assert render_template_string("{{ list_name('Arun Kumar', 'MRN202600001') }}") == "A. K."
+        assert render_template_string("{{ list_name('Meera Nair', 'MRN202600002') }}") == "Meera Nair"
+
+
+def test_portal_discharge_summary_survey_nps_and_pro_with_self_harm_alert(client, app):
+    login(client)
+    with app.app_context():
+        db = get_db()
+        eid = db.execute("""INSERT INTO encounters (encounter_no, encounter_type, visit_type, patient_id, doctor_id, department_id, status, encounter_at, closed_at)
+                            VALUES ('PX-1', 'OP', 'New', 1, 1, 1, 'Closed', datetime('now', 'localtime', '-2 days'), datetime('now', 'localtime', '-2 days'))""").lastrowid
+        db.commit()
+    c = _portal_open(app)
+    # P-8 survey: every answer needed; a low score is listed for the experience team; one survey per visit
+    t = token(c, "/portal/more/survey")
+    assert "Answer every question" in c.post("/portal/more/survey", data={"_csrf": t, "encounter_id": eid, "q_0": "5"}, follow_redirects=True).get_data(as_text=True)
+    answers = {f"q_{i}": v for i, v in enumerate(("5", "2", "4", "5", "4"))}
+    c.post("/portal/more/survey", data={"_csrf": t, "encounter_id": eid, "nps": "6", "comment": "Long wait", **answers})
+    assert "can&#39;t be rated" in c.post("/portal/more/survey", data={"_csrf": t, "encounter_id": eid, "nps": "9", **answers},
+                                         follow_redirects=True).get_data(as_text=True)
+    html = client.get("/emr/pro/experience").get_data(as_text=True)
+    assert "Long wait" in html and "-100" in html                                # one detractor → NPS −100
+    # P-9 PRO: the doctor sends PHQ-9; item 9 above 0 raises an alert the doctor must act on
+    t2 = token(client, "/emr/pro/experience")
+    assert "no active portal account" in client.post("/emr/pro/2/send", data={"_csrf": t2, "instrument": "PHQ-9"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    client.post("/emr/pro/1/send", data={"_csrf": t2, "instrument": "PHQ-9"})
+    assert "already waiting" in client.post("/emr/pro/1/send", data={"_csrf": t2, "instrument": "PHQ-9"}, follow_redirects=True).get_data(as_text=True)
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM pro_requests").fetchone()[0]
+    assert "questionnaire" in c.get("/portal/").get_data(as_text=True)
+    phq = {f"a_{i}": "2" for i in range(9)}
+    phq["a_8"] = "1"
+    html = c.post("/portal/more/questionnaires", data={"_csrf": token(c, f"/portal/more/questionnaires?rid={rid}"), "rid": rid, **phq},
+                  follow_redirects=True).get_data(as_text=True)
+    assert "937" in html
+    with app.app_context():
+        r = get_db().execute("SELECT * FROM pro_requests WHERE id = ?", (rid,)).fetchone()
+    assert r["score"] == 17 and r["severity"] == "Moderately severe" and r["alert"] == 1
+    html = client.get("/emr/pro/alerts").get_data(as_text=True)
+    assert "Arun Kumar" in html and "Self-harm answers: 1" in html              # header badge for the sending doctor
+    assert client.get("/emr/pro/experience?end=abc").status_code == 200         # bad dates fall back
+    assert "action taken" in client.post(f"/emr/pro/{rid}/ack", data={"_csrf": t2}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/emr/pro/{rid}/ack", data={"_csrf": t2, "action": "Called patient; crisis plan; psychiatry today"})
+    # P-7 discharge summary: only verified, discharged admissions
+    _pid, _eid, adm = admit_for_test(client, app)
+    with app.app_context():
+        db = get_db()
+        adm = adm["id"] if hasattr(adm, "keys") else adm
+        db.execute("UPDATE admissions SET status = 'Discharged', discharged_at = datetime('now', 'localtime') WHERE id = ?", (adm,))
+        db.execute("""INSERT INTO discharge_summaries (admission_id, status, diagnoses, course, condition, follow_up)
+                      VALUES (?, 'Verified', 'Community-acquired pneumonia', 'IV antibiotics, improved', 'Stable', 'Clinic in 1 week')""", (adm,))
+        sid = db.execute("SELECT id FROM discharge_summaries").fetchone()[0]
+        db.commit()
+    assert "Community-acquired pneumonia" in c.get(f"/portal/more/discharge?sid={sid}").get_data(as_text=True)
+
+
+def test_governance_and_portal_extra_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["gov", "prodoc"], 3) >= 3

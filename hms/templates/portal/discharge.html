@@ -1,0 +1,11 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Discharge summaries") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Discharge summaries") }}</h1>
+{% if shown %}<section class="card"><h2>{{ shown.admitted_at[:10]|nice_date }} – {{ shown.discharged_at[:10]|nice_date }}</h2>
+{% for f, label, _r, _p in sections %}{% if shown[f] %}<h3>{{ tr(label) }}</h3><p>{{ shown[f] }}</p>{% endif %}{% endfor %}
+{% if shown.follow_up_date %}<p><strong>{{ tr("Follow-up") }}</strong>: {{ shown.follow_up_date|nice_date }}</p>{% endif %}
+<p><a class="btn" href="{{ url_for('portalx.discharge') }}">{{ tr("Back") }}</a></p></section>
+{% else %}<section class="card">{% for r in rows %}<p><a href="{{ url_for('portalx.discharge', sid=r.id) }}">{{ r.admitted_at[:10]|nice_date }} – {{ r.discharged_at[:10]|nice_date }}</a></p>
+{% else %}<p class="muted">{{ tr("No discharge summaries.") }}</p>{% endfor %}</section>{% endif %}
+{% endblock %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Survival") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Survival") }}</h1><p class="muted">{{ tr("Kaplan–Meier overall survival from diagnosis; patients without a death are counted until their last follow-up.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Primary site") }}</th><th>{{ tr("Patients") }}</th><th>{{ tr("Deaths") }}</th><th>{{ tr("1-year %") }}</th><th>{{ tr("3-year %") }}</th><th>{{ tr("5-year %") }}</th></tr></thead>
+<tbody>{% for r in table %}<tr><td>{{ r.site }}</td><td>{{ r.n }}</td><td>{{ r.deaths }}</td>{% for y in (1, 3, 5) %}<td>{{ r.os[y] if r.os[y] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+<tr><th>{{ tr("All") }}</th><th>{{ overall.n }}</th><th>{{ overall.deaths }}</th>{% for y in (1, 3, 5) %}<th>{{ overall.os[y] if overall.os[y] is not none else '—' }}</th>{% endfor %}</tr></tbody></table></div></section>
+<section class="card"><h2>{{ tr("Follow-up overdue") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Primary site") }}</th><th>{{ tr("Due") }}</th></tr></thead>
+<tbody>{% for f in overdue %}<tr><td><a href="{{ url_for('oncx.followup', eid=f.episode_id) }}">{{ f.patient_name }}</a> <span class="mono muted">{{ f.mrn }}</span></td><td>{{ f.primary_site }}</td><td>{{ f.next_due|nice_date }}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">{{ tr("Nobody overdue.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

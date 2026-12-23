@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ b.board_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Tumour board") }} <span class="mono">{{ b.board_no }}</span></h1><p class="muted">{{ b.meeting_date|nice_date }} · {{ b.tumour_group }} · {{ tr(b.status) }}{% if b.chair_name %} · {{ tr("Chair") }}: {{ b.chair_name }}{% endif %}{% if b.disciplines %} · {{ b.disciplines }}{% endif %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('oncx.boards') }}">{{ tr("Back") }}</a></div></div>
+{% for c in cases %}<section class="card"><h2>{{ c.patient_name }} <span class="mono muted">{{ c.mrn }}</span> – {{ c.primary_site }}</h2><p>{{ c.question }}</p>
+{% if c.recommendation %}<p><strong>{{ tr(c.decision) }}</strong>: {{ c.recommendation }}{% if c.patient_informed %} · {{ tr("patient informed") }}{% endif %}</p>
+{% elif b.status == 'Held' and can('oncology','edit') %}<form method="post" action="{{ url_for('oncx.board_decide', cid=c.id) }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="decision">{% for d in decisions %}<option value="{{ d }}">{{ tr(d) }}</option>{% endfor %}</select><input name="recommendation" maxlength="1000" placeholder="{{ tr('Recommendation') }}">
+<label><input type="checkbox" name="patient_informed" value="1"> {{ tr("Patient informed") }}</label><button class="btn small primary">{{ tr("Record recommendation") }}</button></form>{% endif %}
+</section>{% else %}<p class="muted">{{ tr("No cases on this meeting.") }}</p>{% endfor %}
+{% if b.status == 'Scheduled' and can('oncology','create') %}<section class="card"><h2>{{ tr("Add a case") }}</h2><form method="post" action="{{ url_for('oncx.board_case', bid=b.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="episode_id">{% for e in episodes %}<option value="{{ e.id }}">{{ e.full_name }} ({{ e.mrn }}) – {{ e.primary_site }}</option>{% endfor %}</select><input name="question" maxlength="300" placeholder="{{ tr('Question for the board') }}"><button class="btn small">{{ tr("Add") }}</button></form></section>
+{% if can('oncology','edit') %}<section class="card"><h2>{{ tr("Mark the meeting held") }}</h2><form method="post" action="{{ url_for('oncx.board_held', bid=b.id) }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="checks">{% for d in disciplines %}<label><input type="checkbox" name="discipline" value="{{ d }}"> {{ tr(d) }}</label>{% endfor %}</div>
+<select name="chair_id"><option value="">{{ tr("Chair") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select><input name="attendees" maxlength="500" placeholder="{{ tr('Attendees') }}"><button class="btn primary">{{ tr("Meeting held") }}</button></form></section>{% endif %}{% endif %}
+{% endblock %}

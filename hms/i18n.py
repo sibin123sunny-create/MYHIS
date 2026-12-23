@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, ambulance as _amb, homecare as _hc, telemedicine as _tm, rpm as _rpm, assets as _ast, assets_pm as _apm, helpdesk as _hdk, sw_licences as _swl, frontdesk as _fd, facilities as _fac, bi_builder as _bi, fields as _flds
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, ambulance as _amb, homecare as _hc, telemedicine as _tm, rpm as _rpm, assets as _ast, assets_pm as _apm, helpdesk as _hdk, sw_licences as _swl, frontdesk as _fd, facilities as _fac, bi_builder as _bi, icu_bundles as _icub, rad_safety as _rads, onc_ext as _oncx, governance as _gov, portal_extras as _px, fields as _flds
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -421,6 +421,19 @@ def variable_texts():
                 | {d["label"] for d in _bi.DATASETS.values()} | {c["label"] for d in _bi.DATASETS.values() for c in d["columns"].values()}
                 | {m[0] for d in _bi.DATASETS.values() for m in d["measures"].values()} | _bi.moh_texts()
                 | {"Draft", "Approved", "Submitted", "Report"}
+                | {i for b in _icub.BUNDLES.values() for i in b["items"]} | set(_icub.ANSWERS) | set(_icub.SAT_EXCLUSIONS)
+                | set(_icub.SAT_FAILURES) | set(_icub.SAT_OUTCOMES) | set(_icub.SBT_OUTCOMES)
+                | set(_rads.PREGNANCY) | set(_rads.FINDING_LEVELS) | set(_rads.CALL_METHODS) | set(_rads.DOWN_REASONS)
+                | set(_rads.DEFAULT_MINUTES) | {m for m, _u in _rads.DOSE_MEASURES.values()}
+                | set(_oncx.RT_INTENTS) | set(_oncx.RT_TECHNIQUES) | set(_oncx.RT_IMAGING) | set(_oncx.RT_STATUSES)
+                | set(_oncx.BOARD_DECISIONS) | set(_oncx.DISCIPLINES) | set(_oncx.FU_STATUSES) | set(_oncx.RECURRENCE)
+                | {"Scheduled", "Held", "Cancelled", "Pending", "Accepted", "Rejected", "Booked", "VAP", "CLABSI", "CAUTI"}
+                | set(_gov.DATA_CATEGORIES) | set(_gov.LEVELS) | set(_gov.SDAIA_CONTENTS) | set(_gov.NOTIFY_METHODS)
+                | set(_gov.BREACH_STATUSES) | set(_gov.PROFESSIONS) | set(_gov.MOMENTS) | set(_gov.HH_ACTIONS) | set(_gov.ACC_RESULTS)
+                | {"SDAIA due", "SDAIA overdue", "Patients to notify"}
+                | set(_px.SURVEY_QUESTIONS) | set(_px.CHOICES_0_3) | {i["label"] for i in _px.INSTRUMENTS.values()}
+                | {x for i in _px.INSTRUMENTS.values() for x in i["items"]} | {b for i in _px.INSTRUMENTS.values() for _c, b in i["bands"]}
+                | {"Completed", "Expired"}
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return (screen_value_texts() | {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -458,7 +471,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "ambulance", "homecare", "telemedicine", "rpm", "assets", "assets_pm", "helpdesk", "sw_licences", "frontdesk", "facilities", "bi_builder", "portal", "uploads")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "ambulance", "homecare", "telemedicine", "rpm", "assets", "assets_pm", "helpdesk", "sw_licences", "frontdesk", "facilities", "bi_builder", "portal", "icu_bundles", "rad_safety", "onc_ext", "governance", "portal_extras", "uploads")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

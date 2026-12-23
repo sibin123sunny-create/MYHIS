@@ -5,6 +5,7 @@
   <div><h1>{{ e.patient_name }} <span class="badge {{ 'note-pending' if e.status == 'Active' else 'enc-closed' }}">{{ tr(e.status) }}</span></h1>
     <p class="muted"><span class="mono">{{ e.mrn }}</span>{% if e.date_of_birth %} · {{ age(e.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if e.gender %} · {{ tr(e.gender) }}{% endif %}{% if e.weight_kg %} · {{ e.weight_kg }} kg{% endif %} · {{ tr(e.source) }}</p></div>
   <div class="actions">
+    <a class="btn" href="{{ url_for('icub.episode', iid=e.id) }}">{{ tr("Bundles & sedation") }}</a>
     {% if can('icu', 'print') and scores_built %}<a class="btn ghost" href="{{ url_for('icu.summary', iid=e.id) }}" target="_blank">{{ tr("Discharge summary") }}</a>{% endif %}
     {% if can('emr_patients', 'view') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.encounter_id) }}">{{ tr("EMR") }}</a>{% endif %}
     {% if can('adt_inpatients', 'view') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=e.admission_id) }}">{{ tr("Admission") }}</a>{% endif %}

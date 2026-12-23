@@ -20,7 +20,8 @@
   <nav class="portal-nav">
     <a href="{{ url_for('portal.home') }}">{{ tr("Home") }}</a><a href="{{ url_for('portal.appointments') }}">{{ tr("Appointments") }}</a>
     <a href="{{ url_for('portal.results') }}">{{ tr("Results") }}</a><a href="{{ url_for('portal.medications') }}">{{ tr("Medicines") }}</a>
-    <a href="{{ url_for('portal.bills') }}">{{ tr("Bills") }}</a><a href="{{ url_for('portal.profile') }}">{{ tr("Profile") }}</a>
+    <a href="{{ url_for('portal.bills') }}">{{ tr("Bills") }}</a><a href="{{ url_for('portalx.discharge') }}">{{ tr("Discharge summaries") }}</a>
+    <a href="{{ url_for('portalx.questionnaires') }}">{{ tr("Questionnaires") }}</a><a href="{{ url_for('portal.profile') }}">{{ tr("Profile") }}</a>
   </nav>
   <form method="post" action="{{ url_for('portal.logout') }}" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small">{{ tr("Sign out") }}</button></form>
   {% endif %}

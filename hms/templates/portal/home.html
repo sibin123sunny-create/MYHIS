@@ -1,5 +1,8 @@
 {% extends "portal/base.html" %}
 {% block content %}
+{% set tasks = portal_tasks() %}
+{% if tasks.pros %}<div class="flash info"><a href="{{ url_for('portalx.questionnaires') }}">{{ tr("Your doctor sent you a questionnaire.") }}</a></div>{% endif %}
+{% if tasks.surveys %}<div class="flash info"><a href="{{ url_for('portalx.survey') }}">{{ tr("Tell us about your recent visit.") }}</a></div>{% endif %}
 <div class="stats">
   <a class="stat" href="{{ url_for('portal.appointments') }}"><div class="n">{{ nxt|length }}</div><div class="l">{{ tr("Upcoming appointments") }}</div></a>
   <a class="stat" href="{{ url_for('portal.results') }}"><div class="n">{{ results }}</div><div class="l">{{ tr("Results") }}</div></a>

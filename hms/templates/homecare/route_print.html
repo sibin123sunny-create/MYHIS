@@ -9,7 +9,7 @@
   <table>
     <thead><tr><th>#</th><th>{{ bi("Time") }}</th><th>{{ bi("Patient") }}</th><th>{{ bi("Kind") }}</th><th>{{ bi("Address") }}</th><th>{{ bi("Zone") }}</th><th>{{ bi("Phone") }}</th><th>{{ bi("Note") }}</th></tr></thead>
     <tbody>{% for v in visits %}
-      <tr><td>{{ loop.index }}</td><td>{{ v.scheduled_at[11:16] }}</td><td>{{ v.patient_name }} ({{ v.mrn or '–' }})</td><td>{{ bi(v.kind) }}</td>
+      <tr><td>{{ loop.index }}</td><td>{{ v.scheduled_at[11:16] }}</td><td>{{ list_name(v.patient_name, v.mrn) }} ({{ v.mrn or '–' }})</td><td>{{ bi(v.kind) }}</td>
         <td>{{ v.address or '–' }}{% if v.national_address %} · {{ v.national_address }}{% endif %}</td><td>{{ v.zone or '–' }}</td>
         <td>{{ v.enrol_phone or v.patient_phone or '–' }}</td><td></td></tr>
     {% endfor %}</tbody>

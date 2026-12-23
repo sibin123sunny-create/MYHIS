@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Hand Hygiene Audits") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Hand Hygiene Audits") }}</h1><p class="muted">{{ tr("WHO 5 Moments observation: compliance = hand rub or hand wash ÷ opportunities. Target %(t)s %.", t=target) }}</p></div></div>
+<form method="get" class="toolbar"><label>{{ tr("From") }}</label><input type="date" name="start" value="{{ start }}"><label>{{ tr("To") }}</label><input type="date" name="end" value="{{ end }}"><button class="btn">{{ tr("Show") }}</button></form>
+{% for title, rows in ((tr("By area"), by_area), (tr("By profession"), by_prof), (tr("By moment"), by_moment)) %}
+<section class="card"><h2>{{ title }}</h2><div class="table-wrap"><table><thead><tr><th></th><th>{{ tr("Opportunities") }}</th><th>{{ tr("Compliance %") }}</th></tr></thead>
+<tbody>{% for r in rows %}{% set pct = ((r.done or 0) * 100 / r.n)|round(1) %}<tr{% if pct < target %} class="row-alert"{% endif %}><td>{{ tr(r.k) }}</td><td>{{ r.n }}</td><td>{{ pct }}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">{{ tr("No observations in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>{% endfor %}
+{% if can('hh_audits','create') %}<section class="card"><h2>{{ tr("New observation session") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="toolbar"><select name="area_id">{% for a in areas %}<option value="{{ a.id }}">{{ a.name }}</option>{% endfor %}</select><label>{{ tr("Minutes observed") }} <input type="number" name="minutes" min="5" max="60" value="20"></label></div>
+<div class="table-wrap"><table><thead><tr><th>#</th><th>{{ tr("Profession") }}</th><th>{{ tr("Moment") }}</th><th>{{ tr("Action") }}</th><th>{{ tr("Gloves") }}</th></tr></thead><tbody>
+{% for i in range(10) %}<tr><td>{{ i + 1 }}</td><td><select name="p_{{ i }}"><option value=""></option>{% for p in professions %}<option value="{{ p }}">{{ tr(p) }}</option>{% endfor %}</select></td>
+<td><select name="m_{{ i }}"><option value=""></option>{% for m in moments %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select></td>
+<td><select name="a_{{ i }}"><option value=""></option>{% for a in actions %}<option value="{{ a }}">{{ tr(a) }}</option>{% endfor %}</select></td><td><input type="checkbox" name="g_{{ i }}" value="1"></td></tr>{% endfor %}</tbody></table></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Save audit") }}</button></div></form></section>{% endif %}
+{% endblock %}

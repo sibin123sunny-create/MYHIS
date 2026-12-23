@@ -126,7 +126,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~55 min, 441 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~57 min, 452 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -299,6 +299,15 @@ The module list further down is the full target roadmap; this section records wh
   lockout / idle, booking through `frontdesk.booking_problems`, results after the delay with held sub-categories, payment
   requests as `payment_links`, proxy for own children < 18 (`proxies` via `frontdesk.family`); its own `portal/base.html`
   (no staff shell), `static/portal.webmanifest`. All menus granted by hand.
+- **Clinical and governance gaps (23 Dec, built by Claude Code; user):** I3 ICU bundles / sedation holds / monitor feed
+  (`icu_bundles.py`, `icub`; feed key `ICU_DEVICE_KEYS`), RAD-1 … RAD-4 machine schedule / safety screening / dose /
+  actionable-finding calls (`rad_safety.py`, `radx`; hooks in `imaging.step` start / complete and in Radiology
+  authorisation), ONC2 radiotherapy / tumour boards / survival (`onc_ext.py`, `oncx`), PDPL breach register, hand-hygiene
+  audits and accreditation self-assessment (`governance.py`, `gov`; menus `privacy_breaches`, `hh_audits`,
+  `accreditation`; *Report a data breach* for every user), report-builder dataset *claims*, masked names on printed lists
+  (Jinja `list_name`), portal discharge summaries / surveys / PROs (`portal_extras.py`, `portalx` public + `prodoc`; menu
+  `patient_experience`). Rules in `IMPLEMENTATION_PLAN.md` → *I3 / RAD / ONC2 / PB / HH / AC / P-7…P-9*. New menus are
+  granted by hand.
 - **Front office gaps FO-1 … FO-6 (23 Dec, built by Claude Code; user: "develop FO-1 to FO-6"):** `frontdesk.py`
   (blueprint `fo` /front-office; Front Office menus `doctor_schedule` view / edit / print, `appointment_waitlist` view /
   create / edit, `appointment_referrals` view / create / edit, `noshow_report` view / edit / override; family / restrict
@@ -1297,7 +1306,7 @@ The module list further down is the full target roadmap; this section records wh
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 72 % built on 21 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
-Menus granted by hand (only admin has them on upgrade): `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary`, `dialysis`, `ambulance` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Data Breaches") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Data Breaches") }}</h1><p class="muted">{{ tr("PDPL breach register: assess, notify SDAIA within 72 hours when people may be harmed, tell the people affected when the risk is high.") }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('gov.breaches', format='csv') }}">{{ tr("CSV") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Breach") }}</th><th>{{ tr("Discovered") }}</th><th>{{ tr("72 hours end") }}</th><th>{{ tr("Risk") }}</th><th>{{ tr("Outstanding") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for x in rows %}{% set b = x.b %}<tr><td><a class="mono" href="{{ url_for('gov.breach', bid=b.id) }}">{{ b.breach_no }}</a></td><td>{{ b.discovered_at[:16] }}</td>
+<td>{{ x.deadline.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ tr(b.risk) if b.risk else tr("Not assessed") }}</td>
+<td>{% for s in x.state %}<span class="badge{{ ' red' if 'overdue' in s }}">{{ tr(s) }}</span> {% endfor %}</td><td>{{ tr(b.status) }}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No breaches recorded.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

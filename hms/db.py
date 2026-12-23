@@ -46,6 +46,7 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("onc_episodes", "diagnosed_on", "TEXT"),  # ONC2: date of diagnosis for survival (else the episode date)
     ("assets", "test_equipment", "INTEGER NOT NULL DEFAULT 0"),  # BIT-3: calibration reference equipment
     ("inv_stores", "is_biomed", "INTEGER NOT NULL DEFAULT 0"),   # BIT-3: biomedical sub-store
     ("inv_stores", "is_it", "INTEGER NOT NULL DEFAULT 0"),       # BIT-3: IT sub-store
@@ -1274,6 +1275,7 @@ def migrate():
     from .facilities import seed_facilities
     seed_facilities(db)  # HK: rules row, starter cleaning areas
     db.execute("INSERT OR IGNORE INTO portal_settings (id) VALUES (1)")  # P: portal rules row
+    db.execute("INSERT OR IGNORE INTO gov_settings (id) VALUES (1)")  # HH target
     seed_assets(db)  # BIT: helpdesk SLA starter rows; fixes OpenCode's draft asset_wo_parts (item_id → inv_items)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)

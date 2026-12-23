@@ -476,7 +476,14 @@ def authorise_result(section, rid):
                 flash(f"{o['service_name']} for {o['patient_name']} returned for correction.", "success")
                 return redirect(url_for(f"{SECTIONS[section]['bp']}.authorise"))
         else:
+            from .rad_safety import after_authorise, authorise_problem
+            problem = authorise_problem(db, r)
+            if problem:
+                flash(problem, "error")
+                return redirect(request.url)
             final = authorise(db, r, o, request.form.get("remark", "").strip()[:300])
+            if final and section == "Radiology":
+                after_authorise(db, r)
             db.commit()
             flash(f"{o['service_name']} for {o['patient_name']} " +
                   ("authorised: it is now visible in the EMR." if final

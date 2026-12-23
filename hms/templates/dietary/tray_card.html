@@ -11,7 +11,7 @@
   {% endif %}
   <dl class="kv bi">
     <dt>{{ bi("Tray number") }}</dt><dd class="mono"><strong>{{ t.tray_no }}</strong></dd>
-    <dt>{{ bi("Patient") }}</dt><dd><strong>{{ t.patient_name }}</strong>{% if t.patient_name_ar %} · <span dir="rtl">{{ t.patient_name_ar }}</span>{% endif %}</dd>
+    <dt>{{ bi("Patient") }}</dt><dd><strong>{{ list_name(t.patient_name, t.mrn) }}</strong>{% if t.patient_name_ar and list_name(t.patient_name, t.mrn) == t.patient_name %} · <span dir="rtl">{{ t.patient_name_ar }}</span>{% endif %}</dd>
     <dt>{{ bi("MRN") }}</dt><dd class="mono">{{ t.mrn }}</dd>
     <dt>{{ bi("Bed") }}</dt><dd>{{ (t.ward ~ ' ' ~ t.bed_no) if t.bed_no else '—' }}</dd>
     <dt>{{ bi("Date / Meal") }}</dt><dd>{{ t.meal_date|nice_date }} · {{ bi(t.meal_slot) }}</dd>

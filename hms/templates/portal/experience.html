@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Patient Experience") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Patient Experience") }}</h1><p class="muted">{{ tr("Portal satisfaction surveys: average ratings (1–5), net promoter score and low scores to follow up.") }}</p></div></div>
+<form method="get" class="toolbar"><label>{{ tr("From") }}</label><input type="date" name="start" value="{{ start }}"><label>{{ tr("To") }}</label><input type="date" name="end" value="{{ end }}"><button class="btn">{{ tr("Show") }}</button></form>
+<section class="card"><p>{{ tr("Responses") }}: <strong>{{ n }}</strong> · NPS: <strong>{{ nps if nps is not none else '—' }}</strong></p>
+<div class="table-wrap"><table><tbody>{% for q in questions %}<tr><td>{{ tr(q) }}</td><td>{{ avgs[loop.index0] if avgs[loop.index0] is not none else '—' }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Low scores") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Doctor") }}</th><th>NPS</th><th>{{ tr("Comment") }}</th></tr></thead>
+<tbody>{% for r in low %}<tr><td>{{ r.submitted_at[:16] }}</td><td class="mono">{{ r.encounter_no }}</td><td>{{ r.doctor_name or '' }}</td><td>{{ r.nps }}</td><td>{{ r.comment or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No low scores.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

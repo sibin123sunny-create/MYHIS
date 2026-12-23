@@ -159,6 +159,12 @@ MODULES = {
              "endpoints": ["infection.index", "infection.isolate_mrn", "infection.hai", "infection.hai_new",
                            "infection.hai_status"],
              "actions": ["view", "isolate", "hai"]},
+            {"key": "patient_experience", "label": "Patient Experience", "endpoint": "prodoc.experience",
+             "endpoints": ["prodoc.experience"], "actions": ["view"]},
+            {"key": "hh_audits", "label": "Hand Hygiene Audits", "endpoint": "gov.hand_hygiene", "endpoints": ["gov.hand_hygiene"],
+             "actions": ["view", "create"]},
+            {"key": "accreditation", "label": "Accreditation Self-assessment", "endpoint": "gov.accreditation",
+             "endpoints": ["gov.accreditation", "gov.assessment", "gov.score", "gov.evidence"], "actions": ["view", "edit"]},
             {"key": "quality_kpis", "label": "Quality KPIs", "endpoint": "kpis.index", "blueprints": ["kpis"],
              "actions": ["view", "print"]},
         ],
@@ -172,6 +178,8 @@ MODULES = {
              "endpoints": ["privacy.index", "privacy.patient", "privacy.record", "privacy.withdraw", "privacy.print_form",
                            "privacy.export"],
              "actions": ["view", "record", "print", "export"]},
+            {"key": "privacy_breaches", "label": "Data Breaches", "endpoint": "gov.breaches",
+             "endpoints": ["gov.breaches", "gov.breach", "gov.breach_step"], "actions": ["view", "edit"]},
             {"key": "restricted_access", "label": "Restricted Record Access", "endpoint": "fo.access_report",
              "endpoints": ["fo.access_report"], "actions": ["view"]},
             {"key": "privacy_notice", "label": "Privacy Notice", "endpoint": "privacy.notice_view",
@@ -327,7 +335,7 @@ MODULES = {
         "desc": "Cancer episodes and staging, chemotherapy regimens, cycle orders, administration, oral chemotherapy and toxicity",
         "icon": "🎗️",
         "menu": [
-            {"key": "oncology", "label": "Oncology", "endpoint": "onc.index", "blueprints": ["onc"],
+            {"key": "oncology", "label": "Oncology", "endpoint": "onc.index", "blueprints": ["onc", "oncx"],
              "actions": ["view", "create", "edit", "verify", "administer", "print"]},
         ],
     },
@@ -336,7 +344,7 @@ MODULES = {
         "desc": "Adult ICU episodes, flowsheet, devices and scores",
         "icon": "🫀",
         "menu": [
-            {"key": "icu", "label": "ICU", "endpoint": "icu.index", "blueprints": ["icu"],
+            {"key": "icu", "label": "ICU", "endpoint": "icu.index", "blueprints": ["icu", "icub"],
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
@@ -489,7 +497,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc", "prodoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -579,10 +587,13 @@ MODULES = {
             {"key": "lab_critical", "label": "Critical Results", "group": "Laboratory", "endpoint": "critical.lab_list",
              "endpoints": ["critical.lab_list", "critical.notify"], "actions": ["view", "edit", "supervise"]},
             {"key": "rad_worklist", "label": "Worklist & Reporting", "group": "Radiology", "endpoint": "radiology.worklist",
-             "endpoints": ["radiology.worklist", "radiology.step", "radiology.report", "radiology.print_report"],
+             "endpoints": ["radiology.worklist", "radiology.step", "radiology.report", "radiology.print_report",
+                           "radx.schedule", "radx.book", "radx.unbook", "radx.downtime", "radx.screen", "radx.dose", "radx.doses",
+                           "radx.finding", "radx.call"],
              "actions": ["view", "edit", "create", "print"]},
             {"key": "rad_authorise", "label": "Result Authorisation", "group": "Radiology", "endpoint": "radiology.authorise",
-             "endpoints": ["radiology.authorise", "radiology.authorise_result"], "actions": ["view", "level1", "level2", "level3"]},
+             "endpoints": ["radiology.authorise", "radiology.authorise_result", "radx.approve", "radx.drl_save"],
+             "actions": ["view", "level1", "level2", "level3"]},
             {"key": "card_worklist", "label": "Worklist & Reporting", "group": "Cardiology", "endpoint": "cardiology.worklist",
              "endpoints": ["cardiology.worklist", "cardiology.step", "cardiology.report", "cardiology.print_report"],
              "actions": ["view", "edit", "create", "print"]},
@@ -872,7 +883,8 @@ PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language", "bb
                     # patient portal (P-1 … P-6): its own sign-in; every page checks the portal session itself
                     "portal.login", "portal.activate", "portal.logout", "portal.home", "portal.appointments", "portal.book",
                     "portal.cancel", "portal.results", "portal.medications", "portal.bills", "portal.pay", "portal.profile",
-                    "portal.switch"}  # auth.mfa checks pending sign-in; bbeq.fill checks token
+                    "portal.switch", "portalx.discharge", "portalx.survey", "portalx.questionnaires",
+                    "icub.feed"}  # ICU monitor feed: a device key, never a sign-in (I3)  # auth.mfa checks pending sign-in; bbeq.fill checks token
 
 
 # Lookups (JSON) of one menu that another menu's pages use too; each view checks the menus itself
@@ -891,7 +903,7 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
-                       "auth.keepalive", "incidents.report", "incidents.mine",  # every staff member reports incidents
+                       "auth.keepalive", "incidents.report", "incidents.mine", "gov.breach_report",  # every staff member reports incidents
                        "hr.my_leave", "hr.my_team", "hrrec.my_interviews",
                        "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",
                        "helpdesk.new", "helpdesk.mine",

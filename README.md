@@ -39,7 +39,7 @@ and the side menu shows that module's pages.
 | **ADT** | Dashboard, Admission Requests, Inpatients, Transfer Requests, Bed Board, Daily Census |
 | **IP Billing** | Final Billing |
 | **Insurance & Claims** | Eligibility, Pre-authorisation, Claims, NPHIES Messages |
-| **Quality & Safety** | Incidents, Infection Control, Quality KPIs |
+| **Quality & Safety** | Incidents, Infection Control, Patient Experience, Hand Hygiene Audits, Accreditation Self-assessment, Quality KPIs |
 | **Privacy (PDPL)** | Privacy Consents, Privacy Notice, Data Retention |
 | **Reports & BI** | Executive Summary, Occupancy & ALOS, ER Waiting Times, Revenue & Collections, IVF Outcomes |
 | **Housekeeping** | Bed Cleaning |
@@ -52,7 +52,7 @@ and the side menu shows that module's pages.
 | **Mortuary** | Deaths & Mortuary |
 | **Finance** | Card & Bank Reconciliation, Petty Cash, Journal Vouchers, Trial Balance, Chart of Accounts |
 | **Human Resources** | Staff File, Leave, Workforce & Budget, Payroll, Performance & Development, Separation, Recruitment |
-| **Oncology** | Oncology |
+| **Oncology** | Oncology (episodes, chemotherapy, radiotherapy courses, tumour boards, survival follow-up) |
 | **Critical Care** | ICU |
 | **Neonatal ICU** | NICU |
 | **Emergency** | ER Board |

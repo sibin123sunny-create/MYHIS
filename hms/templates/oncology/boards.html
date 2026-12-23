@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Tumour boards") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Tumour boards") }}</h1><p class="muted">{{ tr("Multidisciplinary meetings: a case gets a recommendation only at a held meeting with at least three disciplines.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('onc.index') }}">{{ tr("← Oncology") }}</a></div></div>
+{% if can('oncology','create') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="date" name="meeting_date" value="{{ today }}"><input name="tumour_group" maxlength="80" placeholder="{{ tr('Tumour group') }}"><button class="btn primary">{{ tr("Schedule meeting") }}</button></form>{% endif %}
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Meeting") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Tumour group") }}</th><th>{{ tr("Cases") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for b in rows %}<tr><td><a class="mono" href="{{ url_for('oncx.board', bid=b.id) }}">{{ b.board_no }}</a></td><td>{{ b.meeting_date|nice_date }}</td><td>{{ b.tumour_group }}</td><td>{{ b.cases }}</td><td>{{ tr(b.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No meetings yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

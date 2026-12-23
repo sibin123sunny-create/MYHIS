@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Radiation doses") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Radiation doses") }}</h1><p class="muted">{{ tr("Doses recorded per exam; above the reference level needs a justification. Search an MRN for the patient's cumulative record.") }}</p></div></div>
+<form method="get" class="toolbar"><input name="mrn" value="{{ mrn }}" placeholder="{{ tr('MRN') }}"><button class="btn">{{ tr("Show") }}</button></form>
+{% if totals %}<section class="card"><h2>{{ tr("Cumulative") }}</h2>{% for t in totals %}<p>{{ t.measure }}: <strong>{{ t.total }}</strong> {{ t.unit }} ({{ t.n }})</p>{% endfor %}</section>{% endif %}
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Exam") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Above reference") }}</th></tr></thead>
+<tbody>{% for d in rows %}<tr><td>{{ d.recorded_at[:16] }}</td><td>{{ d.patient_name }} <span class="mono muted">{{ d.mrn }}</span></td><td>{{ d.service_name }}</td>
+<td>{{ d.measure }} {{ d.value }} {{ d.unit }}{% if d.ctdivol %} · CTDIvol {{ d.ctdivol }}{% endif %}</td><td>{% if d.above_drl %}{{ tr("Yes") }} – {{ d.justification }}{% else %}{{ tr("No") }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No doses recorded.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Reference levels") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Exam") }}</th><th>{{ tr("Measure") }}</th><th>{{ tr("Level") }}</th></tr></thead>
+<tbody>{% for r in drls %}<tr><td>{{ r.service_name }}</td><td>{{ r.measure }}</td><td>{{ r.value }}</td></tr>{% else %}<tr><td colspan="3" class="muted">{{ tr("No reference levels set.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('rad_authorise', 'level1') %}<form method="post" action="{{ url_for('radx.drl_save') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="service_id">{% for s in services %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select>
+<select name="measure">{% for m in measures %}<option value="{{ m }}">{{ m }}</option>{% endfor %}</select><input name="value" inputmode="decimal" placeholder="{{ tr('Level') }}"><button class="btn small">{{ tr("Save level") }}</button></form>{% endif %}</section>
+{% endblock %}

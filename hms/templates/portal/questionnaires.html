@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Questionnaires") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Questionnaires") }}</h1>
+{% if current %}{% set spec = instruments[current.instrument] %}<section class="card"><h2>{{ tr(spec.label) }}</h2>
+{% if current.instrument != 'PAIN' %}<p class="muted">{{ tr("Over the last 2 weeks, how often have you been bothered by the following?") }}</p>{% endif %}
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="rid" value="{{ current.id }}">
+{% for q in spec['items'] %}{% set i = loop.index0 %}<div class="fld"><label>{{ tr(q) }}</label><div class="checks">{% for c in spec.choices %}<label><input type="radio" name="a_{{ i }}" value="{{ loop.index0 }}" required> {{ tr(c) }}</label>{% endfor %}</div></div>{% endfor %}
+<div class="form-actions"><button class="btn primary">{{ tr("Send") }}</button></div></form></section>{% endif %}
+<section class="card">{% for r in rows %}<p>{{ tr(instruments[r.instrument].label) }} – {{ tr(r.status) }}{% if r.status == 'Pending' %} · <a href="{{ url_for('portalx.questionnaires', rid=r.id) }}">{{ tr("Answer") }}</a> ({{ tr("by") }} {{ r.due_on|nice_date }}){% elif r.status == 'Completed' %} · {{ r.completed_at[:10]|nice_date }}{% endif %}</p>
+{% else %}<p class="muted">{{ tr("No questionnaires.") }}</p>{% endfor %}</section>
+{% endblock %}

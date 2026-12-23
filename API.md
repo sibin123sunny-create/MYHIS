@@ -279,6 +279,7 @@ Secrets are set on the server only: never in git, templates, JavaScript, URLs or
 | Variable | Needed | Purpose |
 |---|---|---|
 | `HMS_SECRET_KEY` | Production | Signs session cookies and CSRF tokens. If unset, a random key is created once in `instance/secret_key` |
+| `HMS_ICU_DEVICE_KEYS` | When monitors are connected | Comma-separated keys (≥ 24 characters each) a monitor gateway sends as `X-Device-Key` to `POST /icu/bundles/feed`; config `ICU_DEVICE_KEYS`. No key = the feed refuses everything |
 | `HMS_ADMIN_PASSWORD` | Optional, first install | Password for the initial `admin` login at `init-db`. If unset, `init-db` prompts interactively with hidden input; it is never printed or written to a file |
 | `HMS_HTTPS` | Production behind HTTPS | `1` makes cookies Secure and adds HSTS |
 | `HMS_PROXY_COUNT` | Behind reverse proxy | Number of trusted reverse proxies in front of WSGI (enables `ProxyFix` for client IP / scheme) |
@@ -597,6 +598,49 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/portal/activate` | `portal.activate` | public | Open an account: MRN + date of birth + activation code, password rules, privacy notice accepted. |
 | POST | `/portal/logout` | `portal.logout` | public (portal session) | Sign out of the portal. |
 | POST | `/portal/switch` | `portal.switch` | portal session | Act for an own child under 18 linked on the family record (P-6 proxy). |
+| POST | `/emr/pro/<int:pid>/send` | `prodoc.send` | emr_patients (consult) | P-9: send a PRO questionnaire (PHQ-9, GAD-7, pain) to the patient's portal; one pending per instrument. |
+| POST | `/emr/pro/<int:rid>/ack` | `prodoc.ack` | emr_patients (consult) | P-9: acknowledge a PHQ-9 self-harm alert with the action taken. |
+| GET | `/emr/pro/alerts` | `prodoc.alerts` | emr_patients (view) | P-9: open PHQ-9 self-harm alerts. |
+| GET | `/emr/pro/experience` | `prodoc.experience` | patient_experience (view) | P-8: satisfaction survey results – averages, NPS, low scores. |
+| GET,POST | `/governance/accreditation` | `gov.accreditation` | accreditation (view; POST edit) | AC: import the standards CSV (code, chapter, standard, esr) and start a self-assessment. |
+| GET | `/governance/accreditation/<int:aid>` | `gov.assessment` | accreditation (view) | AC: self-assessment by chapter with score %, ESR gaps and overdue action plans. |
+| POST | `/governance/accreditation/<int:aid>/score/<int:sid>` | `gov.score` | accreditation (edit) | AC: score a standard; Met needs evidence, a gap needs owner and due date; ESR flagged. |
+| GET | `/governance/accreditation/evidence/<int:xid>` | `gov.evidence` | accreditation (view) | AC: evidence file (uploads.send). |
+| GET,POST | `/governance/breach/report` | `gov.breach_report` | signed in | PB: any staff member reports a suspected personal data breach (72-hour clock starts at discovery). |
+| GET | `/governance/breaches` | `gov.breaches` | privacy_breaches (view) | PB: breach register with SDAIA due / overdue; `?format=csv` (audited). |
+| GET | `/governance/breaches/<int:bid>` | `gov.breach` | privacy_breaches (view) | PB: breach detail. |
+| POST | `/governance/breaches/<int:bid>/<step>` | `gov.breach_step` | privacy_breaches (edit) | PB: step = assess (likelihood × severity; health data never Low) / sdaia (all required items, reference, late reason after 72 h) / subjects / close (contained, root cause, actions, notifications done). |
+| GET,POST | `/governance/hand-hygiene` | `gov.hand_hygiene` | hh_audits (view; POST create) | HH: WHO 5 Moments observation session; compliance by area, profession, moment against the target. |
+| GET | `/icu/bundles/<int:iid>` | `icub.episode` | icu (view) | I3: bundles due today (VAP / CLABSI / CAUTI by device), sedation hold, monitor readings to validate. |
+| POST | `/icu/bundles/<int:iid>/check/<bundle>` | `icub.check` | icu (edit) | I3: record a daily bundle; every element answered, No needs the corrective action; all-or-none compliance. |
+| POST | `/icu/bundles/<int:iid>/sedation` | `icub.sedation` | icu (edit) | I3: daily sedation hold (ventilator days); exclusion, RASS before / after, outcome, failure signs, SBT. |
+| GET | `/icu/bundles/compliance` | `icub.compliance` | icu (view) | I3: bundle compliance %, device-days, confirmed device infections per 1000 device-days, SAT counts. |
+| POST | `/icu/bundles/feed` | `icub.feed` | device key (X-Device-Key, `ICU_DEVICE_KEYS` / `HMS_ICU_DEVICE_KEYS`; public, no CSRF) | I3: monitor gateway posts a reading (MRN, observed_at ≤ 24 h, values in range) → Pending; JSON 201 / 400 / 401 / 404. |
+| POST | `/icu/bundles/reading/<int:rid>/<action>` | `icub.reading` | icu (edit) | I3: accept a monitor reading into the flowsheet or reject it with a reason. |
+| GET,POST | `/oncology/x/<int:eid>/followup` | `oncx.followup` | oncology (view; POST edit) | ONC2: survival follow-up (3-monthly to 2 y, 6-monthly to 5 y, then yearly); death closes the episode. |
+| GET,POST | `/oncology/x/<int:eid>/rt` | `oncx.rt` | oncology (view; POST create) | ONC2: radiotherapy courses of the episode; prescribe a course (dose, fractions, technique). |
+| GET,POST | `/oncology/x/boards` | `oncx.boards` | oncology (view; POST create) | ONC2: tumour board meetings; schedule one. |
+| GET | `/oncology/x/boards/<int:bid>` | `oncx.board` | oncology (view) | ONC2: meeting with its cases. |
+| POST | `/oncology/x/boards/<int:bid>/case` | `oncx.board_case` | oncology (create) | ONC2: add an active episode with the question. |
+| POST | `/oncology/x/boards/<int:bid>/held` | `oncx.board_held` | oncology (edit) | ONC2: mark held – at least three disciplines and a chair. |
+| POST | `/oncology/x/boards/case/<int:cid>/decide` | `oncx.board_decide` | oncology (edit) | ONC2: recommendation at a held meeting; copied to the episode's MDT decision. |
+| POST | `/oncology/x/rt/<int:cid>/<step>` | `oncx.rt_step` | oncology (edit; approve needs verify) | ONC2: step = consent / simulate / plan / approve (not the planner) / physics (a third person) / stop (reason). |
+| POST | `/oncology/x/rt/<int:cid>/fraction` | `oncx.fraction` | oncology (administer) | ONC2: deliver a fraction – second therapist, imaging (first fraction), one a day, never above the prescribed total. |
+| GET | `/oncology/x/survival` | `oncx.survival` | oncology (view) | ONC2: Kaplan–Meier overall survival at 1 / 3 / 5 years by site; overdue follow-up. |
+| GET | `/portal/more/discharge` | `portalx.discharge` | portal session | P-7: the patient's verified discharge summaries (audited). |
+| GET,POST | `/portal/more/questionnaires` | `portalx.questionnaires` | portal session | P-9: answer a PRO questionnaire; PHQ-9 item 9 above 0 alerts the doctor and shows urgent help. |
+| GET,POST | `/portal/more/survey` | `portalx.survey` | portal session | P-8: rate a closed visit of the last 30 days (once). |
+| POST | `/radiology/x/book` | `radx.book` | rad_worklist (edit) | RAD-1: book an exam on a machine; no overlap, not in downtime, not in the past. |
+| POST | `/radiology/x/book/<int:bid>/cancel` | `radx.unbook` | rad_worklist (edit) | RAD-1: cancel a booking with a reason. |
+| GET | `/radiology/x/doses` | `radx.doses` | rad_worklist (view) | RAD-3: dose register, cumulative dose by MRN, reference levels. |
+| POST | `/radiology/x/downtime` | `radx.downtime` | rad_worklist (edit) | RAD-1: machine downtime; lists bookings that fall in it. |
+| POST | `/radiology/x/drl` | `radx.drl_save` | rad_authorise (view) | RAD-3: diagnostic reference level per service and measure. |
+| POST | `/radiology/x/order/<int:oid>/approve` | `radx.approve` | rad_authorise (view) | RAD-2: radiologist approval with justification (not the person who screened). |
+| POST | `/radiology/x/order/<int:oid>/call` | `radx.call` | rad_worklist (create) | RAD-4: record the call of a critical / urgent finding (who, how, read-back). |
+| POST | `/radiology/x/order/<int:oid>/dose` | `radx.dose` | rad_worklist (edit) | RAD-3: record the dose (DLP / DAP / activity); above the DRL needs a justification. |
+| POST | `/radiology/x/order/<int:oid>/finding` | `radx.finding` | rad_worklist (create) | RAD-4: flag a Critical / Urgent / Incidental finding before authorisation. |
+| GET,POST | `/radiology/x/order/<int:oid>/screening` | `radx.screen` | rad_worklist (view; POST edit) | RAD-2: safety screening – pregnancy, contrast (eGFR, reaction, metformin), MRI implant. |
+| GET | `/radiology/x/schedule` | `radx.schedule` | rad_worklist (view) | RAD-1: machine schedule for a day, exams waiting, downtime. |
 | GET | `/portal/` | `portal.home` | portal session | Next appointments, released results, amount due. |
 | GET | `/portal/appointments` | `portal.appointments` | portal session | Appointments; no-show booking block shown (audited view). |
 | GET,POST | `/portal/appointments/book` | `portal.book` | portal session | Book a free slot through frontdesk.booking_problems (sessions, blocks, no-show block, telemedicine sessions) and the doctor's licence check. |

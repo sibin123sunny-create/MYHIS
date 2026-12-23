@@ -4,6 +4,7 @@
 <div class="head">
   <div>
     <h1>{{ tr(section) }} {{ tr("· Worklist") }}</h1>
+    {% if section == 'Radiology' %}<p><a href="{{ url_for('radx.schedule') }}">{{ tr("Machine schedule") }}</a> · <a href="{{ url_for('radx.doses') }}">{{ tr("Radiation doses") }}</a></p>{% endif %}
     <p class="muted">{{ tr("Billed %(section)s services: acknowledge, mark the patient's arrival, start in a room, complete, then report.", section=tr(section)) }}</p>
   </div>
 </div>
@@ -44,6 +45,7 @@
       </td>
       <td class="right">
         {% set nxt = request.full_path %}
+        {% if section == 'Radiology' %}<a class="btn small ghost" href="{{ url_for('radx.screen', oid=o.id) }}">{{ tr("Safety & dose") }}</a>{% endif %}
         {% if o.work_status in (none, 'Acknowledged', 'Arrived', 'In progress') and can(menu, 'edit') %}
           {% set step = {None: 'acknowledge', 'Acknowledged': 'arrive', 'Arrived': 'start', 'In progress': 'complete'}[o.work_status] %}
           <form method="post" action="{{ url_for(ep ~ '.step', oid=o.id, step=step) }}" class="step-form">

@@ -71,6 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
+- **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
+  (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
+
 - `origin/main` is the only branch, last code commit `f66c83b` (four defect fixes, section 74; before it `0695224`
   revenue-report fix, `e25143e` AMB-1 by OpenCode, `d0d931e` Dialysis D1–D3). Nothing uncommitted.
 - **Built 20–21 Dec** (sections 24–64): maternity (M2–M4), NICU, rooming-in and newborn referral, adult ICU, clinical
@@ -81,7 +84,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **441 tests** (`.venv/Scripts/python -m pytest -q`, about 55 minutes, all in `tests/test_app.py`). Last full suite:
+- **452 tests** (`.venv/Scripts/python -m pytest -q`, about 55 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -177,7 +180,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (441 tests)
+tests/test_app.py     every test (452 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -271,6 +274,12 @@ instance/             dev database, uploads, logs (never committed)
   - Integration plumbing (phase 12) before a real LIS / PACS integration is confirmed.
 
 ## 06 · Next step
+
+> **Newest (23 Dec, section 94):** ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety
+> screening / dose / actionable-finding calls, oncology radiotherapy / tumour boards / survival, PDPL breach register,
+> hand-hygiene and accreditation audits, claims denial analytics, masked names on printed lists, portal discharge
+> summaries / surveys / PROs – **not committed**, full suite not run (452 tests). Next: the user decides on commit / push
+> and a full run.
 
 > **Latest handover: section 74 (the five defects OpenCode left open), then 73 (AMB-1: fleet register and readiness checks), then 72 (Dialysis D1–D3: EMR order, booking, session visit and sectioned bill), then 71 (HD fixes), then 70 (dietary fixes), then 69 (HD Dialysis & Nephrology), then 68 (DIET Dietary & Nutrition – `b153507`), then 67 (per-tab sign-in, sign-out on browser close), then 66 (security audit: uploads, sessions, CSV, SSRF), then 65 (security hardening of requests), then 64 (LQC laboratory quality control), then 63 (HR6 separation; HR group full suite), then 62 (HR5 performance and development), then 61 (HR4 payroll), then 60 (HR3 recruitment), then 59 (HR2 workforce plan and budget), then 58 (HR1 staff file, approvals engine, leave), then 57 (GL4 statements, VAT return; ledger group full suite), then 56 (GL3 stock cost, bank reconciliation, close checklist), then 55 (GL2 automatic postings), then 54 (GL1 ledger core), then 53 (FA5 petty cash; FA group full suite), then 52 (FA4 card / bank reconciliation), then 51 (FA3 corporate credit), then 50 (FA2 patient advances), then 49 (FA1 receipts, discount authority), then 48 (line cancellation, cashier shifts), then 47 (patient share), then 46 (Oncology), then 45 (HP2 histopathology to Saudi / CAP practice), then 44 (MB2 microbiology over days, panels, cascade, stewardship link), then 43 (payer contracts, eligibility, prior approval), then 42 (rehabilitation), then 41 (medical records), then 40 (mortuary), then 39 (microbiology & antibiogram), then 38 (histopathology & cytology), then 37 (CP5 – clinical pharmacy complete), then 36 (CP4 IV / TPN compounding), then 35 (CP3 controlled drugs), then 34 (CP2 patient's own medicines), then 33 (clinical pharmacy CP1), 32 (ICU I1 + I2), then 31 (newborn referral and billing), then 30 (rooming-in cradle, newborn band), then 29 (N2 NICU growth / screening / summary), then 28 (N1 NICU), then 27 (M4 Postnatal care), then 26 (M3-3 early pregnancy loss & MTP), then 25 (M3 Labour & delivery), then 24 (M2 Maternity), then 23 (Front Office order, unregistered bookings), then 22 (M1 Obstetrics / ANC OPD), then 21 (front-office outpatient flow). Start there; the list below is the older plan.
 
@@ -3863,3 +3872,34 @@ Don't start these until the user says so.
   (public on purpose, like `auth.login`); the test now accepts those two only when they show the sign-in form, and
   passes on its own. Not re-run as a full suite.
 - **Not committed** (user hasn't asked). Grant the new menus by hand; issue portal codes from Front Office → Patient Portal.
+
+## 94 · Session Handover — 2026-12-23 (Claude Code): ICU, radiology, oncology, breach register, quality audits, portal extras
+
+- **Asked:** "3. ICU … 4. Radiology … 5. Oncology …", then "1. PDPL breach notification register … 2. Quality: hand-hygiene
+  audits … CBAHI accreditation checklists", then "6. Restricted names on printouts … 7. NPHIES denial analytics … 8. Patient
+  portal extras". No commit or full suite requested.
+- **Changed:** new `hms/icu_bundles.py`, `rad_safety.py`, `onc_ext.py`, `governance.py`, `portal_extras.py`; templates
+  `icu/bundles.html`, `icu/compliance.html`, `radiology/` (3), `oncology/` (rt, boards, board, followup, survival),
+  `governance/` (7), `portal/` (discharge, survey, questionnaires, experience, pro_alerts, `_pro_panel.html`); edits to
+  `imaging.py` (start / complete gate), `diagnostics.py` (Radiology authorise gate + alert), `bi_builder.py` (dataset
+  claims), `frontdesk.py` (`list_name`), print templates (kitchen, tray card, route sheet, census), `icu/view.html`,
+  `oncology/view.html` / `index.html`, `diag/imaging_worklist.html` / `imaging_report.html`, `emr/chart.html`, portal
+  `base.html` / `home.html`, `base.html` (breach link), `modules.py`, `__init__.py` (blueprints, CSRF exempt `icub.feed`),
+  `db.py`, `schema.sql` (23 tables → 523), `merge.py`, `i18n.py`, `ar.json` (≈ 470 entries), API (43 rows), docs.
+- **Errors:** `tr()` takes keyword arguments only; messages joined with `+` / "(s)" split into whole messages;
+  `rad_doses.patient_id` missing from `merge.MOVE` (merge test) – added; `admit_for_test` returns the admission row
+  (test used it as an id) – fixed; `test_every_route_needs_sign_in` now expects 401 JSON for `icub.feed`; the old
+  radiology test now records the safety screening before *Start*.
+- **Review fixes (advisor):** header badges for PHQ-9 self-harm answers (sending doctor) and open breaches (privacy
+  officer); RT last fraction allowed for rounding (40 Gy / 15) and gives exactly the rest; radiology modality from the
+  sub-category / whole words ("tract" isn't CT), machine must match the exam, re-screening with a reason before the
+  start, "no eGFR available" needs approval, a changed finding needs a new call, approvals need `rad_authorise:level1`;
+  RT plan approval needs a doctor login; survival uses `onc_episodes.diagnosed_on`, deaths from mortuary / episode,
+  censoring at the last contact; PDPL: people affected are told under the same harm test as SDAIA (IR art. 24, Law art.
+  20(2)) – medium risk too; SDAIA contents include whether people were told; bad dates fall back; PRO needs a portal
+  account; cashier shift print masks restricted names.
+- **Tests:** 12 new tests pass; changed modules + app-wide checks: 117 passed (17 min). **Full suite: 452 passed (1 h 9 min).**
+- **Behaviour change for staff:** a Radiology exam can't start until its safety screening is saved; CT / fluoroscopy /
+  nuclear medicine need the dose before completion.
+- **Not committed.** Grant by hand: `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`; set
+  `HMS_ICU_DEVICE_KEYS` before connecting monitors; import the hospital's CBAHI standards CSV.

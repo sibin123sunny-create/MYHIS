@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}{{ a.name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ a.name }}</h1><p class="muted">{{ tr("Score") }}: {{ score.total.pct if score.total.pct is not none else '—' }} % · {{ tr("Scored") }} {{ score.total.scored }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('gov.accreditation') }}">{{ tr("Back") }}</a></div></div>
+{% if overdue %}<div class="flash error">{{ tr("Action plans overdue: %(n)s", n=overdue|length) }}</div>{% endif %}
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Chapter") }}</th><th>{{ tr("Standards") }}</th><th>{{ tr("Scored") }}</th><th>{{ tr("Score %") }}</th><th>{{ tr("ESR gaps") }}</th></tr></thead>
+<tbody>{% for c, v in score.chapters.items() %}<tr><td><a href="{{ url_for('gov.assessment', aid=a.id, chapter=c) }}">{{ c }}</a></td><td>{{ v.total }}</td><td>{{ v.scored }}</td><td>{{ v.pct if v.pct is not none else '—' }}</td><td>{% if v.esr_gaps %}<span class="badge red">{{ v.esr_gaps }}</span>{% else %}0{% endif %}</td></tr>{% endfor %}</tbody></table></div></section>
+{% for s in rows %}<section class="card" id="s{{ s.id }}"><h3><span class="mono">{{ s.code }}</span>{% if s.esr %} <span class="badge red">ESR</span>{% endif %} <span class="muted small">{{ s.chapter }}</span></h3><p>{{ s.text }}</p>
+{% if s.result %}<p><strong>{{ tr(s.result) }}</strong>{% if s.note %} – {{ s.note }}{% endif %}{% if s.owner_name %} · {{ s.owner_name }} {{ s.due_date|nice_date if s.due_date else '' }}{% endif %}{% if s.evidence_file %} · <a href="{{ url_for('gov.evidence', xid=s.score_id) }}" target="_blank" rel="opener">{{ tr("Evidence") }}</a>{% endif %}</p>{% endif %}
+{% if can('accreditation','edit') %}<form method="post" action="{{ url_for('gov.score', aid=a.id, sid=s.id) }}" enctype="multipart/form-data" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="chapter" value="{{ chapter }}">
+<select name="result">{% for r in results %}<option value="{{ r }}" {% if s.result == r %}selected{% endif %}>{{ tr(r) }}</option>{% endfor %}</select>
+<input name="note" maxlength="1000" placeholder="{{ tr('Evidence / gap note') }}" value="{{ s.note or '' }}"><input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png,.webp">
+<select name="owner_id"><option value="">{{ tr("Action owner") }}</option>{% for u in users %}<option value="{{ u.id }}" {% if s.owner_id == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select>
+<input type="date" name="due_date" value="{{ s.due_date or '' }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</section>
+{% else %}<p class="muted">{{ tr("No standards.") }}</p>{% endfor %}
+{% endblock %}

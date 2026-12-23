@@ -7832,3 +7832,302 @@ CREATE TABLE IF NOT EXISTS portal_settings (
     allow_booking      INTEGER NOT NULL DEFAULT 1,
     identity_mode      TEXT    NOT NULL DEFAULT 'Activation code'
 );
+
+-- I3 ICU: daily device bundles (VAP / CLABSI / CAUTI), sedation holds with breathing trials, monitor readings to validate.
+CREATE TABLE IF NOT EXISTS icu_bundle_checks (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id   INTEGER NOT NULL REFERENCES icu_episodes(id),
+    day          TEXT    NOT NULL,
+    bundle       TEXT    NOT NULL CHECK (bundle IN ('VAP', 'CLABSI', 'CAUTI')),
+    answers_json TEXT    NOT NULL,
+    compliant    INTEGER NOT NULL,
+    note         TEXT,
+    checked_by   INTEGER REFERENCES users(id),
+    checked_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (episode_id, day, bundle)
+);
+CREATE TABLE IF NOT EXISTS icu_sedation_holds (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id  INTEGER NOT NULL REFERENCES icu_episodes(id),
+    day         TEXT    NOT NULL,
+    eligible    INTEGER NOT NULL,
+    exclusion   TEXT,
+    started_at  TEXT,
+    rass_before INTEGER,
+    rass_after  INTEGER,
+    outcome     TEXT,
+    failures    TEXT,
+    sbt         TEXT,
+    note        TEXT,
+    recorded_by INTEGER REFERENCES users(id),
+    recorded_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (episode_id, day)
+);
+CREATE TABLE IF NOT EXISTS icu_device_readings (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id  INTEGER NOT NULL REFERENCES icu_episodes(id),
+    device      TEXT,
+    observed_at TEXT    NOT NULL,
+    values_json TEXT    NOT NULL,
+    status      TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Accepted', 'Rejected')),
+    reason      TEXT,
+    obs_id      INTEGER REFERENCES icu_obs(id),
+    received_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    handled_by  INTEGER REFERENCES users(id),
+    handled_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_icu_device_readings_episode_id ON icu_device_readings(episode_id, status);
+
+-- RAD-1 … RAD-4 radiology: machine bookings and downtime, safety screening, dose with reference levels, actionable findings.
+CREATE TABLE IF NOT EXISTS rad_bookings (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id      INTEGER NOT NULL REFERENCES service_orders(id),
+    resource_id   INTEGER NOT NULL REFERENCES diag_resources(id),
+    starts_at     TEXT    NOT NULL,
+    ends_at       TEXT    NOT NULL,
+    minutes       INTEGER NOT NULL,
+    status        TEXT    NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Cancelled')),
+    cancel_reason TEXT,
+    booked_by     INTEGER REFERENCES users(id),
+    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_rad_bookings_resource ON rad_bookings(resource_id, starts_at);
+CREATE INDEX IF NOT EXISTS ix_rad_bookings_order_id ON rad_bookings(order_id);
+CREATE TABLE IF NOT EXISTS rad_downtime (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    resource_id INTEGER NOT NULL REFERENCES diag_resources(id),
+    starts_at   TEXT    NOT NULL,
+    ends_at     TEXT    NOT NULL,
+    reason      TEXT    NOT NULL,
+    created_by  INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS rad_screenings (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id          INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    pregnancy         TEXT    NOT NULL,
+    lmp               TEXT,
+    contrast          INTEGER NOT NULL DEFAULT 0,
+    contrast_reaction INTEGER NOT NULL DEFAULT 0,
+    egfr              REAL,
+    metformin         INTEGER NOT NULL DEFAULT 0,
+    mri_implant       INTEGER NOT NULL DEFAULT 0,
+    mri_conditional   INTEGER NOT NULL DEFAULT 0,
+    note              TEXT,
+    screened_by       INTEGER REFERENCES users(id),
+    screened_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT,
+    justification     TEXT
+);
+CREATE TABLE IF NOT EXISTS rad_drl (
+    service_id INTEGER NOT NULL REFERENCES services(id),
+    measure    TEXT    NOT NULL,
+    value      REAL    NOT NULL,
+    PRIMARY KEY (service_id, measure)
+);
+CREATE TABLE IF NOT EXISTS rad_doses (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id      INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    patient_id    INTEGER NOT NULL REFERENCES patients(id),
+    modality      TEXT    NOT NULL,
+    measure       TEXT    NOT NULL,
+    value         REAL    NOT NULL,
+    unit          TEXT    NOT NULL,
+    ctdivol       REAL,
+    above_drl     INTEGER NOT NULL DEFAULT 0,
+    justification TEXT,
+    recorded_by   INTEGER REFERENCES users(id),
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_rad_doses_patient_id ON rad_doses(patient_id);
+CREATE TABLE IF NOT EXISTS rad_findings (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id    INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
+    level       TEXT    NOT NULL CHECK (level IN ('Critical', 'Urgent', 'Incidental')),
+    text        TEXT    NOT NULL,
+    flagged_by  INTEGER REFERENCES users(id),
+    flagged_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    called_to   TEXT,
+    call_method TEXT,
+    called_by   INTEGER REFERENCES users(id),
+    called_at   TEXT
+);
+
+-- ONC2: radiotherapy courses and fractions, tumour boards, survival follow-up.
+CREATE TABLE IF NOT EXISTS onc_rt_courses (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_no         TEXT    NOT NULL UNIQUE,
+    episode_id        INTEGER NOT NULL REFERENCES onc_episodes(id),
+    intent            TEXT    NOT NULL,
+    site              TEXT    NOT NULL,
+    technique         TEXT    NOT NULL,
+    total_dose_gy     REAL    NOT NULL,
+    fractions         INTEGER NOT NULL,
+    dose_per_fraction REAL    NOT NULL,
+    energy            TEXT,
+    twice_daily       INTEGER NOT NULL DEFAULT 0,
+    status            TEXT    NOT NULL DEFAULT 'Referred' CHECK (status IN ('Referred', 'Simulated', 'Planned', 'Treating', 'Completed', 'Stopped')),
+    consent_at TEXT, consent_by INTEGER REFERENCES users(id),
+    sim_at TEXT, sim_note TEXT, sim_by INTEGER REFERENCES users(id),
+    planned_by INTEGER REFERENCES users(id), planned_at TEXT, plan_note TEXT,
+    approved_by INTEGER REFERENCES users(id), approved_at TEXT,
+    physics_by INTEGER REFERENCES users(id), physics_at TEXT,
+    started_at TEXT, ended_at TEXT, stop_reason TEXT,
+    created_by        INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_onc_rt_courses_episode_id ON onc_rt_courses(episode_id);
+CREATE TABLE IF NOT EXISTS onc_rt_fractions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    course_id    INTEGER NOT NULL REFERENCES onc_rt_courses(id),
+    number       INTEGER NOT NULL,
+    delivered_on TEXT    NOT NULL,
+    dose_gy      REAL    NOT NULL,
+    imaging      TEXT    NOT NULL,
+    machine      TEXT,
+    therapist1   INTEGER NOT NULL REFERENCES users(id),
+    therapist2   INTEGER NOT NULL REFERENCES users(id),
+    note         TEXT,
+    UNIQUE (course_id, number)
+);
+CREATE TABLE IF NOT EXISTS onc_boards (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_no     TEXT    NOT NULL UNIQUE,
+    meeting_date TEXT    NOT NULL,
+    tumour_group TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'Scheduled' CHECK (status IN ('Scheduled', 'Held', 'Cancelled')),
+    disciplines  TEXT,
+    attendees    TEXT,
+    chair_id     INTEGER REFERENCES users(id),
+    created_by   INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS onc_board_cases (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    board_id         INTEGER NOT NULL REFERENCES onc_boards(id),
+    episode_id       INTEGER NOT NULL REFERENCES onc_episodes(id),
+    question         TEXT    NOT NULL,
+    presented_by     INTEGER REFERENCES users(id),
+    decision         TEXT,
+    recommendation   TEXT,
+    patient_informed INTEGER NOT NULL DEFAULT 0,
+    decided_by       INTEGER REFERENCES users(id),
+    decided_at       TEXT,
+    UNIQUE (board_id, episode_id)
+);
+CREATE TABLE IF NOT EXISTS onc_followups (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id      INTEGER NOT NULL REFERENCES onc_episodes(id),
+    seen_on         TEXT    NOT NULL,
+    status          TEXT    NOT NULL,
+    recurrence      TEXT    NOT NULL DEFAULT 'None',
+    recurrence_date TEXT,
+    next_due        TEXT,
+    note            TEXT,
+    recorded_by     INTEGER REFERENCES users(id),
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_onc_followups_episode_id ON onc_followups(episode_id);
+
+-- PB: personal data breach register (PDPL, SDAIA 72-hour notification).
+CREATE TABLE IF NOT EXISTS privacy_breaches (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    breach_no            TEXT    NOT NULL UNIQUE,
+    discovered_at        TEXT    NOT NULL,
+    description          TEXT    NOT NULL,
+    how_found            TEXT,
+    categories           TEXT    NOT NULL,
+    subjects_estimate    INTEGER,
+    status               TEXT    NOT NULL DEFAULT 'Reported' CHECK (status IN ('Reported', 'Assessed', 'Closed')),
+    likelihood TEXT, severity TEXT, risk TEXT, notifiable INTEGER, assessment TEXT, contained INTEGER NOT NULL DEFAULT 0,
+    assessed_by INTEGER REFERENCES users(id), assessed_at TEXT,
+    sdaia_at TEXT, sdaia_ref TEXT, sdaia_by INTEGER REFERENCES users(id), late_reason TEXT,
+    subjects_notified_at TEXT, subjects_method TEXT, subjects_count INTEGER, subjects_message TEXT,
+    root_cause TEXT, actions TEXT, closed_by INTEGER REFERENCES users(id), closed_at TEXT,
+    reported_by          INTEGER REFERENCES users(id),
+    reported_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
+-- HH: WHO 5 Moments hand-hygiene observation audits.
+CREATE TABLE IF NOT EXISTS hh_audits (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    area_id     INTEGER NOT NULL REFERENCES hk_areas(id),
+    observed_on TEXT    NOT NULL,
+    minutes     INTEGER NOT NULL,
+    auditor_id  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE TABLE IF NOT EXISTS hh_observations (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    audit_id   INTEGER NOT NULL REFERENCES hh_audits(id),
+    profession TEXT    NOT NULL,
+    moment     TEXT    NOT NULL,
+    action     TEXT    NOT NULL CHECK (action IN ('Hand rub', 'Hand wash', 'Missed')),
+    gloves     INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_hh_observations_audit_id ON hh_observations(audit_id);
+
+-- AC: accreditation standards (imported) and self-assessments with evidence and action plans.
+CREATE TABLE IF NOT EXISTS acc_standards (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    code    TEXT    NOT NULL UNIQUE,
+    chapter TEXT    NOT NULL,
+    text    TEXT    NOT NULL,
+    esr     INTEGER NOT NULL DEFAULT 0,
+    active  INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS acc_assessments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    name       TEXT    NOT NULL,
+    started_on TEXT    NOT NULL,
+    created_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS acc_scores (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    assessment_id INTEGER NOT NULL REFERENCES acc_assessments(id),
+    standard_id   INTEGER NOT NULL REFERENCES acc_standards(id),
+    result        TEXT    NOT NULL,
+    note          TEXT,
+    owner_id      INTEGER REFERENCES users(id),
+    due_date      TEXT,
+    evidence_file TEXT,
+    closed_at     TEXT,
+    scored_by     INTEGER REFERENCES users(id),
+    scored_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    UNIQUE (assessment_id, standard_id)
+);
+CREATE TABLE IF NOT EXISTS gov_settings (
+    id            INTEGER PRIMARY KEY CHECK (id = 1),
+    hh_target_pct INTEGER NOT NULL DEFAULT 80
+);
+
+-- P-8 / P-9 portal: patient satisfaction surveys and patient-reported outcome questionnaires.
+CREATE TABLE IF NOT EXISTS patient_surveys (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    encounter_id      INTEGER NOT NULL UNIQUE REFERENCES encounters(id),
+    patient_id        INTEGER NOT NULL REFERENCES patients(id),
+    ratings_json      TEXT    NOT NULL,
+    nps               INTEGER NOT NULL,
+    comment           TEXT,
+    low_score         INTEGER NOT NULL DEFAULT 0,
+    portal_account_id INTEGER REFERENCES portal_accounts(id),
+    submitted_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_patient_surveys_patient_id ON patient_surveys(patient_id);
+CREATE TABLE IF NOT EXISTS pro_requests (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id   INTEGER NOT NULL REFERENCES patients(id),
+    instrument   TEXT    NOT NULL,
+    requested_by INTEGER REFERENCES users(id),
+    requested_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    due_on       TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Completed', 'Expired')),
+    answers_json TEXT,
+    score        INTEGER,
+    severity     TEXT,
+    alert        INTEGER NOT NULL DEFAULT 0,
+    completed_at TEXT,
+    alert_ack_by INTEGER REFERENCES users(id),
+    alert_ack_at TEXT,
+    alert_action TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_pro_requests_patient_id ON pro_requests(patient_id);

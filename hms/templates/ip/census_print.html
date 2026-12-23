@@ -9,9 +9,9 @@
 {% for kind, title in (('admissions', 'Admissions'), ('transfers', 'Transfers'), ('discharges', 'Discharges')) %}
 <section><h2>{{ title }} ({{ events[kind]|length }})</h2>
   {% for r in events[kind] %}<div class="small">
-    {% if kind == 'transfers' %}{{ r.at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) · {{ bed_label(r.from) }}, {{ r.from.station }} → {{ bed_label(r.to) }}, {{ r.to.station }}
-    {% elif kind == 'admissions' %}{{ r.from_at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) → {{ bed_label(r) }}, {{ r.station }}
-    {% else %}{{ r.to_at[11:16]|time12 }} · {{ r.patient_name }} ({{ r.encounter_no }}) · {{ bed_label(r) }}, {{ r.station }}{% if r.discharge_type %} · {{ r.discharge_type }}{% endif %}{% endif %}
+    {% if kind == 'transfers' %}{{ r.at[11:16]|time12 }} · {{ list_name(r.patient_name, encounter_no=r.encounter_no) }} ({{ r.encounter_no }}) · {{ bed_label(r.from) }}, {{ r.from.station }} → {{ bed_label(r.to) }}, {{ r.to.station }}
+    {% elif kind == 'admissions' %}{{ r.from_at[11:16]|time12 }} · {{ list_name(r.patient_name, encounter_no=r.encounter_no) }} ({{ r.encounter_no }}) → {{ bed_label(r) }}, {{ r.station }}
+    {% else %}{{ r.to_at[11:16]|time12 }} · {{ list_name(r.patient_name, encounter_no=r.encounter_no) }} ({{ r.encounter_no }}) · {{ bed_label(r) }}, {{ r.station }}{% if r.discharge_type %} · {{ r.discharge_type }}{% endif %}{% endif %}
   </div>{% else %}<div class="small muted">{{ tr("None.") }}</div>{% endfor %}</section>
 {% endfor %}
 <div class="foot">{{ tr("Opening = patients at 00:00; closing = at 24:00 (or now, for today). Cancelled admissions are left out.") }}</div>

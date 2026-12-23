@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Report a data breach") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Report a data breach") }}</h1><p class="muted">{{ tr("Personal data seen, sent, lost or changed by someone who shouldn't have it – report it at once. The hospital must tell SDAIA within 72 hours.") }}</p></div></div>
+<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld"><label>{{ tr("Discovered at") }}</label><input type="datetime-local" name="discovered_at" value="{{ now }}" max="{{ now }}" required></div>
+<div class="fld"><label>{{ tr("About how many people") }}</label><input type="number" name="subjects_estimate" min="0"></div>
+<div class="fld span2"><label>{{ tr("What happened") }}</label><textarea name="description" rows="4" maxlength="2000" required></textarea></div>
+<div class="fld span2"><label>{{ tr("How it was found") }}</label><input name="how_found" maxlength="300"></div></div>
+<div class="checks">{% for c in categories %}<label><input type="checkbox" name="category" value="{{ c }}"> {{ tr(c) }}</label>{% endfor %}</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Send report") }}</button></div></form></section>
+{% endblock %}

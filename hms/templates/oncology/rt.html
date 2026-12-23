@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Radiotherapy") }} – {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Radiotherapy") }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ e.primary_site }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('onc.view', eid=e.id) }}">{{ tr("Back") }}</a></div></div>
+{% for c in courses %}{% set fx = fractions[c.id] %}
+<section class="card"><h2><span class="mono">{{ c.course_no }}</span> {{ c.site }} – {{ c.total_dose_gy }} Gy / {{ c.fractions }} ({{ c.dose_per_fraction }} Gy) · {{ tr(c.technique) }} · {{ tr(c.status) }}</h2>
+<p class="muted small">{{ tr(c.intent) }}{% if c.twice_daily %} · {{ tr("twice daily") }}{% endif %} · {{ tr("Given") }} {{ c.given }} / {{ c.fractions }} ({{ c.delivered }} Gy)
+{% if c.consent_at %} · {{ tr("Consent") }} {{ c.consent_at[:10] }}{% endif %}{% if c.sim_at %} · {{ tr("Simulation") }} {{ c.sim_at[:10] }}{% endif %}{% if c.approved_at %} · {{ tr("Plan approved") }} {{ c.approved_at[:10] }}{% endif %}{% if c.physics_at %} · {{ tr("Physics check") }} {{ c.physics_at[:10] }}{% endif %}</p>
+{% for a, b, n in gaps[c.id] %}<div class="flash warning">{{ tr("Treatment gap of %(n)s working days between %(a)s and %(b)s.", n=n, a=a|nice_date, b=b|nice_date) }}</div>{% endfor %}
+{% if c.status not in ('Completed', 'Stopped') and can('oncology','edit') %}<div class="toolbar">
+{% if not c.consent_at %}<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='consent') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label><input type="checkbox" name="signed" value="1"> {{ tr("Consent signed") }}</label><button class="btn small">{{ tr("Record consent") }}</button></form>
+{% elif c.status == 'Referred' %}<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='simulate') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="sim_note" maxlength="300" placeholder="{{ tr('Position and immobilisation') }}"><button class="btn small">{{ tr("Record simulation") }}</button></form>
+{% elif c.status == 'Simulated' and not c.planned_by %}<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='plan') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="plan_note" maxlength="300" placeholder="{{ tr('Plan note') }}"><button class="btn small">{{ tr("Plan done") }}</button></form>
+{% elif c.status == 'Simulated' and not c.approved_by %}{% if can('oncology','verify') %}<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='approve') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small primary">{{ tr("Approve plan") }}</button></form>{% endif %}
+{% elif c.status == 'Simulated' %}<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='physics') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label><input type="checkbox" name="check_ok" value="1"> {{ tr("Independent check done") }}</label><button class="btn small primary">{{ tr("Physics check") }}</button></form>{% endif %}
+<form method="post" action="{{ url_for('oncx.rt_step', cid=c.id, step='stop') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn small ghost">{{ tr("Stop course") }}</button></form></div>{% endif %}
+{% if c.status in ('Planned', 'Treating') and can('oncology','administer') %}
+<form method="post" action="{{ url_for('oncx.fraction', cid=c.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="dose_gy" inputmode="decimal" value="{{ c.dose_per_fraction }}" size="6"><select name="imaging">{% for i in imaging %}<option value="{{ i }}">{{ tr(i) }}</option>{% endfor %}</select>
+<input name="machine" maxlength="60" placeholder="{{ tr('Machine') }}"><select name="therapist2"><option value="">{{ tr("Second therapist") }}</option>{% for u in users if u.id != g.user.id %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select>
+<button class="btn small primary">{{ tr("Record fraction") }}</button></form>{% endif %}
+{% if fx %}<div class="table-wrap"><table><thead><tr><th>#</th><th>{{ tr("Date") }}</th><th>{{ tr("Gy") }}</th><th>{{ tr("Imaging") }}</th><th>{{ tr("Therapists") }}</th></tr></thead>
+<tbody>{% for x in fx %}<tr><td>{{ x.number }}</td><td>{{ x.delivered_on|nice_date }}</td><td>{{ x.dose_gy }}</td><td>{{ tr(x.imaging) }}</td><td>{{ x.t1 }} / {{ x.t2 }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+</section>{% else %}<p class="muted">{{ tr("No radiotherapy course yet.") }}</p>{% endfor %}
+{% if can('oncology','create') %}<section class="card"><h2>{{ tr("New course") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld"><label>{{ tr("Intent") }}</label><select name="intent">{% for i in intents %}<option value="{{ i }}">{{ tr(i) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Site") }}</label><input name="site" maxlength="120" required></div>
+<div class="fld"><label>{{ tr("Technique") }}</label><select name="technique">{% for t in techniques %}<option value="{{ t }}">{{ tr(t) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Total dose (Gy)") }}</label><input name="total_dose_gy" inputmode="decimal" required></div>
+<div class="fld"><label>{{ tr("Fractions") }}</label><input type="number" name="fractions" min="1" max="60" required></div>
+<div class="fld"><label>{{ tr("Energy") }}</label><input name="energy" maxlength="30"></div>
+<div class="fld"><label><input type="checkbox" name="twice_daily" value="1"> {{ tr("Twice daily") }}</label></div>
+</div><div class="form-actions"><button class="btn primary">{{ tr("Prescribe course") }}</button></div></form></section>{% endif %}
+{% endblock %}

@@ -24,7 +24,7 @@
       <tr>
         <td class="mono nowrap">{{ t.tray_no }}</td>
         <td class="nowrap">{{ (t.ward ~ ' ' ~ t.bed_no) if t.bed_no else '—' }}</td>
-        <td>{{ t.patient_name }} <span class="mono small muted">{{ t.mrn }}</span></td>
+        <td>{{ list_name(t.patient_name, t.mrn) }} <span class="mono small muted">{{ t.mrn }}</span></td>
         <td>{{ t.diet_name }} ({{ tr(t.consistency) }})</td>
         <td>{{ t.restrictions or '—' }}</td>
         <td>{% if t.allergens %}<strong>{{ t.allergens }}</strong>{% else %}—{% endif %}</td>
@@ -36,7 +36,7 @@
     </tbody>
   </table>
 </section>
-{% if extra %}<section><h2>{{ tr("Extra and companion meals") }}</h2><table><tbody>{% for m in extra if m.status != 'Cancelled' %}<tr class="{{ 'muted' if m.status == 'Cancelled' }}"><td>{{ tr(m.kind) }} × {{ m.qty }}</td><td>{{ m.patient_name }} <span class="mono small">{{ m.mrn }}</span>{% if m.bed_no %} · {{ m.ward }} {{ m.bed_no }}{% endif %}{% if m.companion_name %}<div class="small">{{ tr("Companion") }}: {{ m.companion_name }}</div>{% endif %}</td>
+{% if extra %}<section><h2>{{ tr("Extra and companion meals") }}</h2><table><tbody>{% for m in extra if m.status != 'Cancelled' %}<tr class="{{ 'muted' if m.status == 'Cancelled' }}"><td>{{ tr(m.kind) }} × {{ m.qty }}</td><td>{{ list_name(m.patient_name, m.mrn) }} <span class="mono small">{{ m.mrn }}</span>{% if m.bed_no %} · {{ m.ward }} {{ m.bed_no }}{% endif %}{% if m.companion_name %}<div class="small">{{ tr("Companion") }}: {{ m.companion_name }}</div>{% endif %}</td>
       <td>{{ m.item }}{% if m.diet_name %}<div class="small">{{ m.diet_name }}</div>{% endif %}{% if m.note %}<div class="small muted">{{ m.note }}</div>{% endif %}</td>
       <td>{% if m.exclusions %}<span class="badge allergy">{{ tr("Excluded") }}: {{ m.exclusions }}</span>{% endif %}{% if m.allergens %} <strong>{{ m.allergens }}</strong>{% endif %}{% if m.chargeable %}<div class="small">{{ tr("Chargeable") }}</div>{% endif %}</td>
       <td>{{ tr(m.status) }}{% if m.cancel_reason %}<div class="small muted">{{ m.cancel_reason }}</div>{% endif %}<div class="small muted">{{ tr(m.requester_role) }} · {{ m.requested_by_name or '' }}</div></td></tr>{% endfor %}</tbody></table></section>{% endif %}

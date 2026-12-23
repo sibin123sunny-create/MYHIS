@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Questionnaire alerts") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Questionnaire alerts") }}</h1><p class="muted">{{ tr("PHQ-9 answers about self-harm: contact the patient now and record what was done.") }}</p></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Patient") }}</th><th>{{ tr("Score") }}</th><th>{{ tr("Answered") }}</th><th></th></tr></thead>
+<tbody>{% for r in rows %}<tr><td><a href="{{ url_for('emr.chart', pid=r.patient_id) }}">{{ r.patient_name }}</a> <span class="mono muted">{{ r.mrn }}</span></td><td>{{ r.instrument }} {{ r.score }} ({{ tr(r.severity) }})</td><td>{{ r.completed_at[:16] }}</td>
+<td>{% if can('emr_patients','consult') %}<form method="post" action="{{ url_for('prodoc.ack', rid=r.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="action" maxlength="300" placeholder="{{ tr('Action taken') }}"><button class="btn small primary">{{ tr("Acknowledge") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("No open alerts.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

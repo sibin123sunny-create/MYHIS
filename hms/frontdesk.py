@@ -358,8 +358,18 @@ def helpers():
     def visit_referral(appointment_id):
         return get_db().execute("""SELECT r.* FROM appointments a JOIN appointment_referrals r ON r.id = a.referral_id
                                    WHERE a.id = ?""", (appointment_id,)).fetchone()
+    def list_name(name, mrn=None, encounter_no=None):
+        """FO-5 rule 5: on printed lists that leave the department a restricted patient shows initials only."""
+        cache = g.__dict__.setdefault("_restricted_keys", None)
+        if cache is None:
+            db = get_db()
+            cache = {r["mrn"] for r in db.execute("SELECT mrn FROM patients WHERE restricted IS NOT NULL AND deleted = 0")}
+            cache |= {r["encounter_no"] for r in db.execute("""SELECT e.encounter_no FROM encounters e JOIN patients p ON p.id = e.patient_id
+                                                               WHERE p.restricted IS NOT NULL AND p.deleted = 0""")}
+            g._restricted_keys = cache
+        return mask_name(name) if (mrn and mrn in cache) or (encounter_no and encounter_no in cache) else name
     return {"fo_family": family_of, "fo_no_show": no_show_state, "fo_mask": mask_name, "fo_relations": relations,
-            "visit_referral": visit_referral}
+            "visit_referral": visit_referral, "list_name": list_name}
 
 
 # ---------------- pages: FO-1 / FO-2 schedules ----------------

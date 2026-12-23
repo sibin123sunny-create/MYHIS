@@ -29,6 +29,10 @@
   {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="{{ tr("Early warning alerts (NEWS2 / sepsis screen) to acknowledge") }}">⚠ {{ tr("Early warnings: %(n)s", n=ews_n) }}</a>{% endif %}
   {% set hd_n, hd_url = helpdesk_header() %}
   {% if hd_n %}<a class="crit-alert" href="{{ hd_url }}" title="{{ tr("Critical / High service-desk tickets not yet assigned") }}">🛠 {{ tr("Tickets to assign: %(n)s", n=hd_n) }}</a>{% endif %}
+  {% set pro_n = pro_header() %}
+  {% if pro_n %}<a class="crit-alert overdue" href="{{ url_for('prodoc.alerts') }}" title="{{ tr("Questionnaire answers about self-harm waiting for you") }}">📝 {{ tr("Self-harm answers: %(n)s", n=pro_n) }}</a>{% endif %}
+  {% set br_n = breach_header() %}
+  {% if br_n %}<a class="crit-alert" href="{{ url_for('gov.breaches') }}" title="{{ tr("Data breaches waiting for assessment or notification") }}">🔓 {{ tr("Data breaches to act on: %(n)s", n=br_n) }}</a>{% endif %}
   {% set rpm_n, rpm_url = rpm_header() %}
   {% if rpm_n %}<a class="crit-alert overdue" href="{{ rpm_url }}" title="{{ tr("Remote monitoring alerts not acknowledged in time") }}">📡 {{ tr("Monitoring alerts overdue: %(n)s", n=rpm_n) }}</a>{% endif %}
   {% set crit_n, crit_url, crit_over, crit_over_url = critical_header() %}
@@ -42,6 +46,7 @@
       <div class="muted small">{{ g.user.user_type }}{% if g.user.role == 'admin' %} · {{ tr("Administrator") }}{% endif %}</div>
       <a href="{{ url_for('auth.account') }}">{{ tr("My account") }}</a>
       <a href="{{ url_for('incidents.report') }}">{{ tr("Report an incident") }}</a>
+      <a href="{{ url_for('gov.breach_report') }}">{{ tr("Report a data breach") }}</a>
       <a href="{{ url_for('incidents.mine') }}">{{ tr("My incident reports") }}</a>
       <a href="{{ url_for('helpdesk.new') }}">{{ tr("Raise a ticket (Biomedical / IT / Facilities)") }}</a>
       <a href="{{ url_for('helpdesk.mine') }}">{{ tr("My tickets") }}</a>

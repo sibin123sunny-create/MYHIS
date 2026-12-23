@@ -39,6 +39,17 @@
   </div>
   {% endif %}
 </form>
+{% if section == 'Radiology' %}{% set fnd = rad_finding(o.id) %}
+<section class="card"><h2>{{ tr("Actionable finding") }}</h2>
+{% if fnd %}<p><strong>{{ tr(fnd.level) }}</strong>: {{ fnd.text }}</p>
+  {% if fnd.level != 'Incidental' %}{% if fnd.called_at %}<p class="muted">{{ tr("Called") }} {{ fnd.called_at[:16] }} – {{ fnd.called_to }} ({{ tr(fnd.call_method) }})</p>
+  {% elif can(menu, 'create') %}<form method="post" action="{{ url_for('radx.call', oid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input name="called_to" maxlength="120" placeholder="{{ tr('Clinician told') }}"><select name="method">{% for m in RAD_CALL_METHODS %}<option value="{{ m }}">{{ tr(m) }}</option>{% endfor %}</select>
+  <label><input type="checkbox" name="read_back" value="1"> {{ tr("Read back") }}</label><button class="btn small primary">{{ tr("Record the call") }}</button></form>{% endif %}{% endif %}
+{% endif %}
+{% if o.work_status in ('Completed', 'Resulted') and can(menu, 'create') %}<form method="post" action="{{ url_for('radx.finding', oid=o.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="level">{% for l in RAD_FINDING_LEVELS %}<option value="{{ l }}">{{ tr(l) }}</option>{% endfor %}</select><input name="text" maxlength="500" placeholder="{{ tr('Finding') }}"><button class="btn small">{{ tr("Flag finding") }}</button></form>{% endif %}
+</section>{% endif %}
 {% else %}
 <section class="card">
   <h2>{{ tr("Report") }} {% if r.status == 'Authorised' %}<span class="badge s-completed">{{ tr("Authorised") }}</span>{% else %}<span class="badge s-scheduled">{{ tr("Level") }} {{ r.level_done + 1 }} {{ tr("of") }} {{ r.levels_required }}</span>{% endif %}

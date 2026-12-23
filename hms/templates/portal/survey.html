@@ -1,0 +1,12 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("Rate your visit") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Rate your visit") }}</h1>
+{% if due %}<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("Visit") }}</label><select name="encounter_id">{% for e in due %}<option value="{{ e.id }}">{{ e.at[:10]|nice_date }} – {{ e.doctor_name or '' }}</option>{% endfor %}</select></div>
+{% for q in questions %}{% set i = loop.index0 %}<div class="fld"><label>{{ tr(q) }}</label><div class="checks">{% for v in range(1, 6) %}<label><input type="radio" name="q_{{ i }}" value="{{ v }}" required> {{ v }}</label>{% endfor %}</div></div>{% endfor %}
+<div class="fld"><label>{{ tr("How likely are you to recommend us to family or friends? (0–10)") }}</label><input type="number" name="nps" min="0" max="10" required></div>
+<div class="fld"><label>{{ tr("Anything to tell us?") }}</label><textarea name="comment" rows="3" maxlength="1000"></textarea></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Send") }}</button></div></form></section>
+{% else %}<p class="muted">{{ tr("No visit to rate.") }}</p>{% endif %}
+{% endblock %}

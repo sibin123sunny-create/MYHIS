@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Accreditation Self-assessment") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Accreditation Self-assessment") }}</h1><p class="muted">{{ tr("Standards: %(n)s (essential safety requirements: %(e)s). Import the hospital's CBAHI standards list as CSV with the columns code, chapter, standard, esr.", n=n_standards, e=n_esr) }}</p></div></div>
+{% if can('accreditation','edit') %}<section class="card"><form method="post" enctype="multipart/form-data" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input type="file" name="standards" accept=".csv"><button class="btn">{{ tr("Import standards") }}</button></form>
+<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="name" maxlength="120" placeholder="{{ tr('Self-assessment name') }}"><button class="btn primary">{{ tr("Start self-assessment") }}</button></form></section>{% endif %}
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Self-assessment") }}</th><th>{{ tr("Started") }}</th><th>{{ tr("Scored") }}</th><th>{{ tr("Score %") }}</th></tr></thead>
+<tbody>{% for x in rows %}<tr><td><a href="{{ url_for('gov.assessment', aid=x.a.id) }}">{{ x.a.name }}</a></td><td>{{ x.a.started_on|nice_date }}</td><td>{{ x.score.total.scored }}</td><td>{{ x.score.total.pct if x.score.total.pct is not none else '—' }}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("No self-assessments yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -3490,6 +3490,46 @@ restricted relative as initials (not name) on the family list; FO-5 rule 5 – t
 names, so nothing to mask there; printed lists leaving a department are not masked yet (open item). FO-3 "offered when a
 slot frees" is a notice to the clerk (who offers the slot), not an automatic SMS (no gateway).
 
+## I3 / RAD / ONC2 / PB / HH / AC / P-7…P-9 – clinical and governance gaps (23 Dec 2026, user; built by Claude Code)
+
+**I3 ICU** (`icu_bundles.py`, blueprint `icub` on menu `icu`): 1 a bundle is due per day only with its device (VAP – ETT /
+tracheostomy, CLABSI – central line, CAUTI – urinary catheter); 2 every element answered Yes / No / N/A, a No needs the
+corrective action; 3 compliance is all-or-none; 4 "device still needed" answered No flashes "remove it"; 5 sedation hold
+only on ventilator days – not eligible needs the exclusion, eligible needs RASS before / after and the outcome, Failed
+needs the failure signs (restart at half dose), Passed needs the SBT; 6 monitor feed `POST /icu/bundles/feed` with an
+`X-Device-Key` from `ICU_DEVICE_KEYS` / `HMS_ICU_DEVICE_KEYS` (≥ 24 characters), MRN of an active episode, reading within
+24 h, values in range – stored Pending, a nurse accepts it into the flowsheet (not if a later entry exists) or rejects
+it with a reason; 7 compliance page: %, device-days, confirmed HAI per 1000 device-days.
+**RAD-1 … RAD-4** (`rad_safety.py`, blueprint `radx` on `rad_worklist` / `rad_authorise`): bookings per machine – no
+overlap, not in downtime, not in the past; screening before `start` (ACR / SFDA radiation protection): pregnancy for
+women 12–50 on ionising modalities, contrast needs eGFR, pregnancy possible / previous contrast reaction / eGFR < 30 need
+a radiologist's approval by someone other than the screener, an implant not confirmed MR conditional blocks MRI;
+CT / fluoroscopy / nuclear medicine need the dose before `complete`, above the service's DRL needs a justification;
+Critical / Urgent finding (ACR actionable levels) can't be authorised before the call (who, how, read-back), then a
+Notified `critical_alerts` row for the doctor to acknowledge.
+**ONC2** (`onc_ext.py`, blueprint `oncx` on `oncology`): RT course Referred → consent → simulation → plan → approval
+(`oncology:verify`, not the planner) → physics check (a third person) → fractions (`administer`; second therapist,
+imaging on the first, one a day unless twice-daily, never above the prescribed total) → Completed / Stopped (reason);
+gaps > 2 working days (Fri / Sat weekend) flagged. Tumour board: case recommendations only at a held meeting with ≥ 3
+disciplines and a chair; copied to `onc_episodes.mdt_decision`. Follow-up every 3 months to 2 years, 6 months to 5,
+then yearly; death closes the episode; Kaplan–Meier OS at 1 / 3 / 5 years.
+**PB** (`governance.py`, menu `privacy_breaches`, report link for every user): PDPL Implementing Regulations art. 24 –
+risk = likelihood × severity (health data never Low severity); Medium / High are notifiable to SDAIA within 72 h of
+discovery with all required contents and the reference (late needs the reason) and to the people affected (same harm
+test, Law art. 20(2));
+close needs containment, root cause, actions and the notifications due.
+**HH / AC** (menus `hh_audits`, `accreditation`): WHO 5 Moments sessions (5–60 min), compliance by area / profession /
+moment against `gov_settings.hh_target_pct`; accreditation standards imported from the hospital's own CBAHI list (CSV –
+the standards text is licensed, not shipped), Met needs evidence, gaps need owner + due date, ESR not met flagged,
+score = (met + ½ partial) ÷ applicable.
+**Report builder** dataset *claims* (NPHIES denial analytics: denial rate, disallowed %). **FO-5 rule 5**: Jinja
+`list_name(name, mrn, encounter_no)` masks restricted patients on the kitchen sheet, tray cards, home-care route sheet
+and daily census print.
+**P-7 … P-9** (`portal_extras.py`, blueprints `portalx` /portal/more – public, `portal_required` – and `prodoc`
+/emr/pro): verified discharge summaries; one satisfaction survey per closed visit within 30 days (NPS, low scores to
+`patient_experience`); PROs PHQ-9 / GAD-7 / pain sent by the doctor (consult), PHQ-9 item 9 > 0 → alert the doctor
+acknowledges with the action, the patient sees the 937 / emergency message.
+
 ## HK – Housekeeping, laundry & facilities (23 Dec 2026, user; built by Claude Code)
 
 Saudi basis: GCC Unified Law of Healthcare Waste Management (Royal Decree M/53) and its regulation – segregation at

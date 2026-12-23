@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Follow-up") }} – {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Survival follow-up") }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr("Diagnosed") }} {{ diagnosed|nice_date }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('onc.view', eid=e.id) }}">{{ tr("Back") }}</a></div></div>
+{% if can('oncology','edit') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label>{{ tr("Date of diagnosis") }}</label>
+<input type="date" name="diagnosed_on" value="{{ e.diagnosed_on or '' }}" max="{{ e.created_at[:10] }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}
+{% if can('oncology','edit') and e.status != 'Deceased' %}<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld"><label>{{ tr("Seen on") }}</label><input type="date" name="seen_on" value="{{ today }}" max="{{ today }}" required></div>
+<div class="fld"><label>{{ tr("Status") }}</label><select name="status">{% for s in statuses %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Recurrence") }}</label><select name="recurrence">{% for r in recurrence %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Recurrence found on") }}</label><input type="date" name="recurrence_date"></div>
+<div class="fld span2"><label>{{ tr("Note") }}</label><input name="note" maxlength="300"></div></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Record follow-up") }}</button></div></form></section>{% endif %}
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Seen on") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Recurrence") }}</th><th>{{ tr("Next due") }}</th><th>{{ tr("Note") }}</th></tr></thead>
+<tbody>{% for f in rows %}<tr><td>{{ f.seen_on|nice_date }}</td><td>{{ tr(f.status) }}</td><td>{{ tr(f.recurrence) }}{% if f.recurrence_date %} ({{ f.recurrence_date|nice_date }}){% endif %}</td><td>{{ f.next_due|nice_date if f.next_due else '—' }}</td><td>{{ f.note or '' }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No follow-up yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

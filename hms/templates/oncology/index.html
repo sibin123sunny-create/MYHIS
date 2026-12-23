@@ -2,7 +2,7 @@
 {% block title %}{{ tr("Oncology") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr("Oncology") }}</h1>
-  <div class="actions"><a class="btn ghost" href="{{ url_for('onc.regimens') }}">{{ tr("Regimen library") }}</a>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('oncx.boards') }}">{{ tr("Tumour boards") }}</a><a class="btn ghost" href="{{ url_for('oncx.survival') }}">{{ tr("Survival") }}</a><a class="btn ghost" href="{{ url_for('onc.regimens') }}">{{ tr("Regimen library") }}</a>
     {% if can('oncology', 'create') %}<a class="btn primary" href="{{ url_for('onc.create') }}">{{ tr("New episode") }}</a>{% endif %}</div></div>
 {% if due %}<section class="card"><h2>{{ tr("Cycles waiting") }}</h2>
   {% for c in due %}<p class="small"><a href="{{ url_for('onc.cycle', cid=c.id) }}">{{ c.patient_name }} <span class="mono">{{ c.mrn }}</span> · {{ c.regimen_name }} · {{ tr("Cycle %(n)s", n=c.cycle_no) }}</a> · <span class="badge">{{ tr(c.status) }}</span>{% if c.status == 'Ordered' %} · {{ tr("waiting for the pharmacist") }}{% else %} · {{ tr("ready to give") }}{% endif %}</p>{% endfor %}

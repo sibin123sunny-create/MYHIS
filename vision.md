@@ -30,7 +30,7 @@ A comprehensive blueprint of all clinical, ancillary, administrative, ERP, and g
 ## Build status (23 Dec 2026)
 
 Overall about **80 %** of this catalogue is built (average of the 36 modules' **Status** lines; each estimates the share
-of the module's listed screens that exist). 441 tests (23 Dec). On 23 Dec: biomedical / IT assets (BIT-1 … BIT-7), front
+of the module's listed screens that exist). 452 tests (23 Dec). Later on 23 Dec: ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety screening / dose / critical calls, oncology radiotherapy / tumour boards / survival, PDPL breach register, hand-hygiene and accreditation audits, claims denial analytics, portal surveys / PROs / discharge summaries. On 23 Dec: biomedical / IT assets (BIT-1 … BIT-7), front
 office gaps (FO-1 … FO-6), housekeeping & facilities (HK-1 … HK-4), report builder and MOH return (R-1, R-2), patient
 portal (P-1 … P-6).
 
@@ -103,7 +103,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Critical Care (ICU / CCU / PICU)
 
-* **Status (20 Dec 2026):** ~60% built – gaps: Infusion calculator, CLABSI / VAP / CAUTI bundle checklists, device integration, CCU / PICU specifics.
+* **Status (23 Dec 2026):** ~80% built – I3 added VAP / CLABSI / CAUTI daily bundles, sedation holds with the breathing trial, and a monitor feed (key-protected JSON from a monitor gateway, nurse-validated) – gaps: infusion calculator, CCU / PICU specifics, direct HL7 / device-vendor drivers.
 * **Screens:** ICU Flowsheet (high-frequency vitals, haemodynamics, ventilator settings, arterial blood gases); Infusion & Titration Calculator; Scoring Systems (APACHE II, SOFA, GCS, RASS); Central Line / Foley / Ventilator Bundle Checklists (CLABSI, CAUTI, VAP); Medical Device Integration (monitors, vents, pumps).
 * **Flows:** Admission/Transfer → Device hookup → Hourly flowsheet & titration → Daily ICU rounds & bundle compliance → Step-down transfer.
 * **Saudi Alignment:** **CBAHI IPC** device-associated infection bundles; **HIMSS EMRAM** automated medical device data integration.
@@ -306,7 +306,7 @@ LIS / PACS vendor interfaces.
 
 ### Module – Patient Portal & Mobile Apps
 
-* **Status (23 Dec 2026):** ~55% built (P-1 … P-6) – web portal for phones (installable, bilingual): activation by a front-desk code after an ID check, lockout and idle timeout, appointments booked / cancelled through the front-office rules, results after a release delay with sensitive sections held, current medicines, bills with payment requests, proxy access for own children under 18, privacy notice at activation, audited views. Waiting on agreements: Nafath sign-in, payment gateway (mada / Apple Pay / STC Pay capture), SMS. Gaps: PROs / satisfaction surveys, discharge summaries, native doctor / nurse apps.
+* **Status (23 Dec 2026):** ~65% built (P-1 … P-9: discharge summaries, satisfaction surveys with NPS, PHQ-9 / GAD-7 / pain questionnaires with self-harm alerts; P-1 … P-6) – web portal for phones (installable, bilingual): activation by a front-desk code after an ID check, lockout and idle timeout, appointments booked / cancelled through the front-office rules, results after a release delay with sensitive sections held, current medicines, bills with payment requests, proxy access for own children under 18, privacy notice at activation, audited views. Waiting on agreements: Nafath sign-in, payment gateway (mada / Apple Pay / STC Pay capture), SMS. Gaps: PROs / satisfaction surveys, discharge summaries, native doctor / nurse apps.
 * **Screens:** Appointment Booking & Telehealth; Lab/Radiology Results & Discharge Summaries; Medication Lists & Refills; Online Bill Payment; Patient Education & Patient-Reported Outcomes (PROs) / Satisfaction Surveys; Doctor & Nurse Mobile Apps.
 * **Flows:** Nafath/OTP login → View records / Book / Pay / Submit PROs → Sync with EMR.
 * **Saudi Alignment:** **HIMSS EMRAM Stage 6–7** patient engagement & PROs; **Sehhaty** ecosystem alignment; **Nafath** authentication.

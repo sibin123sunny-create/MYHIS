@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 500 tables, 40 domains |
+| Size today | 523 tables, 40 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -6409,3 +6409,35 @@ treatment certificate file / number, `treated_kg`, `difference_note`). `fac_poin
 (patient, `code_hash`, `expires_at`, `used_at`, created by), `portal_settings` (one row: `result_delay_hours` 24,
 `hold_subcategories`, `allow_booking`, `identity_mode`). Portal payment requests are `payment_links` rows with
 `created_by` NULL. `merge.MOVE` covers both patient columns.
+
+#### ICU bundles, radiology safety, oncology RT / boards / survival (I3, RAD-1 … RAD-4, ONC2, 23 Dec)
+
+`icu_bundle_checks` (episode, `day`, `bundle` VAP / CLABSI / CAUTI, `answers_json`, `compliant`, `note`; UNIQUE episode +
+day + bundle), `icu_sedation_holds` (episode, `day`, `eligible`, `exclusion`, `rass_before` / `rass_after`, `outcome`,
+`failure`, `sbt`; UNIQUE episode + day), `icu_device_readings` (episode, `device`, `observed_at`, `values_json`,
+`status` Pending / Accepted / Rejected, `reject_reason`, `obs_id`). `rad_bookings` (order, machine `resource_id`,
+`starts_at` / `ends_at`, `minutes`, `status` Booked / Cancelled, `cancel_reason`), `rad_downtime` (machine, start / end,
+`reason`), `rad_screenings` (order UNIQUE, `pregnancy`, `lmp`, `contrast`, `contrast_reaction`, `egfr`, `metformin`,
+`mri_implant`, `mri_conditional`, screened by, approved by / at, `justification`), `rad_drl` (service × measure → value),
+`rad_doses` (order UNIQUE, patient, `modality`, `measure` DLP / DAP / Activity / AGD, `value`, `unit`, `ctdivol`,
+`above_drl`, `justification`), `rad_findings` (order UNIQUE, `level` Critical / Urgent / Incidental, `text`, flagged by,
+`called_to`, `call_method`, called by / at). `onc_rt_courses` (RT…, episode, intent, site, technique, `total_dose_gy`,
+`fractions`, `dose_per_fraction`, `twice_daily`, `status` Referred / Simulated / Planned / Treating / Completed / Stopped,
+consent / simulation / plan / approval / physics by + at, `stop_reason`), `onc_rt_fractions` (course, `number`,
+`delivered_on`, `dose_gy`, `imaging`, `therapist1` / `therapist2`; UNIQUE course + number), `onc_boards` (TB…, date,
+tumour group, `status` Scheduled / Held / Cancelled, `disciplines`, chair), `onc_board_cases` (board, episode,
+question, `decision`, `recommendation`, `patient_informed`; UNIQUE board + episode), `onc_followups` (episode,
+`seen_on`, `status`, `recurrence`, `recurrence_date`, `next_due`). `merge.MOVE` has `rad_doses.patient_id`.
+
+#### Breach register, hand hygiene, accreditation, portal surveys and PROs (PB, HH, AC, P-7 … P-9, 23 Dec)
+
+`privacy_breaches` (PB…, `discovered_at`, description, `categories`, `subjects_estimate`, `status` Reported / Assessed /
+Closed, `likelihood` × `severity` → `risk`, `notifiable`, `contained`, SDAIA notified at / `sdaia_ref` / `late_reason`,
+people notified at / method / count / message, `root_cause`, `actions`). `hh_audits` (area `hk_areas`, `observed_on`,
+`minutes`, auditor) + `hh_observations` (`profession`, `moment` 1–5, `action` Hand rub / Hand wash / Missed, `gloves`).
+`acc_standards` (`code` unique, `chapter`, `text`, `esr`, active), `acc_assessments` (name, started), `acc_scores`
+(assessment × standard unique, `result` Met / Partially met / Not met / Not applicable, `note`, `owner_id`, `due_date`,
+`evidence_file`, `closed_at`). `gov_settings` (one row: `hh_target_pct` 80). `patient_surveys` (encounter UNIQUE,
+patient, `ratings_json` (5 × 1–5), `nps` 0–10, `comment`, `low_score`), `pro_requests` (patient, `instrument` PHQ-9 /
+GAD-7 / PAIN, `due_on`, `status` Pending / Completed / Expired, `answers_json`, `score`, `severity`, `alert`, alert
+acknowledged by / at / `alert_action`). `merge.MOVE` covers both patient columns.

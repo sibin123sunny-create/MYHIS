@@ -1,0 +1,9 @@
+{# EMR chart: patient-reported outcomes (P-9) – results and sending a questionnaire to the portal #}
+{% if p and can('emr_patients', 'consult') %}{% set pros = pros_for(p.id) %}
+<div class="ip-bar{{ ' req' if pros|selectattr('alert')|rejectattr('alert_ack_at')|list else '' }}">
+  <span>📝 {{ tr("Patient-reported outcomes") }}</span>
+  {% for r in pros[:4] %}<span class="small">{{ r.instrument }}: {% if r.status == 'Completed' %}<strong>{{ r.score }}</strong> {{ tr(r.severity) }}{% if r.alert and not r.alert_ack_at %} <a class="badge s-cancelled" href="{{ url_for('prodoc.alerts') }}">{{ tr("Self-harm answer – act now") }}</a>{% endif %}{% else %}{{ tr(r.status) }}{% endif %} <span class="muted">({{ (r.completed_at or r.requested_at)[:10] }})</span></span>{% endfor %}
+  <form method="post" action="{{ url_for('prodoc.send', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="instrument">{% for c, i in PRO_INSTRUMENTS.items() %}<option value="{{ c }}">{{ tr(i.label) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Send to the portal") }}</button></form>
+</div>
+{% endif %}
