@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Peritoneal dialysis") }} · {{ dp.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Peritoneal dialysis") }}</h1><p class="muted">{{ dp.patient_name }} <span class="mono">{{ dp.mrn }}</span> · {{ tr("Modality") }}: {{ tr(dp.modality) }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.patient', dp_id=dp.id) }}">{{ tr("Back") }}</a></div></div>
+{% if can('dialysis','edit') %}<form method="post" action="{{ url_for('dialx.modality', dp_id=dp.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><select name="modality">{% for m in ('HD', 'PD') %}<option value="{{ m }}" {% if dp.modality == m %}selected{% endif %}>{{ tr(m) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Save modality") }}</button></form>{% endif %}
+<section class="card"><h2>{{ tr("PD prescription") }}</h2>
+{% if rx %}<p><strong>{{ rx.kind }}</strong> · {{ rx.exchanges }} × {{ rx.fill_ml }} mL · {{ rx.dextrose_pct }} %{% if rx.last_fill %} · {{ rx.last_fill }}{% endif %} <span class="muted small">{{ rx.signed_name }} {{ rx.signed_at[:10] }}</span></p>{% else %}<p class="muted">{{ tr("No PD prescription.") }}</p>{% endif %}
+{% if can('emr_patients','consult') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="prescription">
+<select name="kind">{% for k in kinds %}<option value="{{ k }}">{{ k }}</option>{% endfor %}</select><input type="number" name="exchanges" min="1" max="10" placeholder="{{ tr('Exchanges / cycles') }}"><input type="number" name="fill_ml" min="500" max="3000" placeholder="{{ tr('Fill (mL)') }}">
+<select name="dextrose_pct">{% for c in ('1.5', '2.5', '4.25') %}<option value="{{ c }}">{{ c }} %</option>{% endfor %}</select><input name="last_fill" maxlength="60" placeholder="{{ tr('Last fill / icodextrin') }}"><button class="btn small primary">{{ tr("Sign prescription") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Exchange diary") }}</h2>
+{% if can('dialysis','create') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="date" name="log_date" value="{{ today }}" max="{{ today }}">
+<input type="number" name="exchanges" min="1" max="10" placeholder="{{ tr('Exchanges') }}"><input name="uf_ml" inputmode="decimal" placeholder="{{ tr('UF (mL)') }}"><input name="weight_kg" inputmode="decimal" placeholder="{{ tr('Weight (kg)') }}">
+<select name="effluent">{% for x in effluent %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select><select name="exit_site">{% for x in exit_site %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select><button class="btn small">{{ tr("Add day") }}</button></form>{% endif %}
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Exchanges") }}</th><th>{{ tr("UF (mL)") }}</th><th>{{ tr("Weight (kg)") }}</th><th>{{ tr("Bag") }}</th><th>{{ tr("Exit site") }}</th><th>{{ tr("By") }}</th></tr></thead>
+<tbody>{% for l in logs %}<tr class="{{ 'row-alert' if l.alert and not l.reviewed_at }}"><td>{{ l.log_date|nice_date }}</td><td>{{ l.exchanges }}</td><td>{{ l.uf_ml if l.uf_ml is not none else '' }}</td><td>{{ l.weight_kg or '' }}</td><td>{{ tr(l.effluent) }}</td><td>{{ tr(l.exit_site) }}</td><td>{{ tr(l.source) }}{% if l.reviewed_at %} · {{ l.review_action }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No diary entries.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

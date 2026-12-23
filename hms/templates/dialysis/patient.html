@@ -6,7 +6,7 @@
     <h1>{{ dp.patient_name }} <span class="badge {{ 'allergy' if dp.serology_status in ('Hep B positive', 'Hep C positive', 'HIV positive') else 'paid' }}">{{ tr(dp.serology_status) }}</span></h1>
     <p class="muted"><span class="mono">{{ dp.mrn }}</span>{% if dp.dry_weight_kg is not none %} · {{ tr("Dry weight") }} {{ dp.dry_weight_kg }} kg{% endif %} · {{ dp.sessions_per_week }} / {{ tr("week") }} · {{ dp.duration_min }} {{ tr("min") }}</p>
   </div>
-  <div class="actions">
+  <div class="actions"><a class="btn" href="{{ url_for('dialx.labs', dp_id=dp.id) }}">{{ tr("Monthly labs") }}</a><a class="btn" href="{{ url_for('dialx.pd', dp_id=dp.id) }}">{{ tr("Peritoneal dialysis") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("← Dialysis patients") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.index') }}">{{ tr("Chair board") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.missed') }}">{{ tr("Missed sessions") }}</a>

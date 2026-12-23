@@ -556,6 +556,8 @@ def record(aid):
     f = request.form
     day = (f.get("scheduled_at") or f.get("day") or "")[:10]
     back = url_for("mar.patient", aid=aid, date=day or None)
+    if (f.get("next") or "").startswith("/m/"):  # the staff mobile page returns to itself
+        back = f.get("next")
     m = db.execute("SELECT * FROM medications WHERE id = ? AND encounter_id = ? AND deleted = 0",
                    (f.get("medication_id", type=int), a["encounter_id"])).fetchone()
     status = f.get("status")

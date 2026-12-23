@@ -52,6 +52,9 @@
       <a href="{{ url_for('helpdesk.mine') }}">{{ tr("My tickets") }}</a>
       <a href="{{ url_for('hr.my_leave') }}">{{ tr("My leave") }}</a>
       <a href="{{ url_for('hr.my_team') }}">{{ tr("My team") }}</a>
+      <a href="{{ url_for('hratt.my') }}">{{ tr("My attendance") }}</a>
+      <a href="{{ url_for('m.home') }}">{{ tr("Mobile view") }}</a>
+      {% set att_n = attendance_team_count() %}{% if att_n %}<a href="{{ url_for('hratt.team') }}">{{ tr("Team overtime to approve: %(n)s", n=att_n) }}</a>{% endif %}
       <a href="{{ url_for('hrrec.my_interviews') }}">{{ tr("My interviews") }}</a>
       <a href="{{ url_for('hrpay.my_payslips') }}">{{ tr("My payslips") }}</a>
       <a href="{{ url_for('hrperf.my_hr') }}">{{ tr("My HR") }}</a>

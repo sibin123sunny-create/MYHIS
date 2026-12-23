@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Infusions") }} · {{ e.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Infusions") }}</h1><p class="muted">{{ e.patient_name }} <span class="mono">{{ e.mrn }}</span> · {{ tr(e.unit) }}{% if e.weight_kg %} · {{ e.weight_kg }} kg{% endif %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('icu.view', iid=e.id) }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Drug") }}</th><th>{{ tr("Strength") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Rate (mL/h)") }}</th><th>{{ tr("Started") }}</th><th>{{ tr("Stopped") }}</th><th></th></tr></thead>
+<tbody>{% for r in rows %}<tr class="{{ 'muted' if r.stopped_at }}"><td>{{ tr(r.drug) }}</td><td>{{ '%g'|format(r.amount) }} {{ r.amount_unit }} / {{ '%g'|format(r.volume_ml) }} mL</td><td>{{ '%g'|format(r.dose) }} {{ r.dose_unit }}{% if r.above_max_reason %} <span class="badge s-pending" title="{{ r.above_max_reason }}">!</span>{% endif %}</td>
+<td><strong>{{ '%g'|format(r.rate_ml_h) }}</strong></td><td>{{ r.started_at[:16] }}</td><td>{{ (r.stopped_at or '')[:16] }}{% if r.stop_reason %} · {{ tr(r.stop_reason) }}{% endif %}</td>
+<td>{% if not r.stopped_at and can('icu','create') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="replaces" value="{{ r.id }}"><input type="hidden" name="drug" value="{{ r.drug }}">
+<input type="hidden" name="amount" value="{{ r.amount }}"><input type="hidden" name="volume" value="{{ r.volume_ml }}"><input type="hidden" name="unit" value="{{ r.dose_unit }}"><input name="dose" inputmode="decimal" size="6" placeholder="{{ tr('New dose') }}"><input name="reason" maxlength="300" placeholder="{{ tr('Reason (above maximum)') }}"><button class="btn small">{{ tr("Change dose") }}</button></form>
+<form method="post" action="{{ url_for('icuinf.stop', lid=r.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Stop") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No infusions.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if e.status == 'Active' and can('icu','create') %}<section class="card"><h2>{{ tr("Start an infusion") }}</h2><p class="muted small">{{ tr("Standard strengths are filled in when the strength is left blank. Rate = dose per hour ÷ concentration.") }}</p>
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld"><label>{{ tr("Drug") }}</label><input name="drug" list="std-drugs" maxlength="80" required><datalist id="std-drugs">{% for d, v in standard.items() %}<option value="{{ d }}">{{ '%g'|format(v[0]) }} {{ v[1] }} / {{ v[2] }} mL · {{ v[3] }} · max {{ '%g'|format(v[4]) }}</option>{% endfor %}</datalist></div>
+<div class="fld"><label>{{ tr("Amount (mg or units)") }}</label><input name="amount" inputmode="decimal"></div>
+<div class="fld"><label>{{ tr("Volume (mL)") }}</label><input name="volume" inputmode="decimal"></div>
+<div class="fld"><label>{{ tr("Dose") }}</label><input name="dose" inputmode="decimal" required></div>
+<div class="fld"><label>{{ tr("Dose unit") }}</label><select name="unit"><option value="">{{ tr("Standard for the drug") }}</option>{% for u in units %}<option value="{{ u }}">{{ u }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Reason (above maximum)") }}</label><input name="reason" maxlength="300"></div></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Start infusion") }}</button></div></form></section>{% endif %}
+{% if e.unit == 'CCU' %}<section class="card" id="stemi"><h2>{{ tr("STEMI times") }}</h2>
+{% if stemi_times %}<p>{{ tr("Door to ECG") }}: <strong>{{ stemi_times.door_to_ecg }}</strong> {{ tr("min") }} ({{ tr("target") }} ≤ {{ targets.door_to_ecg }}){% if stemi_times.door_to_balloon is not none %} · {{ tr("Door to balloon") }}: <strong>{{ stemi_times.door_to_balloon }}</strong> {{ tr("min") }} (≤ {{ targets.door_to_balloon }}){% endif %}{% if stemi_times.door_to_needle is not none %} · {{ tr("Door to needle") }}: <strong>{{ stemi_times.door_to_needle }}</strong> {{ tr("min") }} (≤ {{ targets.door_to_needle }}){% endif %}</p>{% endif %}
+{% if can('icu','create') %}<form method="post" action="{{ url_for('icuinf.stemi', iid=e.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<label>{{ tr("Door") }} <input type="datetime-local" name="door_at" value="{{ (stemi.door_at if stemi else '')|replace(' ', 'T') }}"></label><label>{{ tr("ECG") }} <input type="datetime-local" name="ecg_at" value="{{ (stemi.ecg_at if stemi else '')|replace(' ', 'T') }}"></label>
+<label>{{ tr("Balloon (PCI)") }} <input type="datetime-local" name="balloon_at" value="{{ ((stemi.balloon_at if stemi else '') or '')|replace(' ', 'T') }}"></label><label>{{ tr("Needle (thrombolysis)") }} <input type="datetime-local" name="needle_at" value="{{ ((stemi.needle_at if stemi else '') or '')|replace(' ', 'T') }}"></label>
+<button class="btn small primary">{{ tr("Save times") }}</button></form>{% endif %}</section>{% endif %}
+{% endblock %}

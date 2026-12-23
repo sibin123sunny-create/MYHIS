@@ -598,6 +598,12 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/portal/activate` | `portal.activate` | public | Open an account: MRN + date of birth + activation code, password rules, privacy notice accepted. |
 | POST | `/portal/logout` | `portal.logout` | public (portal session) | Sign out of the portal. |
 | POST | `/portal/switch` | `portal.switch` | portal session | Act for an own child under 18 linked on the family record (P-6 proxy). |
+| GET | `/dialysis/x/patient/<int:dp_id>/labs` | `dialx.labs` | dialysis (view) | Monthly lab dashboard (12 months): Hb, albumin, phosphate, calcium, potassium, PTH, Kt/V, URR against KDIGO / KDOQI targets. |
+| POST | `/dialysis/x/patient/<int:dp_id>/modality` | `dialx.modality` | dialysis (edit) | Set the modality HD / PD. |
+| GET,POST | `/dialysis/x/patient/<int:dp_id>/pd` | `dialx.pd` | dialysis (view; prescription needs emr_patients:consult, diary dialysis:create) | PD prescription (CAPD / APD) and exchange diary. |
+| GET | `/dialysis/x/pd-alerts` | `dialx.pd_alerts` | dialysis (view) | Cloudy bags and exit-site problems not yet reviewed. |
+| POST | `/dialysis/x/pd-log/<int:lid>/review` | `dialx.review` | dialysis (edit) | Close a PD alert with the action taken. |
+| GET,POST | `/portal/pd/` | `portalpd.diary` | portal session | Patient's PD exchange diary (PD patients only). |
 | POST | `/emr/pro/<int:pid>/send` | `prodoc.send` | emr_patients (consult) | P-9: send a PRO questionnaire (PHQ-9, GAD-7, pain) to the patient's portal; one pending per instrument. |
 | POST | `/emr/pro/<int:rid>/ack` | `prodoc.ack` | emr_patients (consult) | P-9: acknowledge a PHQ-9 self-harm alert with the action taken. |
 | GET | `/emr/pro/alerts` | `prodoc.alerts` | emr_patients (view) | P-9: open PHQ-9 self-harm alerts. |
@@ -615,6 +621,9 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/icu/bundles/<int:iid>/check/<bundle>` | `icub.check` | icu (edit) | I3: record a daily bundle; every element answered, No needs the corrective action; all-or-none compliance. |
 | POST | `/icu/bundles/<int:iid>/sedation` | `icub.sedation` | icu (edit) | I3: daily sedation hold (ventilator days); exclusion, RASS before / after, outcome, failure signs, SBT. |
 | GET | `/icu/bundles/compliance` | `icub.compliance` | icu (view) | I3: bundle compliance %, device-days, confirmed device infections per 1000 device-days, SAT counts. |
+| GET,POST | `/icu/infusions/<int:iid>` | `icuinf.episode` | icu (view; POST create) | ICU2 infusions: start / change dose (new line, old stopped) with the mL/h from dose, weight and strength; above the usual maximum needs a reason; one running line per drug. |
+| POST | `/icu/infusions/line/<int:lid>/stop` | `icuinf.stop` | icu (create) | Stop an infusion. |
+| POST | `/icu/infusions/<int:iid>/stemi` | `icuinf.stemi` | icu (create) | CCU STEMI times (door, ECG, balloon or needle); targets door-to-ECG ≤ 10, door-to-balloon ≤ 90, door-to-needle ≤ 30 min. |
 | POST | `/icu/bundles/feed` | `icub.feed` | device key (X-Device-Key, `ICU_DEVICE_KEYS` / `HMS_ICU_DEVICE_KEYS`; public, no CSRF) | I3: monitor gateway posts a reading (MRN, observed_at ≤ 24 h, values in range) → Pending; JSON 201 / 400 / 401 / 404. |
 | POST | `/icu/bundles/reading/<int:rid>/<action>` | `icub.reading` | icu (edit) | I3: accept a monitor reading into the flowsheet or reject it with a reason. |
 | GET,POST | `/oncology/x/<int:eid>/followup` | `oncx.followup` | oncology (view; POST edit) | ONC2: survival follow-up (3-monthly to 2 y, 6-monthly to 5 y, then yearly); death closes the episode. |
@@ -677,6 +686,13 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/front-office/referrals/<int:rid>/cancel` | `fo.referral_cancel` | appointment_referrals (edit) | Cancel a referral with a reason. |
 | GET | `/front-office/referrals/<int:rid>/letter` | `fo.referral_letter` | self-checked: appointments or emr_patients view, and the record may be opened | The referral letter (uploads.send). |
 | GET,POST | `/front-office/no-shows` | `fo.noshows` | noshow_report (view; POST edit) | No-shows / late cancellations by doctor, patients blocked from booking, the rules (cut-off hours, limit, window, block days, waitlist hold); format=csv (audited). |
+| POST | `/kiosk/start` | `kiosk.start` | kiosk (view) | Start kiosk mode on this browser: only kiosk pages open until ended. |
+| GET | `/kiosk/` | `kiosk.home` | kiosk (view) | Kiosk: identify (MRN or Saudi ID / Iqama + date of birth), today's bookings, check in (60 min before – 30 min after). |
+| POST | `/kiosk/identify` | `kiosk.identify` | kiosk (view) | Two-identifier lookup; 5 wrong tries pause 2 minutes (audited). |
+| POST | `/kiosk/reset` | `kiosk.reset` | kiosk (view) | Clear the identified patient. |
+| POST | `/kiosk/checkin/<int:aid>` | `kiosk.checkin` | kiosk (view) | Check in through the front desk's encounter rules (doctor's type, insurance if eligible else self pay). |
+| GET | `/kiosk/token` | `kiosk.token` | kiosk (view) | Printed token; amount to pay at the cashier (self pay or patient share). |
+| POST | `/kiosk/exit` | `kiosk.exit` | kiosk (view) | End kiosk mode – the starting staff member's password. |
 | POST | `/front-office/no-shows/<int:pid>/lift` | `fo.noshow_override` | noshow_report (override) | Lift a patient's current no-show booking block with a reason (no_show_overrides). |
 | GET | `/ivf/couples` | `ivf.index` | ivf_couples | IVF couples list (search couple no. / name / MRN; Active / Unlinked / All). |
 | GET,POST | `/ivf/couples/new` | `ivf.create` | ivf_couples | Link a couple (create): `?patient_id=` / `female_id` / `male_id`, partner search `q`; POST female_id, male_id, married_since, notes. Female + Male, one active couple each. |
@@ -802,10 +818,26 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/finance/statements/income` | `glreports.income` | gl_reports (view) | Income statement for a period, optionally one cost centre (GL4). |
 | GET | `/finance/statements/balance-sheet` | `glreports.balance` | gl_reports (view) | Balance sheet at a date with the profit not yet closed to retained earnings; balance check. |
 | GET | `/finance/statements/vat-return` | `glreports.vat` | gl_reports (view) | ZATCA VAT return boxes 1–13 for a period from the bills, supplier invoices and petty cash receipts, with the ledger VAT accounts as a check (audited view). |
+| GET,POST | `/finance/x/eos` | `glx.eos` | gl_journals (view; calculate create, approve approve) | Monthly end-of-service provision: full award per active employee (art. 84) at month end; approved by another person; posted by the sweep (source eos_provision: expense 5200 / liability 2600 for the change). |
+| GET,POST | `/finance/x/budgets` | `glx.budgets` | gl_reports (view; POST gl_accounts:edit) | Budgets per account / cost centre (annual spread or 12 months) and budget vs actual with variance and over-budget flag. |
 | GET | `/hr/` | `hr.index` | hr_staff (view) | Staff file: employees (from Personnel) with HR status, documents / contracts ending within 60 days, search (HR1). |
 | GET, POST | `/hr/staff/<int:uid>` | `hr.staff` | hr_staff (view; edit to change) | An employee's HR details (ID / Iqama check, IBAN, GOSI track, contract), salary history, annual leave balance and adjustments. |
 | GET, POST | `/hr/my-leave` | `hr.my_leave` | signed in | Own leave requests (type, dates, overlap and balance checks), cancel a pending one, annual balance. |
 | GET, POST | `/hr/my-team` | `hr.my_team` | signed in (line manager level of the approvals engine) | Leave requests waiting for me as line manager (approve / reject with reason), my team and who is on leave. |
+| GET,POST | `/hr/attendance/` | `hratt.index` | hr_attendance (view; POST edit) | HRA weekly roster grid; roster staff for dates / weekdays / shift or rest day; a 7th working day in a row needs an approver's reason (art. 104); day / week limits flagged (art. 98, Ramadan for Muslims). |
+| GET,POST | `/hr/attendance/shifts` | `hratt.shifts` | hr_attendance (view; POST edit) | HRA shift types (> 5 h needs a ≥ 30 min break, art. 101) and settings (grace, minimum overtime, Ramadan dates). |
+| GET,POST | `/hr/attendance/holidays` | `hratt.holidays` | hr_attendance (view; POST edit) | HRA official holidays; optional hospital-wide clinic block (schedule_blocks). |
+| POST | `/hr/attendance/holidays/<day>/delete` | `hratt.holiday_delete` | hr_attendance (edit) | Remove a holiday. |
+| GET | `/hr/attendance/records` | `hratt.records` | hr_attendance (view) | Attendance of a day: shift, in / out, late, worked, overtime, absent / leave; overtime waiting for approval. |
+| POST | `/hr/attendance/correct` | `hratt.correct` | hr_attendance (edit) | Manual correction with a reason (never one's own record). |
+| GET,POST | `/hr/attendance/my` | `hratt.my` | signed in | My attendance: this week's roster, clock in / out, own records. |
+| GET | `/hr/attendance/team` | `hratt.team` | signed in | Line manager: reports' overtime waiting for a decision. |
+| POST | `/hr/attendance/overtime/<int:aid>` | `hratt.overtime` | signed in (line manager or hr_attendance:approve) | Approve / reject overtime (reject needs a note; never one's own). |
+| GET | `/m/` | `m.home` | signed in | Staff mobile home: links by role. |
+| GET | `/m/nurse` | `m.nurse` | nursing_mar (view) | Phone: my assigned patients (else the station's) with doses due / overdue and latest EWS. |
+| GET | `/m/nurse/<int:aid>` | `m.nurse_patient` | nursing_mar (view) | Phone: a patient's doses due, recorded through mar.record (returns here via next=/m/…). |
+| GET | `/m/doctor` | `m.doctor` | emr_patients (view) | Phone: the doctor's inpatients and today's outpatients. |
+| GET | `/m/doctor/patient/<int:pid>` | `m.doctor_patient` | emr_patients (view) | Phone: allergies, latest authorised results (flagged values), active medicines, recent notes. |
 | GET, POST | `/hr/leave` | `hr.leave` | hr_leave (view; create to record; approve to decide / edit types) | Requests waiting (approved by another person), record leave for an employee, on leave now, leave types. |
 | GET, POST | `/hr/workforce/` | `hrplan.index` | hr_budget (view; create for positions / budgets; approve as Finance) | Workforce plan for a year: posts, filled, vacant, approved budget vs committed cost (salaries × 12 + employer GOSI), Saudization by department; positions; department budgets through the approvals engine (HR → Finance) (HR2). |
 | GET, POST | `/hr/recruitment/` | `hrrec.index` | hr_recruit (view; create for a requisition) | Requisitions (REQ…) by status; new requisition for a position (vacancy check, new post needs Finance) (HR3). |

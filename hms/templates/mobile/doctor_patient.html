@@ -1,0 +1,14 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ p.full_name }}{% endblock %}
+{% block content %}
+<h1>{{ p.full_name }}</h1><p class="muted"><span class="mono">{{ p.mrn }}</span>{% if p.date_of_birth %} · {{ age(p.date_of_birth) }} {{ tr("yrs") }}{% endif %}</p>
+{% if allergies %}<div class="flash error">{{ tr("Allergies") }}: {% for x in allergies %}{{ x.allergen }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<h2>{{ tr("Results") }}</h2>
+{% for r in results %}<div class="m-card"><div><strong>{{ r.service_name }}</strong> <span class="small muted">{{ (r.authorised_at or '')[:16] }}</span></div>{% if r.flagged %}<div class="small" style="color:var(--danger,#b91c1c)">{{ r.flagged }}</div>{% endif %}{% if r.impression %}<div class="small">{{ r.impression }}</div>{% endif %}</div>
+{% else %}<p class="muted">{{ tr("No results.") }}</p>{% endfor %}
+<h2>{{ tr("Active medicines") }}</h2>
+{% for m in meds %}<div class="m-card">{{ m.drug }} {{ m.dose or '' }} {{ m.frequency or '' }}</div>{% else %}<p class="muted">{{ tr("None.") }}</p>{% endfor %}
+<h2>{{ tr("Recent notes") }}</h2>
+{% for n in notes %}<div class="m-card">{{ n.template_name }} <span class="small muted">{{ n.recorded_at[:16] }} · {{ n.by_name or '' }}</span></div>{% else %}<p class="muted">{{ tr("No notes.") }}</p>{% endfor %}
+<p><a class="btn" href="{{ url_for('emr.chart', pid=p.id) }}">{{ tr("Open full chart") }}</a> <a href="{{ url_for('m.doctor') }}">{{ tr("Back") }}</a></p>
+{% endblock %}

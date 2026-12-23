@@ -79,6 +79,9 @@ MODULES = {
              "actions": ["view", "create", "edit"]},
             {"key": "appointment_referrals", "label": "Referrals", "endpoint": "fo.referrals",
              "endpoints": ["fo.referrals", "fo.referral_new", "fo.referral_cancel"], "actions": ["view", "create", "edit"]},
+            {"key": "kiosk", "label": "Self Check-in Kiosk", "endpoint": "kiosk.home",
+             "endpoints": ["kiosk.start", "kiosk.home", "kiosk.identify", "kiosk.reset", "kiosk.checkin", "kiosk.token", "kiosk.exit"],
+             "actions": ["view"]},
             {"key": "noshow_report", "label": "No-shows", "endpoint": "fo.noshows",
              "endpoints": ["fo.noshows", "fo.noshow_override"], "actions": ["view", "edit", "override"]},
             {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
@@ -247,7 +250,7 @@ MODULES = {
         "desc": "Haemodialysis chair scheduling, serology isolation, session flowsheets, vascular access, Kt/V and water QC",
         "icon": "🩸",
         "menu": [
-            {"key": "dialysis", "label": "Dialysis", "endpoint": "dialysis.index", "blueprints": ["dialysis"],
+            {"key": "dialysis", "label": "Dialysis", "endpoint": "dialysis.index", "blueprints": ["dialysis", "dialx"],
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
@@ -301,9 +304,9 @@ MODULES = {
             {"key": "petty_cash", "label": "Petty Cash", "endpoint": "pettycash.index", "blueprints": ["pettycash"],
              "actions": ["view", "create", "approve"]},
             {"key": "gl_journals", "label": "Journal Vouchers", "endpoint": "gl.journals", "group": "General Ledger",
-             "endpoints": ["gl.journals", "gl.journal", "gl.periods", "gl.postings", "gl.bank_rec"], "actions": ["view", "create", "approve"]},
+             "endpoints": ["gl.journals", "gl.journal", "gl.periods", "gl.postings", "gl.bank_rec", "glx.eos"], "actions": ["view", "create", "approve"]},
             {"key": "gl_reports", "label": "Trial Balance", "endpoint": "gl.trial_balance", "group": "General Ledger",
-             "endpoints": ["gl.trial_balance", "gl.ledger", "glreports.income", "glreports.balance", "glreports.vat"],
+             "endpoints": ["gl.trial_balance", "gl.ledger", "glreports.income", "glreports.balance", "glreports.vat", "glx.budgets"],
              "actions": ["view"]},
             {"key": "gl_accounts", "label": "Chart of Accounts", "endpoint": "gl.accounts", "group": "General Ledger",
              "endpoints": ["gl.accounts"], "actions": ["view", "edit"]},
@@ -318,6 +321,9 @@ MODULES = {
              "actions": ["view", "edit"]},
             {"key": "hr_leave", "label": "Leave", "endpoint": "hr.leave", "endpoints": ["hr.leave"],
              "actions": ["view", "create", "approve"]},
+            {"key": "hr_attendance", "label": "Rosters & Attendance", "endpoint": "hratt.index",
+             "endpoints": ["hratt.index", "hratt.shifts", "hratt.holidays", "hratt.holiday_delete", "hratt.records", "hratt.correct"],
+             "actions": ["view", "edit", "approve"]},
             {"key": "hr_budget", "label": "Workforce & Budget", "endpoint": "hrplan.index", "blueprints": ["hrplan"],
              "actions": ["view", "create", "approve"]},
             {"key": "hr_payroll", "label": "Payroll", "endpoint": "hrpay.index",
@@ -344,7 +350,7 @@ MODULES = {
         "desc": "Adult ICU episodes, flowsheet, devices and scores",
         "icon": "🫀",
         "menu": [
-            {"key": "icu", "label": "ICU", "endpoint": "icu.index", "blueprints": ["icu", "icub"],
+            {"key": "icu", "label": "ICU", "endpoint": "icu.index", "blueprints": ["icu", "icub", "icuinf"],
              "actions": ["view", "create", "edit", "print"]},
         ],
     },
@@ -883,7 +889,7 @@ PUBLIC_ENDPOINTS = {"auth.login", "static", "auth.mfa", "i18n.set_language", "bb
                     # patient portal (P-1 … P-6): its own sign-in; every page checks the portal session itself
                     "portal.login", "portal.activate", "portal.logout", "portal.home", "portal.appointments", "portal.book",
                     "portal.cancel", "portal.results", "portal.medications", "portal.bills", "portal.pay", "portal.profile",
-                    "portal.switch", "portalx.discharge", "portalx.survey", "portalx.questionnaires",
+                    "portal.switch", "portalx.discharge", "portalx.survey", "portalx.questionnaires", "portalpd.diary",
                     "icub.feed"}  # ICU monitor feed: a device key, never a sign-in (I3)  # auth.mfa checks pending sign-in; bbeq.fill checks token
 
 
@@ -904,7 +910,7 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
                        "auth.keepalive", "incidents.report", "incidents.mine", "gov.breach_report",  # every staff member reports incidents
-                       "hr.my_leave", "hr.my_team", "hrrec.my_interviews",
+                       "hr.my_leave", "hr.my_team", "hrrec.my_interviews", "hratt.my", "hratt.team", "hratt.overtime", "m.home",
                        "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",
                        "helpdesk.new", "helpdesk.mine",
                        "fo.break_glass"}  # every staff member raises Biomedical / IT tickets (BIT-4)  # own leave; line managers decide their team's (HR1)
@@ -912,6 +918,10 @@ SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboa
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
 SELF_CHECKED_ENDPOINTS = {
+    "m.nurse": "nursing_mar view (@requires): staff mobile – my patients and doses due",
+    "m.nurse_patient": "nursing_mar view (@requires): staff mobile – a patient's doses due (recorded through mar.record)",
+    "m.doctor": "emr_patients view (@requires): staff mobile – my patient list",
+    "m.doctor_patient": "emr_patients view (@requires): staff mobile – a patient's results, medicines and notes",
     "fo.referral_letter": "appointments view or emr_patients view, and frontdesk.may_open(patient)",
     "helpdesk.view": "helpdesk.may_see(ticket): the requester, or the team's menu view",
     "helpdesk.comment": "helpdesk.may_see(ticket); internal notes only with the team's edit",

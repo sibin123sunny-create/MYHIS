@@ -4202,6 +4202,33 @@ def test_backup_db_keeps_newest_and_cleans_up_failures(app, tmp_path, monkeypatc
     assert len(os.listdir(tmp_path / "cli")) == 1
 
 
+def test_backup_waits_for_a_file_windows_holds_for_a_moment(app, tmp_path, monkeypatch):
+    import os
+    from hms import db as dbmod
+    real, calls = os.replace, []
+
+    def held(times):
+        def replace(src, dst):
+            calls.append(src)
+            if len(calls) <= times:
+                raise PermissionError(13, "Access is denied")
+            return real(src, dst)
+        return replace
+    with app.app_context():
+        monkeypatch.setattr(os, "replace", held(2))
+        folder, _ = dbmod.backup(str(tmp_path / "b"))
+        assert len(calls) == 3 and os.path.exists(os.path.join(folder, "hms.sqlite"))
+        assert os.listdir(tmp_path / "b") == [os.path.basename(folder)]
+    # held for good: the error comes through and the source is still there
+    calls.clear()
+    monkeypatch.setattr(os, "replace", held(10 ** 6))
+    src = tmp_path / "x"
+    src.mkdir()
+    with pytest.raises(PermissionError):
+        dbmod.move_into_place(str(src), str(tmp_path / "y"), wait=0.3)
+    assert len(calls) >= 2 and src.exists() and not (tmp_path / "y").exists()
+
+
 def test_redirect_targets_stay_on_this_site(client):
     from hms.auth import safe_path
     for bad in ("https://evil.example", "//evil.example", "/" + chr(92) + "evil.example", "/" + chr(92) + "/evil.example", "javascript:alert(1)",
@@ -22987,3 +23014,432 @@ def test_portal_discharge_summary_survey_nps_and_pro_with_self_harm_alert(client
 def test_governance_and_portal_extra_pages_in_arabic(app, client):
     login(client)
     assert arabic_pages_keep_english_values(app, client, ["gov", "prodoc"], 3) >= 3
+
+
+# ---------------- HRA rosters, attendance, holidays, nursing and payroll links ----------------
+
+def _hra_staff(client, app, name, manager=None, religion=None):
+    make_user(client, app, name, privs=["patients:view"])
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = ?", (name,)).fetchone()[0]
+        db.execute("""INSERT INTO hr_profiles (user_id, is_saudi, join_date, status, manager_id, religion)
+                      VALUES (?, 1, '2020-01-01', 'Active', ?, ?)""", (uid, manager, religion))
+        db.execute("INSERT INTO hr_salaries (user_id, effective_from, basic, housing) VALUES (?, '2020-01-01', 9600, 2400)", (uid,))
+        db.commit()
+        return uid
+
+
+def _hra_shift(app, code):
+    with app.app_context():
+        return get_db().execute("SELECT id FROM hr_shift_types WHERE code = ?", (code,)).fetchone()[0]
+
+
+def test_hra_roster_labour_law_rest_day_break_and_ramadan(client, app):
+    login(client)
+    uid = _hra_staff(client, app, "hra_nurse", religion="Muslim")
+    t = token(client, "/hr/attendance/")
+    # art. 101: a shift longer than 5 hours needs a 30-minute break
+    assert "at least 30 minutes" in client.post("/hr/attendance/shifts", data={"_csrf": t, "code": "X", "name": "Bad", "start_time": "08:00",
+                                                                             "end_time": "16:00", "break_minutes": "10"}, follow_redirects=True).get_data(as_text=True)
+    m, lng = _hra_shift(app, "M"), _hra_shift(app, "L")
+    start = date(2030, 1, 6)                                                    # a Sunday, far from real rosters
+    post = lambda **kw: client.post("/hr/attendance/", data={"_csrf": t, "user_id": uid, **kw}, follow_redirects=True).get_data(as_text=True)
+    post(**{"from": str(start), "to": str(start + timedelta(days=5)), "shift": m})
+    # art. 104: a seventh working day in a row is refused; an approver may schedule it with a reason
+    assert "seven working days in a row" in post(**{"from": str(start + timedelta(days=6)), "to": str(start + timedelta(days=6)), "shift": m})
+    post(**{"from": str(start + timedelta(days=6)), "to": str(start + timedelta(days=6)), "shift": m, "override_reason": "Staff shortage – day off owed"})
+    with app.app_context():
+        db = get_db()
+        r = db.execute("SELECT * FROM hr_rosters WHERE user_id = ? AND day = ?", (uid, str(start + timedelta(days=6)))).fetchone()
+        assert r["override_reason"] and r["shift_type_id"] == m
+        # art. 98: a 12-hour day and a week above 48 hours are flagged as planned overtime; Ramadan limits for a Muslim
+        from hms.hr_attendance import roster_warnings
+        db.execute("UPDATE hr_rosters SET shift_type_id = ? WHERE user_id = ? AND day = ?", (lng, uid, str(start)))
+        assert "Day above 8 hours" in roster_warnings(db, uid, str(start))
+        assert "Week above 48 hours" in roster_warnings(db, uid, str(start))
+        db.execute("UPDATE hr_attendance_settings SET ramadan_start = ?, ramadan_end = ?", (str(start), str(start + timedelta(days=29))))
+        db.commit()
+        assert "Ramadan day above 6 hours" in roster_warnings(db, uid, str(start + timedelta(days=1)))   # 7.5 h morning shift
+    html = client.get(f"/hr/attendance/?start={start}").get_data(as_text=True)
+    assert "Hra_Nurse" in html and "Ramadan day above 6 hours" in html
+
+
+def test_hra_attendance_overtime_approval_absence_holiday_and_payroll(client, app):
+    from hms.hr_payroll import compute_slip
+    login(client)
+    mgr = _hra_staff(client, app, "hra_manager")
+    emp = _hra_staff(client, app, "hra_staff", manager=mgr)
+    first = (date.today().replace(day=1) - timedelta(days=1)).replace(day=1)   # last month: every day is in the past
+    d = lambda n: str(first + timedelta(days=n))
+    m = _hra_shift(app, "M")                                                    # 07:00–15:00, 30 min break = 7.5 h
+    t = token(client, "/hr/attendance/")
+    client.post("/hr/attendance/", data={"_csrf": t, "user_id": emp, "from": d(9), "to": d(12), "shift": m})
+    client.post("/hr/attendance/", data={"_csrf": t, "user_id": emp, "from": d(13), "to": d(13), "shift": "rest"})
+    t2 = token(client, "/hr/attendance/holidays")
+    client.post("/hr/attendance/holidays", data={"_csrf": t2, "name": "Eid al-Fitr", "from": d(11), "to": d(11), "close_clinics": "1"})
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT 1 FROM schedule_blocks WHERE doctor_id IS NULL AND reason = 'Public holiday' AND note = 'Eid al-Fitr'").fetchone()
+        db.execute("INSERT INTO hr_leaves (user_id, type_code, start_date, end_date, days, status) VALUES (?, 'ANNUAL', ?, ?, 1, 'Approved')", (emp, d(12), d(12)))
+        db.commit()
+    fix = lambda day, cin, cout, **kw: client.post("/hr/attendance/correct", data={"_csrf": t, "user_id": emp, "day": day, "clock_in": f"{day}T{cin}",
+                                                                                 "clock_out": f"{day}T{cout}", **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "reason for the correction" in fix(d(9), "07:25", "17:00")
+    fix(d(9), "07:25", "17:00", reason="Badge reader down")                     # 25 min late, 9.1 h worked → 1.6 h overtime
+    fix(d(13), "08:00", "12:00", reason="Called in on rest day")                 # rest day: all 4 h overtime
+    with app.app_context():
+        db = get_db()
+        a9 = db.execute("SELECT * FROM hr_attendance WHERE user_id = ? AND day = ?", (emp, d(9))).fetchone()
+        a13 = db.execute("SELECT * FROM hr_attendance WHERE user_id = ? AND day = ?", (emp, d(13))).fetchone()
+    assert a9["late_minutes"] == 25 and a9["worked_minutes"] == 545 and a9["overtime_minutes"] == 95 and a9["ot_status"] == "Pending"
+    assert a13["overtime_minutes"] == 240
+    # the employee can't approve their own overtime; the line manager can; a rejection needs a reason
+    relogin(client, "hra_staff")
+    tt = token(client, "/hr/attendance/my")
+    assert client.post(f"/hr/attendance/overtime/{a9['id']}", data={"_csrf": tt, "decision": "Approved"}).status_code == 403
+    relogin(client, "hra_manager")
+    tm = token(client, "/hr/attendance/team")
+    assert "Hra_Staff" in client.get("/hr/attendance/team").get_data(as_text=True)
+    client.post(f"/hr/attendance/overtime/{a9['id']}", data={"_csrf": tm, "decision": "Approved"})
+    assert "reject it with a reason" in client.post(f"/hr/attendance/overtime/{a13['id']}", data={"_csrf": tm, "decision": "Rejected"},
+                                                     follow_redirects=True).get_data(as_text=True)
+    client.post(f"/hr/attendance/overtime/{a13['id']}", data={"_csrf": tm, "decision": "Rejected", "note": "Not authorised in advance"})
+    # payroll: approved overtime only (1.58 h), one unpaid absence (d10: rostered, no clock-in; d11 holiday and d12 leave aren't)
+    with app.app_context():
+        db = get_db()
+        s = compute_slip(db, {"period": first.isoformat()[:7], "id": 0}, emp, {"overtime_hours": 50})
+    assert s["overtime_hours"] == 1.58 and s["unpaid_days"] == 1.0 and s["unpaid_deduction"] == 400.0   # 12000 / 30
+    # self clock-in / out today
+    relogin(client, "hra_staff")
+    tt = token(client, "/hr/attendance/my")
+    assert "Clocked in." in client.post("/hr/attendance/my", data={"_csrf": tt, "action": "in"}, follow_redirects=True).get_data(as_text=True)
+    assert "already clocked in" in client.post("/hr/attendance/my", data={"_csrf": tt, "action": "in"}, follow_redirects=True).get_data(as_text=True)
+    assert "Clocked out." in client.post("/hr/attendance/my", data={"_csrf": tt, "action": "out"}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_hra_nursing_assignment_follows_roster_and_leave(client, app):
+    from hms.hr_attendance import assign_problem
+    login(client)
+    uid = _hra_staff(client, app, "hra_ward_nurse")
+    today = date.today()
+    with app.app_context():
+        db = get_db()
+        assert assign_problem(db, uid, str(today), 7 * 60, 14 * 60) is None              # no roster in use: not checked
+        n = db.execute("SELECT id FROM hr_shift_types WHERE code = 'N'").fetchone()[0]
+        m = db.execute("SELECT id FROM hr_shift_types WHERE code = 'M'").fetchone()[0]
+        db.execute("INSERT INTO hr_rosters (user_id, day, shift_type_id) VALUES (?, ?, ?)", (uid, str(today), n))
+        assert "on this shift" in assign_problem(db, uid, str(today), 7 * 60, 14 * 60)   # rostered nights, not mornings
+        db.execute("UPDATE hr_rosters SET shift_type_id = ? WHERE user_id = ? AND day = ?", (m, uid, str(today)))
+        assert assign_problem(db, uid, str(today), 7 * 60, 14 * 60) is None
+        db.execute("UPDATE hr_rosters SET is_rest = 1, shift_type_id = NULL WHERE user_id = ? AND day = ?", (uid, str(today)))
+        assert "isn't rostered today" in assign_problem(db, uid, str(today), 7 * 60, 14 * 60)
+        db.execute("INSERT INTO hr_leaves (user_id, type_code, start_date, end_date, days, status) VALUES (?, 'ANNUAL', ?, ?, 1, 'Approved')",
+                   (uid, str(today), str(today)))
+        assert "leave" in assign_problem(db, uid, str(today), 7 * 60, 14 * 60)
+
+
+def test_hra_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["hratt"], 3) >= 3
+
+
+def test_icu2_infusion_rate_max_dose_change_and_one_line_per_drug(client, app):
+    from hms.icu_infusions import rate_ml_h
+    assert rate_ml_h(0.1, "mcg/kg/min", 70, 4, 50) == 5.25               # noradrenaline 4 mg / 50 mL: 0.42 mg/h ÷ 0.08 mg/mL
+    assert rate_ml_h(1000, "units/h", 0, 25000, 50) == 2.0               # heparin
+    assert rate_ml_h(2, "mg/kg/h", 70, 500, 50) == 14.0                  # propofol 1 %
+    iid, t = _icu_episode_with(client, app)                              # weight 70 kg
+    post = lambda **kw: client.post(f"/icu/infusions/{iid}", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "5.25 mL/h" in post(drug="Noradrenaline", dose="0.1")         # standard strength filled in
+    assert "already running" in post(drug="Noradrenaline", dose="0.2")
+    assert "above the usual maximum" in post(drug="Dopamine", dose="25")
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM icu_infusions WHERE drug = 'Noradrenaline'").fetchone()[0]
+    post(drug="Noradrenaline", dose="0.2", replaces=lid, amount="4", volume="50", unit="mcg/kg/min")
+    with app.app_context():
+        rows = get_db().execute("SELECT dose, rate_ml_h, stopped_at, stop_reason FROM icu_infusions WHERE drug = 'Noradrenaline' ORDER BY id").fetchall()
+    assert rows[0]["stop_reason"] == "Dose changed" and rows[1]["stopped_at"] is None and rows[1]["rate_ml_h"] == 10.5
+
+
+def test_icu2_picu_age_ranges_and_ccu_rhythm_stemi_times(client, app):
+    from hms.icu import obs_alerts, hypotension
+    o = {"map": 55, "heart_rate": 150, "resp_rate": 40, "sbp": 74, "spo2": 98, "temperature": 37, "gcs_e": None, "gcs_v": None,
+         "gcs_m": None, "rass": None, "lactate": None, "pao2": None, "fio2": None, "plateau": None, "glucose": None, "urine_ml": None}
+    adult = obs_alerts(o)
+    assert "MAP below 65 mmHg" in adult and "Heart rate below 40 or above 130" in adult
+    child = obs_alerts(o, unit="PICU", age=3)                            # 2–5 y: HR 80–140, RR 22–34, SBP < 76 low
+    assert "Heart rate outside the normal range for age" in child and "Respiratory rate outside the normal range for age" in child
+    assert "Hypotension for age (PALS)" in child and "MAP below 65 mmHg" not in child
+    assert not hypotension(90, 12) and hypotension(85, 12) and not hypotension(72, 0.5)
+    assert "Dangerous rhythm" in obs_alerts({**o, "rhythm": "Ventricular tachycardia", "chest_pain": 6}, unit="CCU")
+    iid, t = _icu_episode_with(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE icu_episodes SET unit = 'CCU' WHERE id = ?", (iid,))
+        db.commit()
+    door = datetime.now() - timedelta(hours=3)
+    at = lambda m: (door + timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M")
+    assert "not both" in client.post(f"/icu/infusions/{iid}/stemi", data={"_csrf": t, "door_at": at(0), "ecg_at": at(8), "balloon_at": at(70),
+                                                                          "needle_at": at(25)}, follow_redirects=True).get_data(as_text=True)
+    html = client.post(f"/icu/infusions/{iid}/stemi", data={"_csrf": t, "door_at": at(0), "ecg_at": at(15), "balloon_at": at(80)},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "target was missed" in html and "Door to balloon" in html      # door-to-ECG 15 > 10 min
+
+
+def _dx_patient(app, pid, modality="HD"):
+    with app.app_context():
+        db = get_db()
+        dp = db.execute("INSERT INTO dialysis_patients (patient_id, serology_status, modality) VALUES (?, 'Negative', ?)", (pid, modality)).lastrowid
+        db.commit()
+        return dp
+
+
+def test_dialysis_monthly_lab_dashboard_targets_and_ktv(client, app):
+    from hms.dialysis_ext import dashboard, _matches
+    assert _matches("Hemoglobin", ("haemoglobin", "hemoglobin", "hb")) and not _matches("HbA1c", ("hb",))
+    login(client)
+    eid, pid, orders = order_and_bill(client, app, ["L001"])
+    dp = _dx_patient(app, pid)
+    month = date.today().isoformat()[:7]
+    with app.app_context():
+        db = get_db()
+        rid = db.execute("""INSERT INTO diag_results (order_id, section, status, authorised_at) VALUES (?, 'Laboratory', 'Authorised',
+                            datetime('now', 'localtime'))""", (orders["L001"]["id"],)).lastrowid
+        for name, unit, value in (("Haemoglobin", "g/L", "92"), ("Albumin", "g/dL", "3.1"), ("Phosphorus", "mg/dL", "4.5"),
+                                  ("PTH", "pmol/L", "80"), ("Potassium", "mmol/L", "5.9")):
+            db.execute("INSERT INTO diag_result_values (result_id, name, unit, value) VALUES (?, ?, ?, ?)", (rid, name, unit, value))
+        chair = db.execute("SELECT id FROM dialysis_chairs LIMIT 1").fetchone()[0]
+        for i, k in enumerate((1.1, 1.3)):
+            db.execute("""INSERT INTO dialysis_sessions (session_no, dp_id, patient_id, chair_id, session_date, shift, status, ktv, urr_pct)
+                          VALUES (?, ?, ?, ?, date('now', 'localtime'), ?, 'Completed', ?, 66)""", (f"DXT{i}", dp, pid, chair, ("Morning", "Afternoon")[i], k))
+        db.commit()
+        d = dashboard(db, db.execute("SELECT * FROM dialysis_patients WHERE id = ?", (dp,)).fetchone())
+    cell = {r["key"]: r["cells"][-1] for r in d["rows"]}
+    assert d["months"][-1] == month
+    assert cell["hb"] == {"value": 9.2, "status": "Low"}                    # 92 g/L → 9.2 g/dL, target 10–11.5
+    assert cell["albumin"] == {"value": 31.0, "status": "Low"}              # 3.1 g/dL → 31 g/L
+    assert cell["phosphate"]["status"] == "In target" and cell["pth"]["status"] == "High"   # 754 pg/mL > 585
+    assert cell["potassium"]["status"] == "High" and cell["ktv"] == {"value": 1.2, "status": "In target"}
+    assert "9.2" in client.get(f"/dialysis/x/patient/{dp}/labs").get_data(as_text=True)
+
+
+def test_dialysis_pd_prescription_diary_cloudy_alert_and_portal(client, app):
+    login(client)
+    dp = _dx_patient(app, 1, "PD")
+    t = token(client, f"/dialysis/x/patient/{dp}/pd")
+    post = lambda **kw: client.post(f"/dialysis/x/patient/{dp}/pd", data={"_csrf": t, **kw}, follow_redirects=True).get_data(as_text=True)
+    assert "1–6 for CAPD" in post(what="prescription", kind="CAPD", exchanges="8", fill_ml="2000", dextrose_pct="1.5")
+    assert "PD prescription signed" in post(what="prescription", kind="CAPD", exchanges="4", fill_ml="2000", dextrose_pct="1.5")
+    today = date.today().isoformat()
+    assert "Diary day saved" in post(log_date=str(date.today() - timedelta(days=1)), exchanges="4", uf_ml="800", effluent="Clear", exit_site="Normal")
+    assert "already in the diary" in post(log_date=str(date.today() - timedelta(days=1)), exchanges="4", effluent="Clear")
+    # the patient logs a cloudy bag from the portal → alert for the unit, closed with the action taken
+    c = _portal_open(app)
+    html = c.post("/portal/pd/", data={"_csrf": token(c, "/portal/pd/"), "log_date": today, "exchanges": "4", "effluent": "Cloudy",
+                                       "exit_site": "Normal"}, follow_redirects=True).get_data(as_text=True)
+    assert "possible peritonitis" in html
+    assert "Arun Kumar" in client.get("/dialysis/x/pd-alerts").get_data(as_text=True)
+    with app.app_context():
+        lid = get_db().execute("SELECT id FROM dialysis_pd_logs WHERE effluent = 'Cloudy'").fetchone()[0]
+    assert "action taken" in client.post(f"/dialysis/x/pd-log/{lid}/review", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    client.post(f"/dialysis/x/pd-log/{lid}/review", data={"_csrf": t, "action": "Cell count 450, culture sent, IP vancomycin + ceftazidime"})
+    assert "Arun Kumar" not in client.get("/dialysis/x/pd-alerts").get_data(as_text=True)
+    # an HD patient has no PD diary in the portal
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE dialysis_patients SET modality = 'HD' WHERE id = ?", (dp,))
+        db.commit()
+    assert "for patients on peritoneal dialysis" in c.get("/portal/pd/", follow_redirects=True).get_data(as_text=True)
+
+
+def test_icu2_hra_dialysis_pages_in_arabic(app, client):
+    login(client)
+    assert arabic_pages_keep_english_values(app, client, ["icuinf", "dialx"], 1) >= 1
+
+
+def test_kiosk_two_identifiers_window_checkin_token_and_confinement(client, app):
+    login(client)
+    make_user(client, app, "kiosk_desk", privs=["kiosk:view"])
+    now = datetime.now()
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM appointments WHERE id = 1").fetchone()
+        p = db.execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
+        db.execute("UPDATE appointments SET appt_date = ?, appt_time = ?, status = 'Scheduled' WHERE id = 1",
+                   (now.date().isoformat(), (now + timedelta(minutes=20)).strftime("%H:%M")))
+        db.execute("UPDATE appointments SET appt_date = ?, appt_time = ?, status = 'Scheduled' WHERE id = 2 AND patient_id = ?",
+                   (now.date().isoformat(), (now + timedelta(hours=3)).strftime("%H:%M"), p["id"]))
+        db.commit()
+    relogin(client, "kiosk_desk")
+    t = token(client, "/kiosk/")
+    client.post("/kiosk/start", data={"_csrf": t})
+    # kiosk mode: staff pages redirect back to the kiosk
+    assert "/kiosk/" in client.get("/patients/").headers.get("Location", "")
+    # two identifiers: a wrong date of birth isn't enough
+    assert "couldn&#39;t find you" in client.post("/kiosk/identify", data={"_csrf": t, "identifier": p["mrn"], "date_of_birth": "1900-01-01"},
+                                                 follow_redirects=True).get_data(as_text=True)
+    html = client.post("/kiosk/identify", data={"_csrf": t, "identifier": p["mrn"], "date_of_birth": p["date_of_birth"][:10]},
+                       follow_redirects=True).get_data(as_text=True)
+    assert "Check in" in html
+    html = client.post("/kiosk/checkin/1", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "You are checked in" in html and ("at the cashier" in html or "wait to be called" in html)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM appointments WHERE id = 1").fetchone()[0] == "Checked-in"
+        e = db.execute("SELECT * FROM encounters WHERE appointment_id = 1").fetchone()
+    assert e is not None and e["token_no"]
+    # 5 wrong tries pause the kiosk
+    for _ in range(5):
+        client.post("/kiosk/identify", data={"_csrf": t, "identifier": "X", "date_of_birth": "2000-01-01"})
+    assert "Too many tries" in client.post("/kiosk/identify", data={"_csrf": t, "identifier": p["mrn"], "date_of_birth": p["date_of_birth"][:10]},
+                                           follow_redirects=True).get_data(as_text=True)
+    # ending kiosk mode needs the starting staff member's password
+    assert "with their password" in client.post("/kiosk/exit", data={"_csrf": t, "password": "wrong"}, follow_redirects=True).get_data(as_text=True)
+    assert "Kiosk mode ended" in client.post("/kiosk/exit", data={"_csrf": t, "password": "secret-pass-1"}, follow_redirects=True).get_data(as_text=True)
+    from hms.kiosk import window
+    early = {"appt_date": now.date().isoformat(), "appt_time": (now + timedelta(hours=3)).strftime("%H:%M")}
+    assert "Too early" in window(early)
+
+
+def test_finance_eos_provision_second_approver_ledger_and_budget_vs_actual(client, app):
+    from hms.hr_exit import eos_award
+    login(client)
+    a1 = _hra_staff(client, app, "eos_one")                                    # joined 2020-01-01, wage 12 000
+    make_user(client, app, "fin_approver", privs=["gl_journals:view", "gl_journals:approve", "gl_reports:view"])
+    last = date.today().replace(day=1) - timedelta(days=1)
+    period = last.isoformat()[:7]
+    t = token(client, "/finance/x/eos")
+    assert "month that has ended" in client.post("/finance/x/eos", data={"_csrf": t, "period": date.today().isoformat()[:7]},
+                                                 follow_redirects=True).get_data(as_text=True)
+    client.post("/finance/x/eos", data={"_csrf": t, "period": period})
+    with app.app_context():
+        db = get_db()
+        run = db.execute("SELECT * FROM hr_eos_provisions WHERE period = ?", (period,)).fetchone()
+        line = db.execute("SELECT * FROM hr_eos_provision_lines WHERE run_id = ? AND user_id = ?", (run["id"], a1)).fetchone()
+    years = ((last - date(2020, 1, 1)).days + 1) / 365.25
+    assert line["liability"] == eos_award("Termination", years, 12000)[0] and run["expense"] == run["total_liability"]
+    # the preparer can't approve; another approver can, then the sweep posts expense / liability
+    assert "someone other than" in client.post("/finance/x/eos", data={"_csrf": t, "run_id": run["id"], "action": "approve"},
+                                               follow_redirects=True).get_data(as_text=True)
+    relogin(client, "fin_approver")
+    t2 = token(client, "/finance/x/eos")
+    client.post("/finance/x/eos", data={"_csrf": t2, "run_id": run["id"], "action": "approve"})
+    with app.app_context():
+        db = get_db()
+        from hms.gl_post import sweep
+        sweep(db, 1, sources=["eos_provision"])
+        db.commit()
+        bal = lambda code: round(db.execute("""SELECT COALESCE(SUM(l.debit - l.credit), 0) FROM gl_lines l JOIN gl_accounts a ON a.id = l.account_id
+                                               JOIN gl_journals j ON j.id = l.journal_id WHERE a.code = ? AND j.source = 'eos_provision'""",
+                                            (code,)).fetchone()[0], 2)
+        assert bal("5200") == run["expense"] and bal("2600") == -run["expense"]
+        exp = db.execute("SELECT id FROM gl_accounts WHERE code = '5200'").fetchone()[0]
+    # budget vs actual: a small budget for the month is exceeded by the provision expense
+    relogin(client, "admin", "admin-pass-123")
+    t3 = token(client, "/finance/x/budgets")
+    client.post("/finance/x/budgets", data={"_csrf": t3, "year": last.year, "account_id": exp, "annual": "1200"})
+    html = client.get(f"/finance/x/budgets?year={last.year}&from={period}&to={period}").get_data(as_text=True)
+    assert "Over budget" in html and "100.00" in html                          # 1200 / 12 for the month
+
+
+def test_staff_mobile_nurse_doses_record_through_mar_and_doctor_view(client, app):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    now = datetime.now()
+    with app.app_context():
+        db = get_db()
+        mid = db.execute("""INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, created_at)
+                            VALUES (?, ?, 'Paracetamol 500 MG', '1 tab', 'Oral', 'TDS (three times daily)', ?)""",
+                         (pid, ipe, (now - timedelta(days=1)).strftime("%Y-%m-%d 07:00:00"))).lastrowid
+        db.commit()
+    assert "My patients – doses due" in client.get("/m/").get_data(as_text=True)
+    html = client.get(f"/m/nurse/{a['id']}").get_data(as_text=True)
+    assert "Paracetamol 500 MG" in html and 'name="next" value="/m/nurse/' in html
+    import re
+    slot = re.search(r'name="scheduled_at" value="([^"]+)"', html).group(1)
+    r = client.post(f"/nursing/mar/{a['id']}/record", data={"_csrf": token(client, f"/m/nurse/{a['id']}"), "medication_id": mid,
+                                                            "scheduled_at": slot, "status": "Held", "next": f"/m/nurse/{a['id']}"})
+    assert r.headers["Location"].endswith(f"/m/nurse/{a['id']}")             # the MAR rules ran (held needs a reason) and it came back
+    r = client.post(f"/nursing/mar/{a['id']}/record", data={"_csrf": token(client, f"/m/nurse/{a['id']}"), "medication_id": mid,
+                                                            "scheduled_at": slot, "status": "Held", "reason": "NPO", "next": "https://evil.example/"})
+    assert "evil" not in r.headers["Location"], r.headers["Location"]
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM med_administrations WHERE medication_id = ?", (mid,)).fetchone()[0] == "Held"
+    page = client.get(f"/m/doctor/patient/{pid}").get_data(as_text=True)
+    assert "Paracetamol 500 MG" in page and "Open full chart" in page
+    make_user(client, app, "m_clerk", privs=["patients:view"])
+    relogin(client, "m_clerk")
+    assert client.get("/m/nurse").status_code == 403 and client.get(f"/m/doctor/patient/{pid}").status_code == 403
+    assert "Nothing for your role" in client.get("/m/").get_data(as_text=True)
+
+
+def test_upgrade_grants_attendance_and_kiosk_once(client, app):
+    from hms.db import migrate
+    login(client)
+    make_user(client, app, "up_desk", privs=["encounters:view", "encounters:create"])
+    make_user(client, app, "up_hr", privs=["hr_staff:view", "hr_staff:edit", "hr_leave:view", "hr_leave:approve"])
+    with app.app_context():
+        db = get_db()
+        ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users WHERE username IN ('up_desk', 'up_hr')")}
+        db.execute("DELETE FROM upgrade_steps WHERE step = 'grant_hr_attendance_kiosk'")
+        db.commit()
+        migrate()
+        privs = lambda u: {f"{r[0]}:{r[1]}" for r in db.execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (ids[u],))}
+        assert "kiosk:view" in privs("up_desk") and "hr_attendance:view" not in privs("up_desk")
+        assert {"hr_attendance:view", "hr_attendance:edit", "hr_attendance:approve"} <= privs("up_hr")
+        # an admin removing it later is respected: the step doesn't run again
+        db.execute("DELETE FROM user_privileges WHERE user_id = ? AND menu = 'kiosk'", (ids["up_desk"],))
+        db.commit()
+        migrate()
+        assert "kiosk:view" not in privs("up_desk")
+
+
+def test_icu_nicu_transfer_out_creates_transport_request(client, app):
+    """Ending an ICU / NICU episode as a transfer to another hospital makes an ambulance request (the bed comes from the
+    admission's bed stay – admissions has no bed column)."""
+    iid, t = _icu_episode_with(client, app)
+    r = client.post(f"/icu/{iid}/end", data={"_csrf": t, "status": "Transferred to another hospital", "end_note": "Needs cath lab",
+                                             "transfer_to": "King Fahd Hospital"}, follow_redirects=True)
+    assert r.status_code == 200 and "Transport request" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        q = db.execute("SELECT * FROM amb_requests WHERE icu_episode_id = ?", (iid,)).fetchone()
+        assert q is not None and q["from_location"].startswith("ICU ") and q["to_location"] == "King Fahd Hospital"
+        db.execute("UPDATE icu_episodes SET status = 'Discharged' WHERE id = ?", (iid,))
+        db.commit()
+    tn = token(client, "/nicu/admit")
+    client.post("/nicu/admit", data={"_csrf": tn, "patient_id": 1, "reason": "Prematurity", "birth_gest_weeks": "32", "birth_weight_g": "1800"})
+    with app.app_context():
+        nid = get_db().execute("SELECT id FROM nicu_episodes WHERE patient_id = 1").fetchone()[0]
+    r = client.post(f"/nicu/{nid}/end", data={"_csrf": tn, "status": "Transferred", "end_note": "Surgical NICU"}, follow_redirects=True)
+    assert r.status_code == 200 and "Transport request" in r.get_data(as_text=True)
+    with app.app_context():
+        q = get_db().execute("SELECT * FROM amb_requests WHERE nicu_episode_id = ?", (nid,)).fetchone()
+        assert q is not None and q["from_location"].startswith("NICU ") and q["need_incubator"] == 1
+
+
+def test_nphies_surgical_preauth_bundle_and_missing_einvoice_404(client, app):
+    from hms.nphies import build_for_preauth
+    from hms.einvoice import fatoora_submit
+    from werkzeug.exceptions import NotFound
+    login(client)
+    req, eid = ot_make_request(client, app)
+    ins = ins_policy(app, req["patient_id"])
+    with app.app_context():
+        db = get_db()
+        paid = db.execute("""INSERT INTO insurance_preauths (preauth_no, patient_id, insurance_id, ins_company, ins_policy_number,
+                             source_type, ot_request_id, encounter_id, diagnosis, items_json, requested_amount)
+                             VALUES ('PAT-1', ?, ?, 'Bupa', 'POL-1001', 'OT', ?, ?, 'K35.8 Appendicitis', ?, 5000)""",
+                          (req["patient_id"], ins, req["id"], eid, '[{"description": "Appendectomy", "amount": 5000}]')).lastrowid
+        db.execute("UPDATE services SET sbs_code = '30571-00-00' WHERE id = (SELECT service_id FROM ot_request_procedures WHERE request_id = ? LIMIT 1)",
+                   (req["id"],))
+        db.commit()
+    with app.test_request_context():
+        db = get_db()
+        build_for_preauth(db, paid)                                            # used to fail: no ot_request_procedures.service_name
+        try:
+            fatoora_submit(db, 999999)
+            assert False, "a missing invoice must be a 404"
+        except NotFound:
+            pass

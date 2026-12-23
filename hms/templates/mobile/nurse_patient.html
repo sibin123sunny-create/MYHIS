@@ -1,0 +1,15 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ a.patient_name }}{% endblock %}
+{% block content %}
+<h1>{{ a.patient_name }}</h1><p class="muted">{{ a.bed_no }} · <span class="mono">{{ a.mrn }}</span></p>
+{% if allergies %}<div class="flash error">{{ tr("Allergies") }}: {% for x in allergies %}{{ x.allergen }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+<h2>{{ tr("Doses due") }}</h2>
+{% for x in doses %}<div class="m-card"><div><strong>{{ x.d.at.strftime('%H:%M') }}</strong> · {{ x.med.drug }} {{ x.med.dose or '' }} {{ x.med.route or '' }} <span class="badge {{ 's-cancelled' if x.d.state == 'Overdue' else 's-pending' }}">{{ tr(x.d.state) }}</span></div>
+<form method="post" action="{{ url_for('mar.record', aid=a.id) }}" class="m-form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}">
+<input type="hidden" name="medication_id" value="{{ x.med.id }}"><input type="hidden" name="scheduled_at" value="{{ x.d.at.strftime('%Y-%m-%d %H:%M:%S') }}">
+<select name="status">{% for s in statuses %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select><input name="reason" maxlength="300" placeholder="{{ tr('Reason (held / refused / missed)') }}">
+<button class="btn primary">{{ tr("Record") }}</button></form></div>
+{% else %}<p class="muted">{{ tr("No doses due now.") }}</p>{% endfor %}
+<p><a class="btn" href="{{ url_for('nursing.record', eid=a.encounter_id) }}">{{ tr("Record vitals") }}</a> <a class="btn ghost" href="{{ url_for('mar.patient', aid=a.id) }}">{{ tr("Full MAR") }}</a></p>
+<p><a href="{{ url_for('m.nurse') }}">{{ tr("Back") }}</a></p>
+{% endblock %}

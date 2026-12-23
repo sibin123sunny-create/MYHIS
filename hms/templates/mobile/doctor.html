@@ -1,0 +1,11 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ tr("My patient list") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("My patient list") }}</h1>
+{% if not has_doctor %}<p class="muted">{{ tr("Your login isn't linked to a doctor.") }}</p>{% endif %}
+<h2>{{ tr("Inpatients") }}</h2>
+{% for a in ip %}<a class="m-card" href="{{ url_for('m.doctor_patient', pid=a.patient_id) }}"><strong>{{ a.bed_no }}</strong> · {{ a.patient_name }}</a>{% else %}<p class="muted">{{ tr("No inpatients.") }}</p>{% endfor %}
+<h2>{{ tr("Today's outpatients") }}</h2>
+{% for r in op %}{% if r.patient_id %}<a class="m-card" href="{{ url_for('m.doctor_patient', pid=r.patient_id) }}">{% if r.token_no %}<strong>{{ r.token_no }}</strong> · {% endif %}{{ r.patient_name or r.full_name }}{% if r.appt_time %} <span class="small muted">{{ r.appt_time[:5] }}</span>{% endif %}</a>{% endif %}
+{% else %}<p class="muted">{{ tr("No outpatients today.") }}</p>{% endfor %}
+{% endblock %}

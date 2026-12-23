@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Holidays") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Holidays") }}</h1><p class="muted">{{ tr("Official holidays: never an absence, work on them is overtime. Founding Day and National Day are added each year; enter the Eid holidays when announced.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('hratt.index') }}">{{ tr("Roster") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Holiday") }}</th><th></th></tr></thead>
+<tbody>{% for h in rows %}<tr><td>{{ h.day|nice_date }}</td><td>{{ tr(h.name) }}</td><td>{% if can('hr_attendance','edit') %}<form method="post" action="{{ url_for('hratt.holiday_delete', day=h.day) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost" data-confirm="{{ tr('Remove this holiday?') }}">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="3" class="muted">{{ tr("No holidays.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('hr_attendance','edit') %}<section class="card"><h2>{{ tr("Add a holiday") }}</h2><form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="name" maxlength="80" placeholder="{{ tr('Holiday') }}"><input type="date" name="from"><input type="date" name="to"><label><input type="checkbox" name="close_clinics" value="1"> {{ tr("Close outpatient clinics") }}</label><button class="btn primary">{{ tr("Save") }}</button></form></section>{% endif %}
+{% endblock %}

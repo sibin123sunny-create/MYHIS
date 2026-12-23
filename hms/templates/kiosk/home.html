@@ -1,0 +1,18 @@
+{% extends "kiosk/base.html" %}
+{% block refresh %}{% if p %}<meta http-equiv="refresh" content="120;url={{ url_for('kiosk.home') }}">{% endif %}{% endblock %}
+{% block content %}
+<h1>{{ tr("Welcome – self check-in") }}</h1>
+{% if not p %}
+<section class="card"><form method="post" action="{{ url_for('kiosk.identify') }}" class="form" autocomplete="off"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("MRN or Saudi ID / Iqama number") }}</label><input name="identifier" inputmode="numeric" required autofocus></div>
+<div class="fld"><label>{{ tr("Date of birth") }}</label><input type="date" name="date_of_birth" required></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Find my appointment") }}</button></div></form></section>
+{% else %}
+<section class="card"><h2>{{ tr("Hello") }}, {{ p.full_name.split()[0] }}</h2>
+{% for x in bookings %}{% set a = x.a %}<div class="kiosk-booking"><p><strong>{{ a.appt_time[:5] }}</strong> · {{ a.doctor_name }}</p>
+{% if x.window %}<p class="muted">{{ tr(x.window) }}</p>{% else %}<form method="post" action="{{ url_for('kiosk.checkin', aid=a.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Check in") }}</button></form>{% endif %}</div>
+{% else %}<p>{{ tr("No appointment for today: please see the reception desk.") }}</p>{% endfor %}
+<form method="post" action="{{ url_for('kiosk.reset') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn ghost">{{ tr("Done") }}</button></form></section>
+{% endif %}
+<details class="kiosk-staff"><summary>{{ tr("Staff") }}</summary><form method="post" action="{{ url_for('kiosk.exit') }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="password" name="password" autocomplete="current-password" placeholder="{{ tr('Password') }}"><button class="btn small ghost">{{ tr("End kiosk mode") }}</button></form></details>
+{% endblock %}

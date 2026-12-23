@@ -1,0 +1,16 @@
+{% extends "portal/base.html" %}
+{% block title %}{{ tr("PD diary") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("PD diary") }}</h1>
+{% if rx %}<p class="muted">{{ rx.kind }} · {{ rx.exchanges }} × {{ rx.fill_ml }} mL · {{ rx.dextrose_pct }} %</p>{% endif %}
+<section class="card"><p class="small">{{ tr("If a bag is cloudy, call the dialysis unit today and bring the bag with you.") }}</p>
+<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fld"><label>{{ tr("Date") }}</label><input type="date" name="log_date" value="{{ today }}" max="{{ today }}" required></div>
+<div class="fld"><label>{{ tr("Exchanges") }}</label><input type="number" name="exchanges" min="1" max="10" required></div>
+<div class="fld"><label>{{ tr("UF (mL)") }}</label><input name="uf_ml" inputmode="decimal"></div>
+<div class="fld"><label>{{ tr("Weight (kg)") }}</label><input name="weight_kg" inputmode="decimal"></div>
+<div class="fld"><label>{{ tr("Bag") }}</label><select name="effluent">{% for x in effluent %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Exit site") }}</label><select name="exit_site">{% for x in exit_site %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+<div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div></form></section>
+<section class="card">{% for l in logs %}<p>{{ l.log_date|nice_date }} · {{ l.exchanges }} · {{ tr(l.effluent) }}{% if l.uf_ml is not none %} · UF {{ l.uf_ml }} mL{% endif %}</p>{% else %}<p class="muted">{{ tr("No diary entries.") }}</p>{% endfor %}</section>
+{% endblock %}

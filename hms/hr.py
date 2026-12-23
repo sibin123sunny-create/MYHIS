@@ -218,7 +218,7 @@ def staff(uid):
             d = {k: (f.get(k) or "").strip() or None for k in ("nationality", "id_type", "id_number", "id_expiry", "passport_no",
                                                                 "passport_expiry", "birth_date", "gender", "join_date", "contract_type",
                                                                 "contract_end", "gosi_number", "iban", "bank_name", "status",
-                                                                "probation_end")}
+                                                                "probation_end", "religion")}
             d["is_saudi"] = 1 if f.get("is_saudi") else 0
             d["gosi_new_track"] = 1 if f.get("gosi_new_track") else 0
             d["department_id"] = f.get("department_id", type=int) or None
@@ -242,6 +242,8 @@ def staff(uid):
                     problems.append("A Saudi IBAN has 24 characters and starts with SA.")
             if d["gender"] and d["gender"] not in GENDERS:
                 problems.append("Choose the gender.")
+            if d["religion"] and d["religion"] not in ("Muslim", "Non-Muslim"):
+                problems.append("Choose the religion (used for Ramadan working hours).")
             if d["contract_type"] and d["contract_type"] not in CONTRACT_TYPES:
                 problems.append("Choose the contract type.")
             if d["contract_type"] == "Fixed term" and not d["contract_end"]:

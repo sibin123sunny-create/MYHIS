@@ -98,9 +98,15 @@ def compute_slip(db, run, uid, keep=None):
     days = month_days if p["join_date"] <= start else month_days - int(p["join_date"][8:10]) + 1
     factor = days / month_days
     keep = keep or {}
-    ot_hours = keep.get("overtime_hours") or 0
+    from .hr_attendance import month_attendance
+    att = month_attendance(db, uid, start, end, max(start, p["join_date"]))
+    # HRA: with a roster in the month, overtime comes from approved attendance and missed rostered days are unpaid
+    ot_hours = att["ot_hours"] if att["rostered"] else (keep.get("overtime_hours") or 0)
     ot = ot_hours * (total / 240 + 0.5 * sal["basic"] / 240)
     unpaid_days, unpaid, sick = leave_deductions(db, uid, max(start, p["join_date"]), end, daily)
+    if att["absent_days"]:
+        unpaid_days = round(unpaid_days + att["absent_days"], 1)
+        unpaid = round(unpaid + att["absent_days"] * daily, 2)
     loans = 0.0
     leaving = db.execute("SELECT 1 FROM hr_separations WHERE user_id = ? AND status = 'Approved'", (uid,)).fetchone()
     for ln in ([] if leaving else db.execute("""SELECT * FROM hr_loans WHERE user_id = ? AND status = 'Disbursed' AND start_period <= ?

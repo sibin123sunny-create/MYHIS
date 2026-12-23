@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Self Check-in Kiosk") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Self Check-in Kiosk") }}</h1><p class="muted">{{ tr("Turn this screen into a patient check-in kiosk. Only the kiosk pages open until you end it with your password.") }}</p></div></div>
+<form method="post" action="{{ url_for('kiosk.start') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Start kiosk mode") }}</button></form>
+{% endblock %}

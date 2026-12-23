@@ -33,7 +33,7 @@
   {% if can('nursing_assign', 'edit') and rows %}
   <div class="form-actions toolbar">
     <select name="nurse_id"><option value="">{{ tr("Staff nurse…") }}</option>
-      {% for n in nurses %}<option value="{{ n.id }}">{{ n.full_name }}{% if n.designation %} · {{ n.designation }}{% endif %}</option>{% endfor %}</select>
+      {% for n in nurses %}<option value="{{ n.id }}" {% if off[n.id] %}disabled{% endif %}>{{ n.full_name }}{% if n.designation %} · {{ n.designation }}{% endif %}{% if off[n.id] %} – {{ msg(off[n.id]) }}{% endif %}</option>{% endfor %}</select>
     <button class="btn primary">{{ tr("Assign ticked patients") }}</button>
     <button class="btn ghost" name="unassign" value="1">{{ tr("Unassign ticked") }}</button>
   </div>

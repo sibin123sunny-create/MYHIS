@@ -1,0 +1,13 @@
+{% extends "kiosk/base.html" %}
+{% block refresh %}<meta http-equiv="refresh" content="30;url={{ url_for('kiosk.home') }}">{% endblock %}
+{% block body_attrs %}data-autoprint{% endblock %}
+{% block content %}
+<section class="card kiosk-token">
+<h1>{{ tr("You are checked in") }}</h1>
+<p class="kiosk-token-no">{{ e.token_no }}</p>
+<p>{{ e.doctor_name }} · {{ e.encounter_no }}</p>
+{% if due > 0 %}<p class="flash warning">{{ tr("Please pay %(amount)s SAR at the cashier before seeing the doctor.", amount='%.2f'|format(due)) }}</p>
+{% else %}<p>{{ tr("Please wait to be called.") }}</p>{% endif %}
+</section>
+<p><a class="btn" href="{{ url_for('kiosk.home') }}">{{ tr("Done") }}</a></p>
+{% endblock %}

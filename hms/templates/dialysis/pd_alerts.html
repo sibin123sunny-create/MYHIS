@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("PD alerts") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("PD alerts") }}</h1><p class="muted">{{ tr("Cloudy bags (presumed peritonitis – ISPD) and exit-site problems from the exchange diaries.") }}</p></div></div>
+<section class="card"><div class="table-wrap"><table><tbody>{% for l in rows %}<tr><td><a href="{{ url_for('dialx.pd', dp_id=l.dp_id) }}">{{ l.patient_name }}</a> <span class="mono muted">{{ l.mrn }}</span></td><td>{{ l.log_date|nice_date }}</td><td>{{ tr(l.effluent) }} · {{ tr(l.exit_site) }}</td><td>{{ tr(l.source) }}</td>
+<td>{% if can('dialysis','edit') %}<form method="post" action="{{ url_for('dialx.review', lid=l.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="action" maxlength="300" placeholder="{{ tr('Action taken') }}"><button class="btn small primary">{{ tr("Reviewed") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td class="muted">{{ tr("No open alerts.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

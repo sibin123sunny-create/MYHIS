@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Team overtime") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Team overtime") }}</h1><p class="muted">{{ tr("Overtime of the staff you manage: approved hours are paid in the month's payroll.") }}</p></div></div>
+<section class="card"><div class="table-wrap"><table><tbody>{% for a in rows %}<tr><td>{{ a.full_name }}</td><td>{{ a.day|nice_date }}</td><td>{{ (a.clock_in or '')[11:16] }}–{{ (a.clock_out or '')[11:16] }}</td><td>{{ '%.1f'|format(a.overtime_minutes / 60) }} h</td>
+<td><form method="post" action="{{ url_for('hratt.overtime', aid=a.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="note" maxlength="300" placeholder="{{ tr('Note (required to reject)') }}">
+<button class="btn small primary" name="decision" value="Approved">{{ tr("Approve") }}</button><button class="btn small ghost" name="decision" value="Rejected">{{ tr("Reject") }}</button></form></td></tr>
+{% else %}<tr><td class="muted">{{ tr("Nothing waiting.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

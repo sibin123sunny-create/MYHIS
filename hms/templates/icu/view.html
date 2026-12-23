@@ -2,10 +2,11 @@
 {% block title %}{{ tr("ICU") }} · {{ e.patient_name }}{% endblock %}
 {% block content %}
 <div class="head">
-  <div><h1>{{ e.patient_name }} <span class="badge {{ 'note-pending' if e.status == 'Active' else 'enc-closed' }}">{{ tr(e.status) }}</span></h1>
+  <div><h1>{{ e.patient_name }} <span class="badge {{ 'note-pending' if e.status == 'Active' else 'enc-closed' }}">{{ tr(e.status) }}</span> <span class="badge">{{ tr(e.unit) }}</span></h1>
     <p class="muted"><span class="mono">{{ e.mrn }}</span>{% if e.date_of_birth %} · {{ age(e.date_of_birth) }} {{ tr("yrs") }}{% endif %}{% if e.gender %} · {{ tr(e.gender) }}{% endif %}{% if e.weight_kg %} · {{ e.weight_kg }} kg{% endif %} · {{ tr(e.source) }}</p></div>
   <div class="actions">
     <a class="btn" href="{{ url_for('icub.episode', iid=e.id) }}">{{ tr("Bundles & sedation") }}</a>
+    <a class="btn" href="{{ url_for('icuinf.episode', iid=e.id) }}">{{ tr("Infusions") }}{% if e.unit == 'CCU' %} · {{ tr("STEMI times") }}{% endif %}</a>
     {% if can('icu', 'print') and scores_built %}<a class="btn ghost" href="{{ url_for('icu.summary', iid=e.id) }}" target="_blank">{{ tr("Discharge summary") }}</a>{% endif %}
     {% if can('emr_patients', 'view') %}<a class="btn ghost" href="{{ url_for('emr.chart', pid=e.patient_id, eid=e.encounter_id) }}">{{ tr("EMR") }}</a>{% endif %}
     {% if can('adt_inpatients', 'view') %}<a class="btn ghost" href="{{ url_for('adt.view', aid=e.admission_id) }}">{{ tr("Admission") }}</a>{% endif %}
@@ -76,6 +77,8 @@
       <div class="fld"><label>{{ tr("Glucose (mmol/L)") }}</label><input type="number" step="0.1" name="glucose" min="0.5" max="60"></div>
       <div class="fld"><label>{{ tr("Intake (mL)") }}</label><input type="number" step="1" name="intake_ml" min="0" max="10000"></div>
       <div class="fld"><label>{{ tr("Urine (mL)") }}</label><input type="number" step="1" name="urine_ml" min="0" max="5000"></div>
+      {% if e.unit == 'CCU' %}<div class="fld"><label>{{ tr("Rhythm") }}</label><select name="rhythm"><option value=""></option>{% for x in rhythms %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Chest pain (0–10)") }}</label><input type="number" name="chest_pain" min="0" max="10"></div>{% endif %}
       <div class="fld span4"><label>{{ tr("Note") }}</label><input name="note" maxlength="500"></div>
     </div>
     <div class="form-actions"><button class="btn primary">{{ tr("Save observation") }}</button></div>

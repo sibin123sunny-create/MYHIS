@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Budget vs actual") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Budget vs actual") }}</h1><p class="muted">{{ tr("Budgets per account and cost centre against the posted ledger.") }}</p></div></div>
+<form method="get" class="toolbar"><input type="number" name="year" value="{{ year }}" min="2000" max="2100"><label>{{ tr("From") }} <input type="month" name="from" value="{{ start }}"></label><label>{{ tr("To") }} <input type="month" name="to" value="{{ end }}"></label><button class="btn">{{ tr("Show") }}</button></form>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Account") }}</th><th>{{ tr("Cost centre") }}</th><th>{{ tr("Budget") }}</th><th>{{ tr("Actual") }}</th><th>{{ tr("Variance") }}</th><th>{{ tr("Used %") }}</th></tr></thead>
+<tbody>{% for r in rows %}<tr class="{{ 'row-alert' if r.over }}"><td><span class="mono">{{ r.code }}</span> {{ r.name }}</td><td>{{ r.cc_name or tr('All') }}</td><td>{{ '%.2f'|format(r.budget) }}</td><td>{{ '%.2f'|format(r.actual) }}</td><td>{{ '%.2f'|format(r.variance) }}</td><td>{{ r.used_pct if r.used_pct is not none else '—' }}{% if r.over %} · {{ tr("Over budget") }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No budgets for this period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('gl_accounts','edit') %}<section class="card"><h2>{{ tr("Set a budget for %(year)s", year=year) }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="year" value="{{ year }}"><div class="fgrid">
+<div class="fld span2"><label>{{ tr("Account") }}</label><select name="account_id">{% for a in accounts %}<option value="{{ a.id }}">{{ a.code }} {{ a.name }} ({{ tr(a.kind) }})</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Cost centre") }}</label><select name="cost_centre_id"><option value="">{{ tr("All") }}</option>{% for c in centres %}<option value="{{ c.id }}">{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("Annual amount (spread evenly)") }}</label><input name="annual" inputmode="decimal"></div></div>
+<details><summary>{{ tr("Or monthly amounts") }}</summary><div class="fgrid">{% for i in range(1, 13) %}<div class="fld"><label>{{ i }}</label><input name="m{{ i }}" inputmode="decimal"></div>{% endfor %}</div></details>
+<div class="form-actions"><button class="btn primary">{{ tr("Save budget") }}</button></div></form></section>{% endif %}
+{% endblock %}

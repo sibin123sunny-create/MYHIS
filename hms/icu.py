@@ -27,6 +27,36 @@ ALERTS = ["MAP below 65 mmHg", "Heart rate below 40 or above 130", "Respiratory 
           "RASS deeply sedated (−4 or less)", "Lactate above 2 mmol/L", "P/F ratio below 300 (ARDS range)",
           "P/F ratio below 100 (severe)", "Plateau pressure above 30 cmH2O", "Glucose below 4 or above 10 mmol/L",
           "Urine output below 0.5 mL/kg/h"]
+UNITS = ("ICU", "CCU", "PICU")
+RHYTHMS = ("Sinus rhythm", "Sinus tachycardia", "Sinus bradycardia", "Atrial fibrillation", "Atrial flutter", "SVT",
+           "Ventricular tachycardia", "Ventricular fibrillation", "Complete heart block", "Second-degree heart block",
+           "Paced rhythm", "Asystole", "Other")
+DANGEROUS_RHYTHMS = ("Ventricular tachycardia", "Ventricular fibrillation", "Complete heart block", "Asystole")
+UNIT_ALERTS = ["Heart rate outside the normal range for age", "Respiratory rate outside the normal range for age",
+               "Hypotension for age (PALS)", "Dangerous rhythm", "Chest pain 4/10 or more"]
+# PICU (PALS / APLS): upper age limit in years, heart rate low–high, respiratory rate low–high
+PICU_BANDS = ((1, 100, 160, 30, 60), (2, 90, 150, 24, 40), (5, 80, 140, 22, 34), (12, 70, 120, 18, 30))
+
+
+def age_years(dob, on=None):
+    try:
+        b = date.fromisoformat((dob or "")[:10])
+    except ValueError:
+        return None
+    t = on or date.today()
+    return (t - b).days / 365.25
+
+
+def picu_band(age):
+    return next((b for b in PICU_BANDS if age < b[0]), None)
+
+
+def hypotension(sbp, age):
+    """PALS: SBP < 70 under 1 year, < 70 + 2 × age (years) from 1 to 10, < 90 from 10."""
+    if sbp is None or age is None:
+        return False
+    limit = 70 if age < 1 else (70 + 2 * int(age) if age < 10 else 90)
+    return sbp < limit
 
 
 def gcs(o):
@@ -50,15 +80,31 @@ def _hours(a, b):
         return None
 
 
-def obs_alerts(o, prev=None, weight_kg=None):
-    """The ICU alerts of one flowsheet entry (ALERTS texts); `prev` = the entry before it (GCS fall, urine rate)."""
+def obs_alerts(o, prev=None, weight_kg=None, unit=None, age=None):
+    """The ICU alerts of one flowsheet entry (ALERTS texts); `prev` = the entry before it (GCS fall, urine rate).
+    PICU with a known age under 12: heart / respiratory rates by age band and PALS hypotension instead of the adult
+    MAP / HR / RR limits. CCU: dangerous rhythm, chest pain ≥ 4/10."""
     out = []
-    if o["map"] is not None and o["map"] < 65:
-        out.append(ALERTS[0])
-    if o["heart_rate"] is not None and (o["heart_rate"] < 40 or o["heart_rate"] > 130):
-        out.append(ALERTS[1])
-    if o["resp_rate"] is not None and o["resp_rate"] > 30:
-        out.append(ALERTS[2])
+    band = picu_band(age) if unit == "PICU" and age is not None else None
+    if band:
+        if o["heart_rate"] is not None and not band[1] <= o["heart_rate"] <= band[2]:
+            out.append(UNIT_ALERTS[0])
+        if o["resp_rate"] is not None and not band[3] <= o["resp_rate"] <= band[4]:
+            out.append(UNIT_ALERTS[1])
+        if hypotension(o["sbp"], age):
+            out.append(UNIT_ALERTS[2])
+    else:
+        if o["map"] is not None and o["map"] < 65:
+            out.append(ALERTS[0])
+        if o["heart_rate"] is not None and (o["heart_rate"] < 40 or o["heart_rate"] > 130):
+            out.append(ALERTS[1])
+        if o["resp_rate"] is not None and o["resp_rate"] > 30:
+            out.append(ALERTS[2])
+    keys = o.keys() if hasattr(o, "keys") else []
+    if "rhythm" in keys and o["rhythm"] in DANGEROUS_RHYTHMS:
+        out.append(UNIT_ALERTS[3])
+    if "chest_pain" in keys and o["chest_pain"] is not None and o["chest_pain"] >= 4:
+        out.append(UNIT_ALERTS[4])
     if o["spo2"] is not None and o["spo2"] < 90:
         out.append(ALERTS[3])
     if o["temperature"] is not None and (o["temperature"] < 36 or o["temperature"] > 38.3):
@@ -88,10 +134,10 @@ def obs_alerts(o, prev=None, weight_kg=None):
     return out
 
 
-def with_alerts(obs, weight_kg):
+def with_alerts(obs, weight_kg, unit=None, age=None):
     rows, prev = [], None
     for o in obs:
-        rows.append({"o": o, "gcs": gcs(o), "pf": pf_ratio(o), "alerts": obs_alerts(o, prev, weight_kg)})
+        rows.append({"o": o, "gcs": gcs(o), "pf": pf_ratio(o), "alerts": obs_alerts(o, prev, weight_kg, unit, age)})
         prev = o
     return rows
 
@@ -164,7 +210,7 @@ def index():
     rows = []
     for e in db.execute(f"{EP_SQL} AND i.status = ? ORDER BY i.started_at DESC LIMIT 300", (status,)).fetchall():
         obs = _obs(db, e["id"])
-        last = with_alerts(obs, e["weight_kg"])[-1] if obs else None
+        last = with_alerts(obs, e["weight_kg"], e["unit"], age_years(e["date_of_birth"]))[-1] if obs else None
         devs = [d for d in _devices(db, e["id"]) if not d["removed_at"]]
         from .ipd import current_admission
         rows.append({"e": e, "last": last, "devices": devs, "bed": current_admission(db, e["patient_id"]),
@@ -197,13 +243,16 @@ def admit():
             errors.append("Enter the reason for ICU admission.")
         if not errors and source not in SOURCES:
             errors.append("Choose where the patient came from.")
-        weight = _num(f, "weight_kg", 20, 300, "Weight (kg)", errors, True)
+        unit = f.get("unit") if f.get("unit") in UNITS else "ICU"
+        if not errors and unit == "PICU" and (age_years(pt["date_of_birth"]) or 99) >= 18:
+            errors.append("PICU is for patients under 18 years.")
+        weight = _num(f, "weight_kg", 0.5 if unit == "PICU" else 20, 300, "Weight (kg)", errors, True)
         if errors:
             for m in errors:
                 flash(m, "error")
             return redirect(url_for("icu.admit", q=q or pt["mrn"]))
-        iid = db.execute("""INSERT INTO icu_episodes (patient_id, admission_id, source, reason, weight_kg, started_by)
-                            VALUES (?, ?, ?, ?, ?, ?)""", (pid, adm["id"], source, reason, weight, g.user["id"])).lastrowid
+        iid = db.execute("""INSERT INTO icu_episodes (patient_id, admission_id, source, reason, weight_kg, unit, started_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)""", (pid, adm["id"], source, reason, weight, unit, g.user["id"])).lastrowid
         audit("create", "icu_episode", iid)
         db.commit()
         flash("ICU episode started.", "success")
@@ -225,7 +274,8 @@ def view(iid):
     db = get_db()
     e = _episode(db, iid)
     devs = [{"d": d, "days": device_days(d)} for d in _devices(db, iid)]
-    return render_template("icu/view.html", e=e, rows=with_alerts(_obs(db, iid), e["weight_kg"]), devices=devs,
+    return render_template("icu/view.html", e=e, rows=with_alerts(_obs(db, iid), e["weight_kg"], e["unit"], age_years(e["date_of_birth"])),
+                           devices=devs, units=UNITS, rhythms=RHYTHMS,
                            support=SUPPORT, vent_modes=VENT_MODES, vasopressors=VASOPRESSORS, device_kinds=DEVICES,
                            end_statuses=END_STATUSES, now=datetime.now().strftime("%Y-%m-%dT%H:%M"),
                            **scores_context(db, e))
@@ -268,10 +318,11 @@ def add_obs(iid):
             "vaso_dose": _num(f, "vaso_dose", 0, 50, "Vasopressor dose (µg/kg/min)", errors, True),
             "glucose": _num(f, "glucose", 0.5, 60, "Glucose (mmol/L)", errors, True),
             "intake_ml": _num(f, "intake_ml", 0, 10000, "Intake (mL)", errors, True),
-            "urine_ml": _num(f, "urine_ml", 0, 5000, "Urine (mL)", errors, True)}
+            "urine_ml": _num(f, "urine_ml", 0, 5000, "Urine (mL)", errors, True),
+            "chest_pain": _num(f, "chest_pain", 0, 10, "Chest pain (0–10)", errors)}
     if vals["map"] is None and vals["sbp"] is not None and vals["dbp"] is not None:
         vals["map"] = round((vals["sbp"] + 2 * vals["dbp"]) / 3)
-    for key, options in (("resp_support", SUPPORT), ("vent_mode", VENT_MODES), ("vasopressor", VASOPRESSORS)):
+    for key, options in (("resp_support", SUPPORT), ("vent_mode", VENT_MODES), ("vasopressor", VASOPRESSORS), ("rhythm", RHYTHMS)):
         v = f.get(key) or None
         if v and v not in options:
             errors.append("Choose a value from the list.")
@@ -293,7 +344,7 @@ def add_obs(iid):
     audit("create", "icu_obs", oid)
     db.commit()
     new = db.execute("SELECT * FROM icu_obs WHERE id = ?", (oid,)).fetchone()
-    alerts = obs_alerts(new, prev, e["weight_kg"])
+    alerts = obs_alerts(new, prev, e["weight_kg"], e["unit"], age_years(e["date_of_birth"]))
     if alerts:
         flash("Observation recorded. Check the flagged values.", "error")
     else:
@@ -378,7 +429,8 @@ def end(iid):
         amb_req_no = None
         if status == "Transferred to another hospital":
             from .ambulance import create_request_from_source
-            adm = db.execute("""SELECT a.*, b.bed_no FROM admissions a LEFT JOIN ip_beds b ON b.id = a.bed_id WHERE a.id = ?""", (e["admission_id"],)).fetchone()
+            from .ipd import ADM_SQL  # the current bed is the admission's main bed stay (admissions has no bed column)
+            adm = db.execute(f"{ADM_SQL} WHERE a.id = ?", (e["admission_id"],)).fetchone()
             from_loc = f"ICU {adm['bed_no']}" if adm and adm["bed_no"] else "ICU"
             _rid, amb_req_no = create_request_from_source(
                 db, source="ICU transfer", patient_id=e["patient_id"], encounter_id=adm["encounter_id"] if adm else None,

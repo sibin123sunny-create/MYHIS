@@ -1,0 +1,9 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ tr("Mobile") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("Mobile") }}</h1>
+{% if nurse %}<a class="m-tile" href="{{ url_for('m.nurse') }}">{{ tr("My patients – doses due") }}</a>{% endif %}
+{% if doctor %}<a class="m-tile" href="{{ url_for('m.doctor') }}">{{ tr("My patient list") }}</a>{% endif %}
+{% if not nurse and not doctor %}<p class="muted">{{ tr("Nothing for your role on the phone yet.") }}</p>{% endif %}
+<p><a href="{{ url_for('dashboard.index') }}">{{ tr("Full site") }}</a></p>
+{% endblock %}

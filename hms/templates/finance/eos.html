@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("End-of-service provision") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("End-of-service provision") }}</h1><p class="muted">{{ tr("Monthly accrual of each employee's full end-of-service award (Labour Law art. 84): half a month's wage for each of the first 5 years, a full month after. Approved by another person, then posted to the ledger.") }}</p></div></div>
+{% if can('gl_journals','create') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="month" name="period"><button class="btn primary">{{ tr("Calculate provision") }}</button></form>{% endif %}
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Month") }}</th><th>{{ tr("Opening liability") }}</th><th>{{ tr("Awards paid") }}</th><th>{{ tr("Closing liability") }}</th><th>{{ tr("Expense") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+<tbody>{% for r in runs %}<tr><td><a href="{{ url_for('glx.eos', run=r.id) }}">{{ r.period }}</a></td><td>{{ '%.2f'|format(r.opening_liability) }}</td><td>{{ '%.2f'|format(r.awards_paid) }}</td><td>{{ '%.2f'|format(r.total_liability) }}</td><td><strong>{{ '%.2f'|format(r.expense) }}</strong></td><td>{{ tr(r.status) }}</td>
+<td>{% if r.status == 'Draft' %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="run_id" value="{{ r.id }}">{% if can('gl_journals','create') %}<button class="btn small ghost" name="action" value="rebuild">{{ tr("Recalculate") }}</button>{% endif %}{% if can('gl_journals','approve') %}<button class="btn small primary" name="action" value="approve">{{ tr("Approve") }}</button>{% endif %}</form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No provisions yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if lines %}<section class="card"><h2>{{ tr("Employees") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Employee") }}</th><th>{{ tr("Years") }}</th><th>{{ tr("Wage") }}</th><th>{{ tr("Liability") }}</th></tr></thead>
+<tbody>{% for l in lines %}<tr><td>{{ l.full_name }}</td><td>{{ l.years }}</td><td>{{ '%.2f'|format(l.wage) }}</td><td>{{ '%.2f'|format(l.liability) }}</td></tr>{% endfor %}</tbody></table></div></section>{% endif %}
+{% endblock %}

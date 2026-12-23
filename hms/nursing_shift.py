@@ -252,7 +252,12 @@ def assign():
                                JOIN admissions a ON a.id = na.admission_id
                                WHERE na.ended_at IS NULL AND a.status IN ('Admitted', 'Discharge advised')
                                GROUP BY na.nurse_id""").fetchall())
-    return render_template("nursing/assign.html", rows=rows, station=station, stations=stations(db), nurses=ns,
+    from .hr_attendance import assign_problem
+    sname, sday = current_shift(db)
+    sh = next((s for s in shifts(db) if s["name"] == sname), {"start": None, "end": None})
+    off = {n["id"]: assign_problem(db, n["id"], sday, sh["start"], sh["end"]) for n in ns}
+    ns = sorted(ns, key=lambda n: (off[n["id"]] is not None, n["full_name"]))
+    return render_template("nursing/assign.html", rows=rows, station=station, stations=stations(db), nurses=ns, off=off,
                            load=load, days=stay_days, **_context(db, rows))
 
 
@@ -269,6 +274,13 @@ def assign_save():
         raise RuleError("Tick the patients to assign.", back=back)
     if not unassign and nurse not in [n["id"] for n in nurses(db)]:
         raise RuleError("Choose the staff nurse.", back=back)
+    if not unassign:
+        from .hr_attendance import assign_problem
+        sname, sday = current_shift(db)
+        sh = next((s for s in shifts(db) if s["name"] == sname), {"start": None, "end": None})
+        problem = assign_problem(db, nurse, sday, sh["start"], sh["end"])
+        if problem:
+            raise RuleError(problem, back=back)
     current = assignments(db, picked)
     n = 0
     for aid in picked:

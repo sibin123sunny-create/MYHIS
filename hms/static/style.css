@@ -1212,3 +1212,22 @@ body.portal { background: var(--bg, #f6f7f9); }
 .card.narrow { max-inline-size: 28rem; margin-inline: auto; }
 form.inline { display: inline; }
 @media (min-width: 48rem) { .portal-nav { inline-size: auto; order: 0; } }
+
+/* Self check-in kiosk */
+body.kiosk { background: var(--bg, #f6f8fa); }
+.kiosk-main { max-width: 640px; margin: 2rem auto; padding: 0 1rem; font-size: 1.15rem; }
+.kiosk-main .btn { font-size: 1.1rem; padding: .7rem 1.4rem; }
+.kiosk-booking { border-block-end: 1px solid var(--line, #ddd); padding-block: .6rem; }
+.kiosk-token { text-align: center; }
+.kiosk-token-no { font-size: 4rem; font-weight: 700; margin: .5rem 0; }
+.kiosk-staff { margin-block-start: 3rem; opacity: .6; }
+
+/* Staff mobile pages */
+body.mobile { margin: 0; }
+.m-top { display: flex; justify-content: space-between; padding: .7rem 1rem; background: var(--brand, #0f6b6f); color: #fff; }
+.m-top a { color: #fff; font-weight: 700; text-decoration: none; }
+.m-main { padding: .8rem; max-width: 640px; margin: 0 auto; }
+.m-card, .m-tile { display: block; padding: .8rem; margin-block-end: .6rem; border: 1px solid var(--line, #ddd); border-radius: 10px; background: #fff; color: inherit; text-decoration: none; }
+.m-tile { font-size: 1.1rem; font-weight: 600; }
+.m-form { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .5rem; }
+.m-form select, .m-form input { flex: 1 1 8rem; min-height: 2.6rem; }

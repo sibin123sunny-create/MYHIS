@@ -46,6 +46,11 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("dialysis_patients", "modality", "TEXT NOT NULL DEFAULT 'HD'"),  # HD / PD (peritoneal dialysis)
+    ("icu_episodes", "unit", "TEXT NOT NULL DEFAULT 'ICU'"),  # ICU2: ICU / CCU / PICU
+    ("icu_obs", "rhythm", "TEXT"),  # ICU2: CCU cardiac rhythm
+    ("icu_obs", "chest_pain", "INTEGER"),  # ICU2: CCU chest pain 0–10
+    ("hr_profiles", "religion", "TEXT"),  # HRA: Ramadan hours (Labour Law art. 98) apply to Muslim staff
     ("onc_episodes", "diagnosed_on", "TEXT"),  # ONC2: date of diagnosis for survival (else the episode date)
     ("assets", "test_equipment", "INTEGER NOT NULL DEFAULT 0"),  # BIT-3: calibration reference equipment
     ("inv_stores", "is_biomed", "INTEGER NOT NULL DEFAULT 0"),   # BIT-3: biomedical sub-store
@@ -1276,6 +1281,29 @@ def migrate():
     seed_facilities(db)  # HK: rules row, starter cleaning areas
     db.execute("INSERT OR IGNORE INTO portal_settings (id) VALUES (1)")  # P: portal rules row
     db.execute("INSERT OR IGNORE INTO gov_settings (id) VALUES (1)")  # HH target
+    db.execute("INSERT OR IGNORE INTO hr_attendance_settings (id) VALUES (1)")  # HRA grace / overtime / Ramadan
+    # One-time grants of the 23 Dec menus to the users who already do that work (later changes are left alone):
+    # Rosters & Attendance – HR file editors and nurse managers (view / edit), leave approvers (approve);
+    # Self Check-in Kiosk – the front desk (whoever creates encounters).
+    if not db.execute("SELECT 1 FROM upgrade_steps WHERE step = 'grant_hr_attendance_kiosk'").fetchone():
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT p.user_id, 'hr_attendance', a.action FROM user_privileges p
+                      JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                      WHERE (p.menu = 'hr_staff' AND p.action = 'edit') OR (p.menu = 'nursing_assign' AND p.action = 'edit')""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'hr_attendance', a.action FROM user_privileges
+                      JOIN (SELECT 'view' AS action UNION SELECT 'approve') a
+                      WHERE menu = 'hr_leave' AND user_privileges.action = 'approve'""")
+        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                      SELECT user_id, 'kiosk', 'view' FROM user_privileges WHERE menu = 'encounters' AND action = 'create'""")
+        db.execute("INSERT INTO upgrade_steps (step) VALUES ('grant_hr_attendance_kiosk')")
+    if not db.execute("SELECT 1 FROM hr_shift_types").fetchone():  # HRA starter shifts
+        db.executemany("INSERT INTO hr_shift_types (code, name, start_time, end_time, break_minutes) VALUES (?, ?, ?, ?, ?)",
+                       [("M", "Morning", "07:00", "15:00", 30), ("E", "Evening", "15:00", "23:00", 30),
+                        ("N", "Night", "23:00", "07:00", 30), ("D", "Day (office)", "08:00", "16:00", 60),
+                        ("L", "Long day", "07:00", "19:00", 60)])
+    from .hr_attendance import seed_holidays
+    seed_holidays(db)
     seed_assets(db)  # BIT: helpdesk SLA starter rows; fixes OpenCode's draft asset_wo_parts (item_id → inv_items)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -1436,6 +1464,20 @@ def copy_database(target):
         src.close()
 
 
+def move_into_place(src, dst, wait=5.0):
+    """Rename a finished file or folder. On Windows a virus scanner or indexer can hold a new file open for a moment and
+    the rename is refused (PermissionError): try again for up to `wait` seconds, then let the error through."""
+    import time
+    deadline = time.monotonic() + wait
+    while True:
+        try:
+            return os.replace(src, dst)
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.2)
+
+
 def backup(dest_dir, keep=14):
     """Copy the live database (SQLite online backup: consistent while the app runs, WAL included) and the
     uploads folder into <dest_dir>/hms-YYYYMMDD-HHMMSS/, check the copy with PRAGMA integrity_check and keep
@@ -1462,7 +1504,7 @@ def backup(dest_dir, keep=14):
         with open(os.path.join(work, "manifest.txt"), "w", encoding="utf-8") as f:
             f.write(f"Ḥayāh backup {stamp}\nintegrity_check: ok\n\nrows per table\n")
             f.writelines(f"{t}\t{c}\n" for t, c in counts.items())
-        os.rename(work, final)
+        move_into_place(work, final)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise

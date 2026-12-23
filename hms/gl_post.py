@@ -37,12 +37,12 @@ DEFAULT_RULES = {
     "petty_expense": "5310", "inventory": "1300", "payables": "2100",
     "cogs": "5100", "stock_adjust": "5110", "stock_opening": "3300", "petty_replenish": "1150",
     "salaries": "5200", "gosi_expense": "5200", "accrued_salaries": "2400", "employee_loans": "1250", "payroll_bank": "1150",
-    "end_of_service": "5200",
+    "end_of_service": "5200", "eos_liability": "2600",
     "depreciation": "5400", "accum_depreciation": "1590", "fixed_assets": "1500", "asset_disposal": "5700",  # BIT-6
 }
 SOURCES = ["bill", "payment", "advance", "deposit", "card_settlement", "petty_fund", "petty_claim", "supplier_invoice",
            "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan", "settlement",
-           "asset_depreciation", "asset_disposal"]
+           "asset_depreciation", "asset_disposal", "eos_provision"]
 # stock movements that are not consumption: valued through the supplier invoice (GRN, returns) or moving inside stores
 STOCK_SKIP = ("GRN", "Purchase return", "Transfer out", "Transfer in")
 # cost of a movement excluding the purchase VAT (input VAT is posted from the supplier invoice); + = stock leaves
@@ -194,8 +194,11 @@ def _docs(db):
         "payroll_paid": ("""SELECT id, status || '|' || net AS fp, COALESCE(paid_on, date('now', 'localtime')) AS day, period AS label, status, net
                             FROM hr_payroll_runs""",
                          lambda r, rules: _two(rules, "accrued_salaries", "payroll_bank", r["net"]) if r["status"] == "Paid" else {}),
-        "settlement": ("""SELECT id, status || '|' || net AS fp, COALESCE(paid_on, date('now', 'localtime')) AS day, 'settlement ' || id AS label,
-                                 status, salary + leave AS pay, award, loans, other_deductions AS other, net FROM hr_settlements""",
+        "settlement": ("""SELECT s.id, s.status || '|' || s.net AS fp, COALESCE(s.paid_on, date('now', 'localtime')) AS day, 'settlement ' || s.id AS label,
+                                 s.status, s.salary + s.leave AS pay, s.award, s.loans, s.other_deductions AS other, s.net,
+                                 EXISTS (SELECT 1 FROM hr_eos_provisions v WHERE v.status = 'Approved'
+                                         AND v.period < substr(COALESCE(s.paid_on, date('now', 'localtime')), 1, 7)) AS provisioned
+                          FROM hr_settlements s""",
                        lambda r, rules: _settlement(rules, r)),
         "hr_loan": ("""SELECT id, status || '|' || amount AS fp, COALESCE(disbursed_on, date(created_at)) AS day, 'loan ' || id AS label, status, amount
                        FROM hr_loans""",
@@ -205,6 +208,9 @@ def _docs(db):
         "asset_depreciation": ("""SELECT id, total_amount AS fp, date(period || '-01', '+1 month', '-1 day') AS day, 'depreciation ' || period AS label,
                                          total_amount FROM asset_depreciation_runs""",
                                lambda r, rules: _two(rules, "depreciation", "accum_depreciation", r["total_amount"])),
+        "eos_provision": ("""SELECT id, status || '|' || expense AS fp, date(period || '-01', '+1 month', '-1 day') AS day,
+                                    'end-of-service provision ' || period AS label, status, expense FROM hr_eos_provisions""",
+                          lambda r, rules: _two(rules, "end_of_service", "eos_liability", r["expense"]) if r["status"] == "Approved" and r["expense"] else {}),
         "asset_disposal": ("""SELECT d.id, d.status || '|' || COALESCE(d.disposal_value, 0) AS fp, COALESCE(d.disposal_date, date('now', 'localtime')) AS day,
                                      'disposal ' || a.asset_tag AS label, d.status, COALESCE(d.disposal_value, 0) AS value, a.capitalised,
                                      COALESCE(a.cost, 0) AS cost,
@@ -268,8 +274,8 @@ def _settlement(rules, r):
     t = {}
     if r["pay"]:
         _add(t, _acc(rules, "salaries"), r["pay"])
-    if r["award"]:
-        _add(t, _acc(rules, "end_of_service"), r["award"])
+    if r["award"]:  # from the provision once monthly provisions are booked, else straight to expense
+        _add(t, _acc(rules, "eos_liability" if r["provisioned"] else "end_of_service"), r["award"])
     if r["loans"]:
         _add(t, _acc(rules, "employee_loans"), -r["loans"])
     if r["other"]:

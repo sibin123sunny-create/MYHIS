@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("My attendance") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("My attendance") }}</h1></div></div>
+<section class="card"><form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+{% if open_rec %}<span>{{ tr("Clocked in at %(t)s", t=open_rec.clock_in[11:16]) }}</span><button class="btn primary" name="action" value="out">{{ tr("Clock out") }}</button>{% else %}<button class="btn primary" name="action" value="in">{{ tr("Clock in") }}</button>{% endif %}</form></section>
+<section class="card"><h2>{{ tr("This week") }}</h2><div class="table-wrap"><table><tbody><tr>{% for d in days %}<td><div class="small muted">{{ d|nice_date }}</div>{% set r = week[loop.index0] %}{% if r %}{% if r.is_rest %}{{ tr("Rest") }}{% else %}<strong>{{ r.code }}</strong> {{ r.start_time }}–{{ r.end_time }}{% endif %}{% else %}–{% endif %}</td>{% endfor %}</tr></tbody></table></div></section>
+<section class="card"><h2>{{ tr("My records") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("In") }}</th><th>{{ tr("Out") }}</th><th>{{ tr("Late (min)") }}</th><th>{{ tr("Worked (h)") }}</th><th>{{ tr("Overtime (h)") }}</th></tr></thead>
+<tbody>{% for a in rows %}<tr><td>{{ a.day|nice_date }}</td><td>{{ (a.clock_in or '')[11:16] }}</td><td>{{ (a.clock_out or '')[11:16] }}</td><td>{{ a.late_minutes or '' }}</td><td>{% if a.worked_minutes %}{{ '%.1f'|format(a.worked_minutes / 60) }}{% endif %}</td><td>{% if a.overtime_minutes %}{{ '%.1f'|format(a.overtime_minutes / 60) }} · {{ tr(a.ot_status) }}{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="muted">{{ tr("No records yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

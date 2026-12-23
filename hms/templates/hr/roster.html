@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Rosters & Attendance") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Rosters & Attendance") }}</h1><p class="muted">{{ tr("Weekly roster. Labour Law: 8 hours a day and 48 a week (6 and 36 for Muslim staff in Ramadan), a weekly rest day, a 30-minute break after 5 hours.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('hratt.records') }}">{{ tr("Attendance") }}</a><a class="btn ghost" href="{{ url_for('hratt.shifts') }}">{{ tr("Shifts & settings") }}</a><a class="btn ghost" href="{{ url_for('hratt.holidays') }}">{{ tr("Holidays") }}</a></div></div>
+<form method="get" class="toolbar"><a class="btn ghost" href="{{ url_for('hratt.index', start=prev, department_id=dep) }}">‹</a><input type="date" name="start" value="{{ start }}" data-autosubmit>
+<select name="department_id" data-autosubmit><option value="">{{ tr("All departments") }}</option>{% for d in departments %}<option value="{{ d.id }}" {% if dep == d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select>
+<a class="btn ghost" href="{{ url_for('hratt.index', start=next, department_id=dep) }}">›</a></form>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Staff") }}</th>{% for d in days %}<th>{{ d|nice_date }}{% if hols[d] %}<div class="small">🎉 {{ tr(hols[d]) }}</div>{% endif %}</th>{% endfor %}</tr></thead>
+<tbody>{% for s in staff %}<tr><td>{{ s.full_name }}</td>{% for d in days %}{% set r = grid.get((s.id, d)) %}<td>
+{% if (s.id, d) in leaves %}<span class="badge">{{ tr("Leave") }}</span>{% elif r %}{% if r.is_rest %}<span class="muted">{{ tr("Rest") }}</span>{% else %}<strong>{{ r.code }}</strong>{% endif %}{% if r.override_reason %} <span class="badge s-pending" title="{{ r.override_reason }}">7+</span>{% endif %}
+{% for w in warn.get((s.id, d), []) %}<div class="small" style="color:var(--warn,#b45309)">{{ tr(w) }}</div>{% endfor %}{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}</tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("No active staff with an HR file.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if can('hr_attendance','edit') %}<section class="card"><h2>{{ tr("Roster staff") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><div class="fgrid">
+<div class="fld span2"><label>{{ tr("Staff") }}</label><select name="user_id" multiple size="6">{% for s in staff %}<option value="{{ s.id }}">{{ s.full_name }}</option>{% endfor %}</select></div>
+<div class="fld"><label>{{ tr("From") }}</label><input type="date" name="from" value="{{ start }}" required></div>
+<div class="fld"><label>{{ tr("To") }}</label><input type="date" name="to" value="{{ days[-1] }}" required></div>
+<div class="fld"><label>{{ tr("Shift") }}</label><select name="shift">{% for sh in shifts %}<option value="{{ sh.id }}">{{ sh.code }} – {{ tr(sh.name) }} ({{ sh.start_time }}–{{ sh.end_time }})</option>{% endfor %}<option value="rest">{{ tr("Rest day") }}</option></select></div>
+<div class="fld span2"><label>{{ tr("Weekdays") }}</label><div class="checks">{% for i, w in [(0,'Sun'),(1,'Mon'),(2,'Tue'),(3,'Wed'),(4,'Thu'),(5,'Fri'),(6,'Sat')] %}<label><input type="checkbox" name="weekday" value="{{ i }}" checked> {{ tr(w) }}</label>{% endfor %}</div></div>
+{% if can('hr_attendance','approve') %}<div class="fld span2"><label>{{ tr("Reason for a seventh working day in a row (approver)") }}</label><input name="override_reason" maxlength="300"></div>{% endif %}
+</div><div class="form-actions"><button class="btn primary">{{ tr("Save roster") }}</button></div></form></section>{% endif %}
+{% endblock %}

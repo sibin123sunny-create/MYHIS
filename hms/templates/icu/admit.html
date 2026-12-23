@@ -24,7 +24,8 @@
         <input type="hidden" name="q" value="{{ q }}">
         <div class="fld span2"><label>{{ tr("Reason for ICU admission") }}<b class="star">*</b></label><input name="reason" maxlength="300" required></div>
         <div class="fld"><label>{{ tr("Admitted from") }}<b class="star">*</b></label><select name="source" required><option value=""></option>{% for s in sources %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
-        <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input type="number" step="0.1" name="weight_kg" min="20" max="300"></div>
+        <div class="fld"><label>{{ tr("Weight (kg)") }}</label><input type="number" step="0.1" name="weight_kg" min="0.5" max="300"></div>
+        <div class="fld"><label>{{ tr("Unit") }}</label><select name="unit">{% for u in ("ICU", "CCU", "PICU") %}<option value="{{ u }}">{{ tr(u) }}</option>{% endfor %}</select></div>
         <div class="form-actions"><button class="btn primary">{{ tr("Start ICU episode") }}</button></div>
       </form>
     {% endif %}

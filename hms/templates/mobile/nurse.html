@@ -1,0 +1,9 @@
+{% extends "mobile/base.html" %}
+{% block title %}{{ tr("My patients") }}{% endblock %}
+{% block content %}
+<h1>{{ tr("My patients") if mine else tr("Station patients") }}</h1>
+{% for x in rows %}{% set a = x.a %}<a class="m-card" href="{{ url_for('m.nurse_patient', aid=a.id) }}">
+<div><strong>{{ a.bed_no }}</strong> · {{ a.patient_name }}</div>
+<div class="small">{% if x.overdue %}<span class="badge s-cancelled">{{ tr("Overdue") }} {{ x.overdue }}</span> {% endif %}{% if x.due %}<span class="badge s-pending">{{ tr("Due") }} {{ x.due }}</span> {% endif %}{% if x.ews %}<span class="badge">EWS {{ x.ews.ews_score }}</span>{% endif %}</div></a>
+{% else %}<p class="muted">{{ tr("No patients.") }}</p>{% endfor %}
+{% endblock %}

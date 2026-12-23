@@ -41,6 +41,8 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
+from .db import move_into_place
+
 MAX_PUT = 5 * 1024 ** 3  # single PUT limit of S3
 
 
@@ -203,7 +205,7 @@ def copy_bundle_folder(folder, dest):
         res = verify_bundle(work)
         if not res["ok"]:
             raise RuntimeError("the copy failed verification: " + "; ".join(res["errors"][:3]))
-        os.rename(work, final)
+        move_into_place(work, final)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise

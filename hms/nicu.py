@@ -264,7 +264,8 @@ def end(nid):
         amb_req_no = None
         if status == "Transferred":
             from .ambulance import create_request_from_source
-            adm = db.execute("""SELECT a.*, b.bed_no FROM admissions a LEFT JOIN ip_beds b ON b.id = a.bed_id WHERE a.id = ?""", (e["admission_id"],)).fetchone()
+            from .ipd import ADM_SQL  # the current bed is the admission's main bed stay (admissions has no bed column)
+            adm = db.execute(f"{ADM_SQL} WHERE a.id = ?", (e["admission_id"],)).fetchone()
             from_loc = f"NICU {adm['bed_no']}" if adm and adm["bed_no"] else "NICU"
             _rid, amb_req_no = create_request_from_source(
                 db, source="NICU transfer", patient_id=e["patient_id"], encounter_id=adm["encounter_id"] if adm else None,

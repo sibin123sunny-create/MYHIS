@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Monthly labs") }} · {{ dp.patient_name }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Monthly labs") }}</h1><p class="muted">{{ dp.patient_name }} <span class="mono">{{ dp.mrn }}</span> · {{ tr("KDIGO / KDOQI targets; the month's latest authorised result, Kt/V and URR averaged over completed sessions.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('dialysis.patient', dp_id=dp.id) }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Test") }}</th><th>{{ tr("Target") }}</th>{% for m in d.months %}<th class="small">{{ m }}</th>{% endfor %}</tr></thead>
+<tbody>{% for r in d.rows %}<tr><td>{{ tr(r.label) }}</td><td class="small">{{ r.target }}</td>{% for c in r.cells %}<td class="{{ 'row-alert' if c.status in ('Low', 'High') }}">{% if c.value is not none %}{{ '%g'|format(c.value) }}{% if c.status in ('Low', 'High') %} <span class="small">{{ tr(c.status) }}</span>{% endif %}{% else %}<span class="muted">–</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

@@ -37,7 +37,7 @@ import uuid
 import xml.etree.ElementTree as ET
 from datetime import datetime
 
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
 from .errors import RuleError

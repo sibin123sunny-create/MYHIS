@@ -8131,3 +8131,162 @@ CREATE TABLE IF NOT EXISTS pro_requests (
     alert_action TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_pro_requests_patient_id ON pro_requests(patient_id);
+
+-- HRA: shift types, rosters, attendance (clock-in / out, overtime approval), holidays, settings.
+CREATE TABLE IF NOT EXISTS hr_shift_types (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    code          TEXT    NOT NULL UNIQUE,
+    name          TEXT    NOT NULL,
+    start_time    TEXT    NOT NULL,
+    end_time      TEXT    NOT NULL,
+    break_minutes INTEGER NOT NULL DEFAULT 0,
+    active        INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS hr_rosters (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    day             TEXT    NOT NULL,
+    shift_type_id   INTEGER REFERENCES hr_shift_types(id),
+    is_rest         INTEGER NOT NULL DEFAULT 0,
+    override_reason TEXT,
+    created_by      INTEGER REFERENCES users(id),
+    UNIQUE (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS ix_hr_rosters_day ON hr_rosters(day);
+CREATE TABLE IF NOT EXISTS hr_attendance (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id           INTEGER NOT NULL REFERENCES users(id),
+    day               TEXT    NOT NULL,
+    roster_id         INTEGER REFERENCES hr_rosters(id),
+    clock_in          TEXT,
+    clock_out         TEXT,
+    source            TEXT    NOT NULL DEFAULT 'Self' CHECK (source IN ('Self', 'Manual')),
+    correction_reason TEXT,
+    corrected_by      INTEGER REFERENCES users(id),
+    late_minutes      INTEGER NOT NULL DEFAULT 0,
+    early_minutes     INTEGER NOT NULL DEFAULT 0,
+    worked_minutes    INTEGER NOT NULL DEFAULT 0,
+    overtime_minutes  INTEGER NOT NULL DEFAULT 0,
+    ot_status         TEXT    CHECK (ot_status IN ('Pending', 'Approved', 'Rejected')),
+    ot_decided_by     INTEGER REFERENCES users(id),
+    ot_decided_at     TEXT,
+    ot_note           TEXT,
+    UNIQUE (user_id, day)
+);
+CREATE TABLE IF NOT EXISTS hr_holidays (
+    day        TEXT PRIMARY KEY,
+    name       TEXT NOT NULL,
+    created_by INTEGER REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS hr_attendance_settings (
+    id             INTEGER PRIMARY KEY CHECK (id = 1),
+    grace_minutes  INTEGER NOT NULL DEFAULT 10,
+    ot_min_minutes INTEGER NOT NULL DEFAULT 30,
+    ramadan_start  TEXT,
+    ramadan_end    TEXT
+);
+
+-- ICU2: continuous infusions (rate from dose, weight and strength) and CCU STEMI times.
+CREATE TABLE IF NOT EXISTS icu_infusions (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id       INTEGER NOT NULL REFERENCES icu_episodes(id),
+    drug             TEXT    NOT NULL,
+    amount           REAL    NOT NULL,
+    amount_unit      TEXT    NOT NULL,
+    volume_ml        REAL    NOT NULL,
+    dose             REAL    NOT NULL,
+    dose_unit        TEXT    NOT NULL,
+    weight_kg        REAL,
+    rate_ml_h        REAL    NOT NULL,
+    above_max_reason TEXT,
+    started_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    started_by       INTEGER REFERENCES users(id),
+    stopped_at       TEXT,
+    stopped_by       INTEGER REFERENCES users(id),
+    stop_reason      TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_icu_infusions_episode_id ON icu_infusions(episode_id);
+CREATE TABLE IF NOT EXISTS icu_stemi (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    episode_id  INTEGER NOT NULL UNIQUE REFERENCES icu_episodes(id),
+    door_at     TEXT    NOT NULL,
+    ecg_at      TEXT    NOT NULL,
+    balloon_at  TEXT,
+    needle_at   TEXT,
+    recorded_by INTEGER REFERENCES users(id)
+);
+
+-- Dialysis follow-ups: peritoneal dialysis prescription and home exchange diary (peritonitis / exit-site alerts).
+CREATE TABLE IF NOT EXISTS dialysis_pd_prescriptions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    dp_id        INTEGER NOT NULL REFERENCES dialysis_patients(id),
+    kind         TEXT    NOT NULL CHECK (kind IN ('CAPD', 'APD')),
+    exchanges    INTEGER NOT NULL,
+    fill_ml      INTEGER NOT NULL,
+    dextrose_pct REAL    NOT NULL,
+    last_fill    TEXT,
+    note         TEXT,
+    active       INTEGER NOT NULL DEFAULT 1,
+    signed_by    INTEGER REFERENCES users(id),
+    signed_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_dialysis_pd_prescriptions_dp_id ON dialysis_pd_prescriptions(dp_id);
+CREATE TABLE IF NOT EXISTS dialysis_pd_logs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    dp_id         INTEGER NOT NULL REFERENCES dialysis_patients(id),
+    log_date      TEXT    NOT NULL,
+    exchanges     INTEGER NOT NULL,
+    uf_ml         REAL,
+    weight_kg     REAL,
+    effluent      TEXT    NOT NULL,
+    exit_site     TEXT    NOT NULL DEFAULT 'Normal',
+    note          TEXT,
+    source        TEXT    NOT NULL CHECK (source IN ('Unit', 'Patient')),
+    alert         INTEGER NOT NULL DEFAULT 0,
+    entered_by    INTEGER REFERENCES users(id),
+    entered_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    reviewed_by   INTEGER REFERENCES users(id),
+    reviewed_at   TEXT,
+    review_action TEXT,
+    UNIQUE (dp_id, log_date)
+);
+
+-- Finance follow-ups: monthly end-of-service provision runs and budgets.
+CREATE TABLE IF NOT EXISTS hr_eos_provisions (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    period            TEXT    NOT NULL UNIQUE,
+    total_liability   REAL    NOT NULL DEFAULT 0,
+    opening_liability REAL    NOT NULL DEFAULT 0,
+    awards_paid       REAL    NOT NULL DEFAULT 0,
+    expense           REAL    NOT NULL DEFAULT 0,
+    status            TEXT    NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft', 'Approved')),
+    prepared_by       INTEGER REFERENCES users(id),
+    prepared_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT
+);
+CREATE TABLE IF NOT EXISTS hr_eos_provision_lines (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id    INTEGER NOT NULL REFERENCES hr_eos_provisions(id),
+    user_id   INTEGER NOT NULL REFERENCES users(id),
+    years     REAL    NOT NULL,
+    wage      REAL    NOT NULL,
+    liability REAL    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hr_eos_provision_lines_run_id ON hr_eos_provision_lines(run_id);
+CREATE TABLE IF NOT EXISTS gl_budgets (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    period          TEXT    NOT NULL,
+    account_id      INTEGER NOT NULL REFERENCES gl_accounts(id),
+    cost_centre_id  INTEGER REFERENCES gl_cost_centres(id),
+    cost_centre_key INTEGER GENERATED ALWAYS AS (COALESCE(cost_centre_id, 0)) STORED,
+    amount          REAL    NOT NULL,
+    updated_by      INTEGER REFERENCES users(id),
+    UNIQUE (period, account_id, cost_centre_key)
+);
+
+-- One-time upgrade steps already run on this database (e.g. granting a new menu to the users who do that work).
+CREATE TABLE IF NOT EXISTS upgrade_steps (
+    step    TEXT PRIMARY KEY,
+    done_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

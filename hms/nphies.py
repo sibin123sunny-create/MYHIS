@@ -373,7 +373,7 @@ def build_for_preauth(db, paid):
                           "item_code": raw.get("sbs_code")})
         if not any(x.get("item_code") for x in items):
             procs = db.execute(
-                """SELECT p.service_name, s.sbs_code FROM ot_request_procedures p
+                """SELECT p.name AS service_name, s.sbs_code FROM ot_request_procedures p
                    LEFT JOIN services s ON s.id = p.service_id WHERE p.request_id = ? ORDER BY p.id""",
                 (pa["ot_request_id"],),
             ).fetchall()

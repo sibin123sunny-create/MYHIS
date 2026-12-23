@@ -6,7 +6,7 @@
     <h1>{{ tr("Dialysis & Nephrology") }}</h1>
     <p class="muted">{{ day|nice_date }} · {{ tr(shift) }} · {{ tr("Haemodialysis chair board and serology isolation.") }}</p>
   </div>
-  <div class="actions">
+  <div class="actions"><a class="btn ghost" href="{{ url_for('dialx.pd_alerts') }}">{{ tr("PD alerts") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.patients') }}">{{ tr("Dialysis patients") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.water_qc') }}">{{ tr("Water QC") }}</a>
     <a class="btn ghost" href="{{ url_for('dialysis.chairs') }}">{{ tr("Chairs") }}</a>

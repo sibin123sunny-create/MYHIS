@@ -14,6 +14,7 @@
   <div class="fld"><label>{{ tr("Passport expiry") }}</label><input type="date" name="passport_expiry" value="{{ p.passport_expiry if p and p.passport_expiry else '' }}"></div>
   <div class="fld"><label>{{ tr("Date of birth") }}</label><input type="date" name="birth_date" value="{{ p.birth_date if p and p.birth_date else '' }}"></div>
   <div class="fld"><label>{{ tr("Gender") }}</label><select name="gender"><option value=""></option>{% for x in genders %}<option value="{{ x }}" {{ 'selected' if p and p.gender == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Religion (Ramadan hours)") }}</label><select name="religion"><option value=""></option>{% for x in ("Muslim", "Non-Muslim") %}<option value="{{ x }}" {{ 'selected' if p and p.religion == x }}>{{ tr(x) }}</option>{% endfor %}</select></div>
   <div class="fld"><label>{{ tr("Joining date") }}</label><input type="date" name="join_date" required value="{{ p.join_date if p and p.join_date else '' }}"></div>
   <div class="fld"><label>{{ tr("Department") }}</label><select name="department_id"><option value=""></option>{% for d in departments %}<option value="{{ d.id }}" {{ 'selected' if p and p.department_id == d.id }}>{{ d.name }}</option>{% endfor %}</select></div>
   <div class="fld"><label>{{ tr("Cost centre") }}</label><select name="cost_centre_id"><option value=""></option>{% for c in centres %}<option value="{{ c.id }}" {{ 'selected' if p and p.cost_centre_id == c.id }}>{{ c.code }} {{ c.name }}</option>{% endfor %}</select></div>

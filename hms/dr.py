@@ -50,7 +50,7 @@ import click
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
 from . import security
-from .db import audit, copy_database, get_db
+from .db import audit, copy_database, get_db, move_into_place
 from .modules import requires
 
 bp = Blueprint("dr", __name__, url_prefix="/admin/recovery")
@@ -119,7 +119,7 @@ def _write_json(path, data):
     tmp = str(path) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
-    os.replace(tmp, path)
+    move_into_place(tmp, path)
 
 
 def _read_json(path, default=None):
@@ -209,7 +209,7 @@ def make_bundle(dest=None, keep=12, include_key=None, protect=()):
             "files": files,
         }
         _write_json(os.path.join(work, "manifest.json"), manifest)
-        os.rename(work, final)
+        move_into_place(work, final)
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)
         raise
@@ -431,14 +431,14 @@ def pull(source, store=None, keep=48, days=30, repin=False, max_age=None):
         if res["ok"]:
             entry["result"] = "suspect" if res["suspect"] else "ok"
             entry["reasons"] = res["suspect"]
-            os.replace(incoming, os.path.join(store, "bundles", name))
+            move_into_place(incoming, os.path.join(store, "bundles", name))
             out["suspect" if res["suspect"] else "accepted"].append(name)
             if repin or not idx.get("pin"):
                 idx["pin"] = {"key_fp": res["manifest"]["key_fp"], "since": name}
                 repin = False
         else:
             entry["result"], entry["reasons"] = "rejected", res["errors"]
-            os.replace(incoming, os.path.join(store, "rejected", name))
+            move_into_place(incoming, os.path.join(store, "rejected", name))
             out["rejected"].append((name, res["errors"]))
         idx["bundles"][name] = entry
     out["removed"] = prune(store, idx, keep, days)
@@ -482,7 +482,7 @@ def restore(target, bundle=None, store=None, force=False):
         if not force:
             raise click.ClickException(f"{target} is not empty: use --force to move what is there aside.")
         moved = f"{target.rstrip(os.sep + '/')}.replaced-{datetime.now():%Y%m%d-%H%M%S}"
-        os.rename(target, moved)
+        move_into_place(target, moved)
     os.makedirs(target, exist_ok=True)
     for item in os.listdir(os.path.join(src, "app")):
         s = os.path.join(src, "app", item)

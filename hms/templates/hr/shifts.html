@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Shifts & settings") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Shifts & settings") }}</h1></div><div class="actions"><a class="btn ghost" href="{{ url_for('hratt.index') }}">{{ tr("Roster") }}</a></div></div>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Shift") }}</th><th>{{ tr("Time") }}</th><th>{{ tr("Break (min)") }}</th><th>{{ tr("Working hours") }}</th></tr></thead>
+<tbody>{% for x in rows %}<tr><td class="mono">{{ x.s.code }}</td><td>{{ tr(x.s.name) }}</td><td>{{ x.s.start_time }}–{{ x.s.end_time }}</td><td>{{ x.s.break_minutes }}</td><td>{{ '%.1f'|format(x.minutes / 60) }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('hr_attendance','edit') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input name="code" maxlength="10" placeholder="{{ tr('Code') }}" size="5"><input name="name" maxlength="60" placeholder="{{ tr('Shift') }}">
+<input type="time" name="start_time"><input type="time" name="end_time"><input type="number" name="break_minutes" min="0" value="30" title="{{ tr('Break (min)') }}"><button class="btn small">{{ tr("Add shift") }}</button></form>{% endif %}</section>
+<section class="card"><h2>{{ tr("Settings") }}</h2><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="settings" value="1"><div class="fgrid">
+<div class="fld"><label>{{ tr("Grace minutes before late") }}</label><input type="number" name="grace_minutes" min="0" max="60" value="{{ st.grace_minutes }}"></div>
+<div class="fld"><label>{{ tr("Minimum overtime minutes") }}</label><input type="number" name="ot_min_minutes" min="0" max="240" value="{{ st.ot_min_minutes }}"></div>
+<div class="fld"><label>{{ tr("Ramadan first day") }}</label><input type="date" name="ramadan_start" value="{{ st.ramadan_start or '' }}"></div>
+<div class="fld"><label>{{ tr("Ramadan last day") }}</label><input type="date" name="ramadan_end" value="{{ st.ramadan_end or '' }}"></div></div>
+{% if can('hr_attendance','edit') %}<div class="form-actions"><button class="btn primary">{{ tr("Save settings") }}</button></div>{% endif %}</form></section>
+{% endblock %}
