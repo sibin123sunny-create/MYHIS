@@ -73,7 +73,7 @@ def surgery_package(db, pl, service_id, room_category_id=None):
     if pl is None:
         return None
     return db.execute("""SELECT * FROM price_list_surgery_packages WHERE list_id = ? AND service_id = ?
-                         AND (room_category_id IS ? OR room_category_id IS NULL)
+                         AND (room_category_id IS NOT DISTINCT FROM ? OR room_category_id IS NULL)
                          ORDER BY room_category_id IS NULL, id LIMIT 1""",
                       (pl["id"], service_id, room_category_id)).fetchone()
 

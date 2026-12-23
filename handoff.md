@@ -3965,3 +3965,20 @@ Don't start these until the user says so.
 - **Fixed:** `db.move_into_place` retries a refused rename for up to 5 seconds; used by `db.backup`, `dr.py` (bundles, manifest,
   pull, restore) and `offsite.py`. New test `test_backup_waits_for_a_file_windows_holds_for_a_moment` (468 tests). After the fix the
   14 backup / recovery / worker tests and the app-wide checks were run, not the full suite again.
+
+---
+
+## 97 · Database adapter on SQLite (57d-1a) – 23 Dec 2026 (Claude Code)
+
+- **Branch:** `feat/57d-1a-database-adapter`, merged into `main` on the user's request. Sections 95 / 96 were merged before it.
+- **Built (rules 1–15 in `IMPLEMENTATION_PLAN.md` → *Phase 57d-1*):** `hms/dbapi.py` is the only file that imports `sqlite3`: `connect`,
+  `open_file`, `begin_write`, `savepoint`, `columns`, `table_exists`, `integrity_problem`, neutral errors, `check_engine`
+  (`HMS_DATABASE_URL` must stay empty for now) and `to_postgres`. `pytest --sql-report` (`tests/conftest.py`, `tests/sql_report.py`).
+- **Fixed:** the audit row of a second "raise" for an existing critical alert named another record (`critical.py`, `rad_safety.py`);
+  refused HL7 / eligibility writes are undone on their own.
+- **Two planned rules were wrong and corrected:** 7 (no savepoint around the view audit) and 11 (`IS NOT ?` → `IS DISTINCT FROM ?`).
+- **Tests:** 15 new `test_dbapi_*` (483 in all). Full suite 482 passed, 1 failed in 1 h 12 min:
+  `test_kiosk_two_identifiers_…` built "in 3 hours" with today's date, so it fails after 21:00. Test fixed and passed alone; no
+  application code changed after the full run. Speed unchanged (58.4 s → 58.0 s on a fixed set).
+- **Next:** 57d-1b needs a PostgreSQL test server and `psycopg` (user / IT). Work that needs neither: rewriting the 422 statements of the
+  SQL report (57d-3) so that they run on both engines. Rules for stage E2 are not written yet.

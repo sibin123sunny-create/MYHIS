@@ -74,7 +74,9 @@ def create_app(test_config=None):
     if not app.config.get("SECRET_KEY"):
         app.config["SECRET_KEY"] = _secret_key(app.instance_path)
 
-    from . import db
+    from . import db, dbapi
+    app.config.setdefault("DATABASE_URL", os.environ.get("HMS_DATABASE_URL", ""))  # a secret: never log or show it
+    dbapi.check_engine(app.config["DATABASE_URL"])
     db.register(app)
     app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
     app.config.setdefault("MAX_FORM_MEMORY_SIZE", 5 * 1024 * 1024)  # template images and drawings

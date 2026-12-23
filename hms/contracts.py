@@ -10,6 +10,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from . import dbapi
 from .db import audit, get_db
 from .modules import requires
 
@@ -104,11 +105,17 @@ def check_policy(db, pid, ins_id):
     from .nphies import settings as nphies_settings
     status, note = None, None
     if nphies_settings(db).get("enabled"):
+        from .nphies import check_eligibility
         try:
-            from .nphies import check_eligibility
-            _eid, status, note = check_eligibility(db, pid, ins_id)
-            status = status if status in ELIGIBILITY else "Error"
-        except Exception as exc:  # a payer / network failure never blocks registration
+            with db.savepoint():
+                try:
+                    _eid, status, note = check_eligibility(db, pid, ins_id)
+                    status = status if status in ELIGIBILITY else "Error"
+                except dbapi.Error:
+                    raise  # undo the block, then store the error on the policy below
+                except Exception as exc:  # a payer / network failure never blocks registration; its message log stays
+                    status, note = "Error", str(exc)[:300]
+        except dbapi.Error as exc:
             status, note = "Error", str(exc)[:300]
     if status is None:
         status, note = local_eligibility(db, pol)

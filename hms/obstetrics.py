@@ -372,7 +372,7 @@ def visit_new(pid):
         if errors:
             _flash_errors(errors)
             return render_template("obstetrics/visit_new.html", p=p, pt=pt, form=data, today=today)
-        db.execute(
+        vid = db.execute(
             """INSERT INTO ob_anc_visits (pregnancy_id, visit_date, gest_weeks, gest_days, weight_kg,
                                           bp_systolic, bp_diastolic, fundal_height_cm, fetal_heart, complaints, plan,
                                           next_visit_date, recorded_by)
@@ -380,8 +380,7 @@ def visit_new(pid):
             (pid, data["visit_date"], data["gest_weeks"], data["gest_days"], data["weight_kg"], data["bp_systolic"],
              data["bp_diastolic"], data["fundal_height_cm"], data["fetal_heart"] or None, data["complaints"] or None,
              data["plan"] or None, data["next_visit_date"] or None, g.user["id"]),
-        )
-        vid = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        ).lastrowid
         audit("create", "ob_anc_visit", vid)
         db.commit()
         flash("ANC visit recorded.", "success")

@@ -54,10 +54,12 @@ def raise_alert(db, rid):
                       WHERE r.id = ?""", (rid,)).fetchone()
     summary = "; ".join(f"{v['name']} {v['value']}{' ' + v['unit'] if v['unit'] else ''} ({FLAG_LABEL[v['flag']].lower()})"
                         for v in vals)
-    aid = db.execute("""INSERT OR IGNORE INTO critical_alerts (result_id, order_id, patient_id, encounter_id, doctor_id, summary)
+    cur = db.execute("""INSERT OR IGNORE INTO critical_alerts (result_id, order_id, patient_id, encounter_id, doctor_id, summary)
                         VALUES (?, ?, ?, ?, ?, ?)""",
-                     (rid, o["id"], o["patient_id"], o["encounter_id"], o["doctor_id"], summary[:500])).lastrowid
-    audit("raise", "critical_alert", aid)
+                     (rid, o["id"], o["patient_id"], o["encounter_id"], o["doctor_id"], summary[:500]))
+    aid = db.execute("SELECT id FROM critical_alerts WHERE result_id = ?", (rid,)).fetchone()[0]
+    if cur.rowcount:  # 0: the result already has its alert
+        audit("raise", "critical_alert", aid)
     return aid
 
 

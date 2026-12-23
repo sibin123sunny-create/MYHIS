@@ -71,7 +71,7 @@ def chain_insert(db, action, entity, entity_id=None, detail=None, anonymous=Fals
     ip = request.remote_addr if has_request_context() and not anonymous else None
     own = not db.in_transaction
     if own:
-        db.execute("BEGIN IMMEDIATE")  # read the last hash and append under the write lock
+        db.begin_write()  # read the last hash and append under the write lock
     last = db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
     prev = last[0] if last and last[0] else ""
     at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -171,6 +171,9 @@ def log_view(response):
         if not seen:
             chain_insert(db, "view", entity, rid)
     except Exception:  # never break the page because of logging
+        db = g.get("db")
+        if db is not None and db.in_transaction:
+            db.rollback()  # the half-written audit row; nothing else is open here (checked above)
         current_app.logger.exception("view audit failed")
     return response
 

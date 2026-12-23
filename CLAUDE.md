@@ -46,6 +46,11 @@ The module list further down is the full target roadmap; this section records wh
   dashboard), `SELF_CHECKED_ENDPOINTS` (no menu, checks the record itself – the dict value says how) or belong to a
   menu whose view privilege the user has; anything else is 403. A new endpoint goes in a menu's blueprints /
   endpoints or is classified (test `test_every_route_is_classified_for_access`). API reference: `API.md`.
+- Database access (57d-1a): only `hms/dbapi.py` imports `sqlite3` or uses `BEGIN IMMEDIATE`; `PRAGMA` / `sqlite_master` also in `db.py`
+  (test `test_dbapi_only_door_to_sqlite`). Use `dbapi.IntegrityError`, `dbapi.columns(db, table)`, `dbapi.table_exists`,
+  `db.begin_write()` and `with db.savepoint():` (inside the `try`; the block must not commit; never around `chain_insert`).
+  NULL-safe compare: `IS [NOT] DISTINCT FROM ?`. `.lastrowid` never after `INSERT OR IGNORE` / `ON CONFLICT`. `HMS_DATABASE_URL` is a
+  secret and must stay empty until 57d-1b. `pytest --sql-report` writes the PostgreSQL work list to `.pytest_cache/sql_report.txt`.
 - Schema: `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns go in `EXTRA_COLUMNS` in `hms/db.py`,
   indexes on child rows (`<child>(<parent>_id)`) or on added columns in `EXTRA_INDEXES`.
   `db.migrate()` runs on every start: seed functions only fill empty tables, and new menus are granted
@@ -126,7 +131,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 468 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 483 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1051,7 +1056,7 @@ The module list further down is the full target roadmap; this section records wh
   per channel from `HMS_HL7_CHANNELS` / config `HL7_CHANNELS`, fixture `[]`), called in patients create / update
   (A28 / A31), ER quick (A28), `create_encounter` non-IP (A04), ADT admit / transfer / discharge / cancel (A01 / A02 /
   A03 / A11), `orders.place_services` (ORM^O01); never raises. Worker job `hl7_send` → `send_pending` (MLLP, ACK,
-  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: decided 23 Dec, not started
+  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: decided 23 Dec, only the adapter (57d-1a) built
   (`IMPLEMENTATION_PLAN.md`; taken up when scale, automatic switch-over or hosting policy needs it).
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
@@ -1316,7 +1321,7 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
-  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target, not started: needs `psycopg`, a test server and the hosting decision).
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, built; the rest needs `psycopg`, a test server and the hosting decision).
   Next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis,
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.

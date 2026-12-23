@@ -22,6 +22,7 @@ from datetime import datetime
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .dbapi import columns
 from .modules import can, requires
 
 bp = Blueprint("privacy", __name__, url_prefix="/privacy")
@@ -265,7 +266,7 @@ def export_data(db, pid):
     for table, col, label in MOVE:
         if table in EXPORT_SKIP:
             continue
-        cols = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        cols = columns(db, table)
         where = f"{col} = ?" + (" AND deleted = 0" if "deleted" in cols else "")
         rows = [dict(r) for r in db.execute(f"SELECT * FROM {table} WHERE {where} ORDER BY id", (pid,))]
         if rows:

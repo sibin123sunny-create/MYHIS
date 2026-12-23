@@ -42,14 +42,13 @@ import os
 import re
 import shutil
 import socket
-import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import click
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
-from . import security
+from . import dbapi, security
 from .db import audit, copy_database, get_db, move_into_place
 from .modules import requires
 
@@ -160,7 +159,7 @@ def key_from_environment():
 
 def make_bundle(dest=None, keep=12, include_key=None, protect=()):
     """Write a recovery bundle into `dest` (default `bundle_folder()`), keep the newest `keep` there (0 = all;
-    names in `protect` – not yet copied off-site – are never removed). Returns (folder, manifest). Raises RuntimeError / OSError / sqlite3.Error on failure (nothing left behind)."""
+    names in `protect` – not yet copied off-site – are never removed). Returns (folder, manifest). Raises RuntimeError / OSError / dbapi.Error on failure (nothing left behind)."""
     dest = dest or bundle_folder()
     os.makedirs(dest, exist_ok=True)
     now = datetime.now()
@@ -175,7 +174,7 @@ def make_bundle(dest=None, keep=12, include_key=None, protect=()):
     os.makedirs(os.path.join(work, "data"))
     try:
         counts = copy_database(os.path.join(work, "data", "hms.sqlite"))
-        con = sqlite3.connect(os.path.join(work, "data", "hms.sqlite"))
+        con = dbapi.open_file(os.path.join(work, "data", "hms.sqlite"))
         try:
             last = con.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
         finally:
@@ -241,7 +240,7 @@ def run_bundle(source="Screen", dest=None, keep=12):
     from .offsite import pending
     try:
         folder, manifest = make_bundle(dest, keep, protect=set(pending(db)) if dest is None else ())
-    except (RuntimeError, OSError, sqlite3.Error) as e:
+    except (RuntimeError, OSError, dbapi.Error) as e:
         record_run(db, False, error=str(e), source=source)
         raise
     record_run(db, True, os.path.basename(folder), manifest, source=source)
@@ -289,11 +288,11 @@ def verify_bundle(folder, previous=None, secret=None, pin=None):
         with open(keyfile, encoding="utf-8") as f:
             secret = f.read().strip()
     try:
-        con = sqlite3.connect(Path(dbfile).resolve().as_uri() + "?mode=ro", uri=True)
-        con.row_factory = sqlite3.Row
+        con = dbapi.open_file(dbfile, readonly=True)
+        con.row_factory = dbapi.Row
         try:
-            check = con.execute("PRAGMA integrity_check").fetchone()[0]
-            if check != "ok":
+            check = dbapi.integrity_problem(con)
+            if check:
                 errors.append(f"database integrity check failed: {check}")
                 return out
             for t, n in (manifest.get("database", {}).get("tables") or {}).items():
@@ -335,7 +334,7 @@ def verify_bundle(folder, previous=None, secret=None, pin=None):
                         suspect.append(f"{t}: {b} rows, {a} in the previous backup")
         finally:
             con.close()
-    except sqlite3.Error as e:
+    except dbapi.Error as e:
         errors.append(f"database cannot be read: {e}")
     out["ok"] = not errors
     return out
@@ -555,7 +554,7 @@ def run_now():
     from .offsite import copy_pending
     try:
         folder, manifest = run_bundle("Screen")
-    except (RuntimeError, OSError, sqlite3.Error) as e:
+    except (RuntimeError, OSError, dbapi.Error) as e:
         flash(f"The bundle could not be made: {e}", "error")
     else:
         flash(f"Recovery bundle {os.path.basename(folder)} written ({bundle_size(manifest) // 1024} KB).", "success")
@@ -595,7 +594,7 @@ def register_cli(app):
         it to the off-site targets (HMS_BACKUP_FOLDERS, HMS_BACKUP_S3_*)."""
         try:
             folder, manifest = run_bundle("CLI", dest, keep)
-        except (RuntimeError, OSError, sqlite3.Error) as e:
+        except (RuntimeError, OSError, dbapi.Error) as e:
             raise click.ClickException(f"Bundle failed: {e}")
         click.echo(f"Recovery bundle written to {folder} ({len(manifest['files'])} files, "
                    f"{bundle_size(manifest) // 1024} KB, integrity check ok).")

@@ -130,12 +130,14 @@ def after_authorise(db, r):
         return
     o = db.execute("""SELECT o.id, o.patient_id, o.encounter_id, e.doctor_id FROM service_orders o
                       LEFT JOIN encounters e ON e.id = o.encounter_id WHERE o.id = ?""", (r["order_id"],)).fetchone()
-    aid = db.execute("""INSERT OR IGNORE INTO critical_alerts (result_id, order_id, patient_id, encounter_id, doctor_id, summary, status,
+    cur = db.execute("""INSERT OR IGNORE INTO critical_alerts (result_id, order_id, patient_id, encounter_id, doctor_id, summary, status,
                         notified_by, notified_at, notified_to, notify_method, read_back, notify_note)
                         VALUES (?, ?, ?, ?, ?, ?, 'Notified', ?, ?, ?, ?, 1, ?)""",
                      (r["id"], o["id"], o["patient_id"], o["encounter_id"], o["doctor_id"], f"{f['level']} imaging finding: {f['text']}"[:500],
-                      f["called_by"], f["called_at"], f["called_to"], f["call_method"], "Radiology actionable finding")).lastrowid
-    audit("raise", "critical_alert", aid, "radiology finding")
+                      f["called_by"], f["called_at"], f["called_to"], f["call_method"], "Radiology actionable finding"))
+    if cur.rowcount:  # 0: the result already has its alert
+        aid = db.execute("SELECT id FROM critical_alerts WHERE result_id = ?", (r["id"],)).fetchone()[0]
+        audit("raise", "critical_alert", aid, "radiology finding")
 
 
 # ---------------- RAD-1 machine schedule ----------------

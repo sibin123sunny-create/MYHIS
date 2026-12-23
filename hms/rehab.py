@@ -466,11 +466,11 @@ def _clash_problems(db, room, therapist_id, start, minutes, ignore=None):
     overlap = """status IN ('Booked', 'Arrived') AND start_at < ? AND
                  strftime('%Y-%m-%d %H:%M', start_at, '+' || minutes || ' minutes') > ?"""
     if room:
-        n = db.execute(f"SELECT COUNT(*) FROM rehab_appointments WHERE room_id = ? AND {overlap} AND id IS NOT ?",
+        n = db.execute(f"SELECT COUNT(*) FROM rehab_appointments WHERE room_id = ? AND {overlap} AND id IS DISTINCT FROM ?",
                        (room["id"], end, start, ignore)).fetchone()[0]
         if n >= room["capacity"]:
             problems.append(f"{room['name']} is full at {start[11:16]} on {start[:10]}.")
-    if therapist_id and db.execute(f"SELECT 1 FROM rehab_appointments WHERE therapist_id = ? AND {overlap} AND id IS NOT ?",
+    if therapist_id and db.execute(f"SELECT 1 FROM rehab_appointments WHERE therapist_id = ? AND {overlap} AND id IS DISTINCT FROM ?",
                                    (therapist_id, end, start, ignore)).fetchone():
         problems.append(f"The therapist is busy at {start[11:16]} on {start[:10]}.")
     return problems

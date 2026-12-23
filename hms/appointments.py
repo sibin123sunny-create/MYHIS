@@ -1,9 +1,9 @@
 import re
-import sqlite3
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
+from . import dbapi
 from .errors import json_endpoint
 from .auth import login_required, safe_path
 from .db import audit, get_db
@@ -223,7 +223,7 @@ def _save(appt_id=None):
             appt_id = cur.lastrowid
             audit("create", "appointment", appt_id)
         db.commit()
-    except sqlite3.IntegrityError:
+    except dbapi.IntegrityError:
         db.rollback()
         return None, ["That slot was just booked by someone else. Pick another time."], []
     return appt_id, [], []
@@ -378,7 +378,7 @@ def set_status(aid):
             from .encounters import cancel as cancel_encounter
             cancel_encounter(db, enc, "Appointment cancelled", appointment_back=False)
         db.commit()
-    except sqlite3.IntegrityError:
+    except dbapi.IntegrityError:
         db.rollback()
         flash("That slot is taken now. Reschedule instead.", "error")
         return redirect(url_for("appointments.view", aid=aid))

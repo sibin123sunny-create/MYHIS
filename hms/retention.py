@@ -33,6 +33,7 @@ import click
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .dbapi import columns
 from .modules import requires
 
 bp = Blueprint("retention", __name__, url_prefix="/privacy/retention")
@@ -116,8 +117,7 @@ def patient_candidates(db, rule_row, limit=None):
 def anonymise(db, pid, by=None):
     """Clear a patient's identity; the clinical record stays under the MRN."""
     p = db.execute("SELECT * FROM patients WHERE id = ?", (pid,)).fetchone()
-    cols = [r for r in db.execute("PRAGMA table_info(patients)")]
-    cleared = [c["name"] for c in cols if c["name"] not in KEEP and (c["type"] or "").upper() == "TEXT"]
+    cleared = [c for c, typ in columns(db, "patients").items() if c not in KEEP and (typ or "").upper() == "TEXT"]
     dob = f"{p['date_of_birth'][:4]}-01-01" if p["date_of_birth"] and len(p["date_of_birth"]) >= 4 else None
     db.execute(f"""UPDATE patients SET {', '.join(f'{c} = NULL' for c in cleared)}, full_name = ?, date_of_birth = ?,
                    anonymised_at = datetime('now', 'localtime'), anonymised_by = ? WHERE id = ?""",

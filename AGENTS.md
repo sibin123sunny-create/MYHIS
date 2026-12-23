@@ -139,6 +139,10 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   Never pass raw request values into SQL or business logic unchecked.
 - Validate type, range, length and allowed values (lookups / masters) on the server for every field, even when
   the browser also checks.
+- Only `hms/dbapi.py` talks to SQLite (tests check it): catch `dbapi.IntegrityError`, look at the schema with `dbapi.columns` /
+  `table_exists`; where a database error is swallowed and work goes on, `with db.savepoint():` inside the `try`. Compare with a value
+  that may be NULL by `IS [NOT] DISTINCT FROM ?`. `.lastrowid` only after a plain single-row `INSERT INTO … VALUES`, never after
+  `INSERT OR IGNORE` (check `rowcount`, then read the id).
 - Database rows are `sqlite3.Row`: use `dict(row)` when you need `.get` or mutation.
 - Dates as ISO strings (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM:SS`), local time; parse with `date.fromisoformat` /
   `datetime.strptime` and handle `ValueError`.

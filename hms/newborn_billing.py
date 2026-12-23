@@ -15,6 +15,7 @@ from datetime import date, timedelta
 from flask import g
 
 from .db import audit, get_db
+from .dbapi import columns
 
 COVER_DAYS = 30
 
@@ -49,7 +50,7 @@ def dependent_policy(db, baby_pid, mother_pol, born, sex):
     until = (date.fromisoformat(born[:10]) + timedelta(days=COVER_DAYS)).isoformat()
     if mother_pol["ins_valid_to"]:
         until = min(until, mother_pol["ins_valid_to"])
-    have = {r["name"] for r in db.execute("PRAGMA table_info(patient_insurance)")}
+    have = columns(db, "patient_insurance")
     vals = {k: mother_pol[k] for k in ("ins_tpa", "ins_company", "ins_plan", "ins_code", "ins_policy_number",
                                        "ins_membership_no", "ins_employee_no") if k in have}
     vals.update({"patient_id": baby_pid, "ins_valid_from": born[:10], "ins_valid_to": until,

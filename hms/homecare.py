@@ -431,7 +431,7 @@ def schedule_visit(eid):
             flash(message, "error")
         return redirect(url_for("homecare.enrolment", eid=eid))
     vno = next_no(db, "hc_visits", "visit_no", "HCV")
-    order = db.execute("""SELECT COALESCE(MAX(route_order), 0) + 1 FROM hc_visits WHERE assigned_to IS ?
+    order = db.execute("""SELECT COALESCE(MAX(route_order), 0) + 1 FROM hc_visits WHERE assigned_to IS NOT DISTINCT FROM ?
                           AND date(scheduled_at) = date(?)""", (assigned, scheduled)).fetchone()[0]
     vid = db.execute("""INSERT INTO hc_visits (enrolment_id, visit_no, kind, scheduled_at, assigned_to, route_order,
                             created_by) VALUES (?, ?, ?, ?, ?, ?, ?)""",
@@ -984,7 +984,7 @@ def route_move():
     if v["status"] not in VISIT_OPEN:
         flash("Only scheduled or open visits are on the route.", "error")
         return back
-    same = db.execute("""SELECT id FROM hc_visits WHERE assigned_to IS ? AND date(scheduled_at) = date(?)
+    same = db.execute("""SELECT id FROM hc_visits WHERE assigned_to IS NOT DISTINCT FROM ? AND date(scheduled_at) = date(?)
                          AND status IN ('Scheduled', 'In progress')
                          ORDER BY route_order IS NULL, route_order, scheduled_at, id""",
                       (v["assigned_to"], v["scheduled_at"])).fetchall()

@@ -532,19 +532,9 @@ def tag(aid):
 
 
 def seed_assets(db):
-    """Service-desk SLA rows; and OpenCode's draft `asset_wo_parts` pointed at a table that doesn't exist (inv_items):
-    rebuild it, while still empty, to point at the Item Master (drug_items)."""
+    """Service-desk SLA rows."""
     from .helpdesk import seed_helpdesk
     seed_helpdesk(db)
-    sql = (db.execute("SELECT sql FROM sqlite_master WHERE name = 'asset_wo_parts'").fetchone() or [""])[0] or ""
-    if "inv_items" in sql and not db.execute("SELECT 1 FROM asset_wo_parts").fetchone():
-        db.execute("DROP TABLE asset_wo_parts")
-        db.execute("""CREATE TABLE asset_wo_parts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, work_order_id INTEGER NOT NULL REFERENCES asset_work_orders(id),
-            item_id INTEGER NOT NULL REFERENCES drug_items(id), batch_id INTEGER REFERENCES stock_batches(id),
-            qty REAL NOT NULL, cost REAL NOT NULL DEFAULT 0,
-            issued_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), issued_by INTEGER REFERENCES users(id))""")
-        db.execute("CREATE INDEX IF NOT EXISTS ix_asset_wo_parts_wo ON asset_wo_parts(work_order_id)")
 
 
 FILE_KINDS = {"pdf", "jpg", "jpeg", "png", "webp"}

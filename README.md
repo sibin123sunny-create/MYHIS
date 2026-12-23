@@ -769,7 +769,8 @@ uploads, sessions, cross-site requests): see `handoff.md` section 66. What the h
 ```
 hms/
   __init__.py      app factory, CSRF, template helpers
-  db.py            SQLite access, migrations, init-db / seed-demo / backup-db commands, audit log
+  dbapi.py         the database adapter (the only file that imports sqlite3)
+  db.py            connection per request, migrations, init-db / seed-demo / backup-db commands, audit log
   schema.sql       tables + indexes (unique slot index blocks double-booking)
   auth.py          login, logout, change password
   modules.py       modules, side menus, privileges and access checks

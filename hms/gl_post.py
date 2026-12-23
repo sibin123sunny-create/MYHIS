@@ -339,14 +339,11 @@ def sweep(db, user_id=None, sources=None):
             if state.get(r["id"]) == fp:
                 continue
             db.execute("DELETE FROM gl_exceptions WHERE source = ? AND source_id = ?", (source, r["id"]))
-            db.execute("SAVEPOINT gl_doc")
             try:
-                n = _post_one(db, rules, source, r, fp, target_of, user_id)
-                db.execute("RELEASE gl_doc")
+                with db.savepoint():
+                    n = _post_one(db, rules, source, r, fp, target_of, user_id)
                 posted += n
             except Exception as e:  # never stop the sweep: the document waits on the exceptions list
-                db.execute("ROLLBACK TO gl_doc")
-                db.execute("RELEASE gl_doc")
                 db.execute("INSERT INTO gl_exceptions (source, source_id, label, problem) VALUES (?, ?, ?, ?)",
                            (source, r["id"], str(r["label"] or ""), str(e) or type(e).__name__))
                 db.execute("DELETE FROM gl_doc_state WHERE source = ? AND source_id = ?", (source, r["id"]))  # look again next time

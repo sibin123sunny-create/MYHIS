@@ -208,7 +208,7 @@ def stock_in(db, store_id, item_id, qty, kind, ref_no=None, ref_id=None, batch_n
     consignment = 1 if consignment else 0
     b = db.execute("""SELECT id FROM stock_batches WHERE store_id = ? AND item_id = ? AND COALESCE(batch_no, '') = ?
                       AND COALESCE(expiry_date, '') = ? AND abs(cost_rate - ?) < 0.0001 AND consignment = ?
-                      AND (? = 0 OR vendor_id IS ?) ORDER BY id LIMIT 1""",
+                      AND (? = 0 OR vendor_id IS NOT DISTINCT FROM ?) ORDER BY id LIMIT 1""",
                    (store_id, item_id, batch_no or "", expiry or "", cost or 0, consignment, consignment,
                     vendor_id)).fetchone()
     if b:

@@ -15,6 +15,7 @@ from flask import (Blueprint, Response, abort, current_app, flash, g, redirect, 
                    url_for)
 
 from .db import audit, get_db
+from .dbapi import columns
 from .diagnostics import next_no
 from .modules import can, requires
 
@@ -821,7 +822,7 @@ def family_policy(lid):
     if pol is None:
         flash("The insurance holder has no valid policy to copy.", "error")
         return redirect(url_for("patients.view", pid=link["patient_id"]))
-    have = {r["name"] for r in db.execute("PRAGMA table_info(patient_insurance)")}
+    have = columns(db, "patient_insurance")
     vals = {k: pol[k] for k in ("ins_tpa", "ins_company", "ins_plan", "ins_code", "ins_policy_number", "ins_membership_no",
                                 "ins_employee_no", "ins_valid_from", "ins_valid_to") if k in have}
     vals.update({"patient_id": dep, "ins_relation": "Spouse" if dep_rel in ("Spouse", "Wife", "Husband") else dep_rel})

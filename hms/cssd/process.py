@@ -251,7 +251,7 @@ def pack(cid):
     if c["status"] != "Washed":
         raise RuleError("Only a washed set can be packed.", back=back)
     f = request.form
-    insp = db.execute("SELECT * FROM cssd_inspections WHERE copy_id = ? AND wash_id IS ? ORDER BY id DESC LIMIT 1",
+    insp = db.execute("SELECT * FROM cssd_inspections WHERE copy_id = ? AND wash_id IS NOT DISTINCT FROM ? ORDER BY id DESC LIMIT 1",
                       (cid, c["last_wash_id"])).fetchone()
     if insp is None:
         raise RuleError("Inspect the set against its instrument list before packing.", back=back)

@@ -5146,3 +5146,4 @@ No development commits on 12 and 13 Dec.
 - Updated `ARCHITECTURE.md` §14.3 and phase 57d to the new direction: one shared PostgreSQL system for the group; PostgreSQL decided, not started, in six parts.
 - Wrote the 25 rules for the database adapter (phase 57d-1): part a on SQLite needs no server, part b adds PostgreSQL.
 - Full suite: 466 of 467 passed; the one failure (Windows briefly refusing the rename of a finished backup) fixed with a retry for backups, recovery bundles and off-site copies, with a new test.
+- Built the database adapter on SQLite (57d-1a, `hms/dbapi.py`): one door to the database, savepoints, a PostgreSQL translator with a work list (422 statements to rewrite), and a fix for critical alerts audited under the wrong number. 483 tests.

@@ -40,7 +40,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
 | Size today | 534 tables, 40 domains |
-| Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; not started). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
+| Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter built, port not started). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
 

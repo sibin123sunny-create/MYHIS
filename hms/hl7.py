@@ -165,10 +165,11 @@ def emit(db, event, patient_id=None, encounter_id=None, admission_id=None, order
             cid = uuid.uuid4().hex[:20].upper()
             msg = build(db, event, cid, p, enc, adm, orders, c)
             mtype, trigger = EVENTS[event][:2]
-            db.execute("""INSERT INTO hl7_messages (channel, event, msg_type, control_id, patient_id, encounter_id,
-                              admission_id, payload, status, next_attempt_at)
-                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', datetime('now', 'localtime'))""",
-                       (c["name"], event, f"{mtype}^{trigger}", cid, patient_id, encounter_id, admission_id, msg))
+            with db.savepoint():  # a refused insert must not spoil the registration it belongs to
+                db.execute("""INSERT INTO hl7_messages (channel, event, msg_type, control_id, patient_id, encounter_id,
+                                  admission_id, payload, status, next_attempt_at)
+                              VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending', datetime('now', 'localtime'))""",
+                           (c["name"], event, f"{mtype}^{trigger}", cid, patient_id, encounter_id, admission_id, msg))
             n += 1
         return n
     except Exception as e:  # noqa: BLE001 – see docstring

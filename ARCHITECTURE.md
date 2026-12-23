@@ -87,7 +87,7 @@ what it replaces, its licence and how it is maintained. Prefer the standard libr
 Browser ──HTTP(S)──▶ Reverse proxy (TLS) ──▶ Flask app (one process, several threads)
                                                 ├── Blueprints (one per area)     ← routes, forms, permissions
                                                 ├── Engines (shared domain logic)  ← rules, state changes
-                                                ├── db.py (connection, migrate, audit)
+                                                ├── dbapi.py (the only file that talks to SQLite) · db.py (connection, migrate, audit)
                                                 └── SQLite file + uploads folder (instance/)
 ```
 
@@ -189,6 +189,7 @@ Every HR request goes through one approvals engine (hr.py: APPROVAL_FLOWS, line 
 ├── requirements.txt      pinned runtime + test dependencies
 ├── hms/                  the application package
 │   ├── __init__.py       create_app: config, CSRF, Jinja helpers, blueprint registration, error pages
+│   ├── dbapi.py          the database adapter: connect, savepoint, begin_write, errors, to_postgres (57d-1a)
 │   ├── db.py             connection, schema migration, audit(), CLI commands (init-db, seed-demo)
 │   ├── schema.sql        CREATE TABLE IF NOT EXISTS for every table
 │   ├── modules.py        MODULES registry: menus, actions, endpoints; requires / require / can
@@ -232,7 +233,7 @@ Rules:
 ### 6.1 Engine and settings
 
 - SQLite, one file `instance/hms.sqlite`.
-- On each connection: `PRAGMA foreign_keys = ON` and a 10-second busy timeout (`sqlite3.connect(timeout=10)`),
+- On each connection: `PRAGMA foreign_keys = ON` and a 10-second busy timeout (`dbapi.connect`),
   so concurrent writers wait instead of failing. `migrate()` sets `journal_mode = WAL` (stored in the file;
   readers never block the writer). WAL keeps `hms.sqlite-wal` / `-shm` beside the database: back up with the
   SQLite backup API, never by copying the file while the app runs.
@@ -432,8 +433,8 @@ Secrets never go in git, logs, chat or the database dump shared for support.
   generations and restores the newest good one into a runnable folder.
 - **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
   `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
-- **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); not
-  started. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
+- **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); adapter
+  built on SQLite (57d-1a), PostgreSQL itself not started. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
 
 ## 12. Error handling and logging
 

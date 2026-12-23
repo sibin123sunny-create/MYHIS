@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from flask import g
 
 from .db import get_db
+from .dbapi import columns
 
 
 @dataclass(frozen=True)
@@ -302,7 +303,7 @@ FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}
 def ensure_schema(db):
     """Create/extend patient tables so every registry field has a column."""
     def add_missing(table, fields):
-        have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+        have = columns(db, table)
         for f in fields:
             if f.key not in have:
                 coltype = "INTEGER NOT NULL DEFAULT 0" if f.type == "checkbox" else "TEXT"

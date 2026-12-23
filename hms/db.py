@@ -1,25 +1,23 @@
 import math
 import os
 import re
-import sqlite3
 from datetime import date, timedelta
 
 import click
 from flask import current_app, g, has_request_context, request
 from werkzeug.security import generate_password_hash
 
+from . import dbapi
+
 
 def get_db():
     if "db" not in g:
-        # wait up to 10 s for another writer instead of failing with "database is locked"
-        g.db = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
-        g.db.row_factory = sqlite3.Row
-        g.db.execute("PRAGMA foreign_keys = ON")
+        g.db = dbapi.connect(current_app.config["DATABASE"])
         if has_request_context() and request.method == "POST":
             # Take the write lock before the first read: views read then write (next document number,
             # stock on hand, bill totals), and two requests must not interleave between the two steps.
             # Other writers wait up to the busy timeout; readers are not blocked (WAL).
-            g.db.execute("BEGIN IMMEDIATE")
+            g.db.begin_write()
     return g.db
 
 
@@ -608,7 +606,7 @@ def _localise_timestamps(db, utc_tables):
     from .recycle import DELETABLE
     from .security import drop_triggers
     db.commit()
-    db.execute("BEGIN IMMEDIATE")
+    db.begin_write()
     drop_triggers(db)  # the audit times are rewritten once; the chain is rebuilt afterwards (security.ensure_chain)
     if "audit_log" in utc_tables and "hash" in {r["name"] for r in db.execute("PRAGMA table_info(audit_log)")}:
         db.execute("UPDATE audit_log SET prev_hash = NULL, hash = NULL")
@@ -663,6 +661,19 @@ def _rebuild(db, table):
     """)
     return True
 
+
+def _fix_asset_wo_parts(db):
+    """OpenCode's draft `asset_wo_parts` pointed at a table that doesn't exist (inv_items): rebuild it, while still
+    empty, to point at the Item Master (drug_items)."""
+    sql = (db.execute("SELECT sql FROM sqlite_master WHERE name = 'asset_wo_parts'").fetchone() or [""])[0] or ""
+    if "inv_items" in sql and not db.execute("SELECT 1 FROM asset_wo_parts").fetchone():
+        db.execute("DROP TABLE asset_wo_parts")
+        db.execute("""CREATE TABLE asset_wo_parts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, work_order_id INTEGER NOT NULL REFERENCES asset_work_orders(id),
+            item_id INTEGER NOT NULL REFERENCES drug_items(id), batch_id INTEGER REFERENCES stock_batches(id),
+            qty REAL NOT NULL, cost REAL NOT NULL DEFAULT 0,
+            issued_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), issued_by INTEGER REFERENCES users(id))""")
+        db.execute("CREATE INDEX IF NOT EXISTS ix_asset_wo_parts_wo ON asset_wo_parts(work_order_id)")
 
 def _privileges_from_modules(db):
     """Before per-menu privileges, logins had a list of modules and a role. Give each login
@@ -1304,7 +1315,8 @@ def migrate():
                         ("L", "Long day", "07:00", "19:00", 60)])
     from .hr_attendance import seed_holidays
     seed_holidays(db)
-    seed_assets(db)  # BIT: helpdesk SLA starter rows; fixes OpenCode's draft asset_wo_parts (item_id → inv_items)
+    seed_assets(db)  # BIT: helpdesk SLA starter rows
+    _fix_asset_wo_parts(db)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p
@@ -1448,13 +1460,13 @@ def copy_database(target):
     """Online copy of the live database to `target` (SQLite backup API: consistent while the app runs, WAL
     included), made one self-contained file and checked with PRAGMA integrity_check. Returns {table: rows};
     raises RuntimeError if the copy is damaged."""
-    src = sqlite3.connect(current_app.config["DATABASE"], timeout=10)
-    dst = sqlite3.connect(target)
+    src = dbapi.open_file(current_app.config["DATABASE"], timeout=dbapi.BUSY_SECONDS)
+    dst = dbapi.open_file(target)
     try:
         src.backup(dst)
         dst.execute("PRAGMA journal_mode = DELETE")  # the copy is one self-contained file
-        check = dst.execute("PRAGMA integrity_check").fetchone()[0]
-        if check != "ok":
+        check = dbapi.integrity_problem(dst)
+        if check:
             raise RuntimeError(f"Backup copy failed the integrity check: {check}")
         tables = [r[0] for r in dst.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
@@ -1529,7 +1541,7 @@ def register(app):
         dest = dest or os.path.join(current_app.instance_path, "backups")
         try:
             folder, counts = backup(dest, keep)
-        except (RuntimeError, sqlite3.Error, OSError) as e:
+        except (RuntimeError, dbapi.Error, OSError) as e:
             raise click.ClickException(f"Backup failed: {e}")
         click.echo(f"Backup written to {folder} ({len(counts)} tables, integrity check ok).")
 

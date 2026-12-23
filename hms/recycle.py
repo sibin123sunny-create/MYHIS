@@ -10,6 +10,7 @@ and add `deleted = 0` to the queries that list or open it.
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .db import audit, get_db
+from .dbapi import columns
 from .modules import requires
 
 bp = Blueprint("recycle", __name__, url_prefix="/master/deleted")
@@ -97,7 +98,7 @@ SOFT_DELETE_COLUMNS = [("deleted", "INTEGER NOT NULL DEFAULT 0"), ("deleted_at",
 def ensure_columns(db):
     """Add deleted / deleted_at / deleted_by to every deletable table (run by db.migrate)."""
     for spec in DELETABLE.values():
-        have = {r["name"] for r in db.execute(f"PRAGMA table_info({spec['table']})")}
+        have = columns(db, spec["table"])
         for col, typ in SOFT_DELETE_COLUMNS:
             if col not in have:
                 db.execute(f"ALTER TABLE {spec['table']} ADD COLUMN {col} {typ}")

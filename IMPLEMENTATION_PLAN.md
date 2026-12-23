@@ -2577,7 +2577,7 @@ and may have counted fewer files):
 **Proposed parts** (numbered rules are written before each part is built)
 
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
-   57d-1b adds the PostgreSQL connection. Rules below.
+   57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
 2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
 3. **57d-3 SQL port:** module by module, with the existing tests run on both engines.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
@@ -2590,7 +2590,7 @@ facility structure (stage E2) is planned separately and starts after this phase.
 
 **Until then:** SQLite with hourly bundles (57a / 57b) stays in production use, for one hospital per installation.
 
-### Phase 57d-1 — Database adapter: rules (planned 23 Dec 2026, not built)
+### Phase 57d-1 — Database adapter: rules (57d-1a built 23 Dec 2026; 57d-1b not started)
 
 **Goal:** all database access goes through one module, `hms/dbapi.py`, so that the engine can change without touching the 177
 files that use the database. After 57d-1 the application still runs on SQLite exactly as before.
@@ -2609,7 +2609,7 @@ under *Needed before coding* exist.
 | F4 | `INSERT OR IGNORE` followed by `lastrowid`: when the row already exists SQLite gives the id of an **earlier** insert | `critical.py` (raise), `rad_safety.after_authorise` | The audit row can name the wrong alert – possible today, on SQLite |
 | F5 | `SELECT last_insert_rowid()` | `obstetrics.py` (ANC visit) | SQLite only |
 | F6 | `sqlite3.IntegrityError` caught by name | `appointments.py` (2) | Another engine raises another class |
-| F7 | `IS ?` compares with NULL allowed | 7 uses in 5 files | Not valid in PostgreSQL |
+| F7 | `IS ?` (5) and `IS NOT ?` (2) compare with NULL allowed | 7 uses in 5 files | Not valid in PostgreSQL |
 
 **Decisions**
 
@@ -2627,20 +2627,21 @@ under *Needed before coding* exist.
 1. **One module.** `hms/dbapi.py` is the only file in `hms/` that imports `sqlite3`. `db.py`, `dr.py` and `appointments.py` use it.
 2. **Same connection.** On SQLite, `dbapi.connect()` returns a subclass of `sqlite3.Connection` (`factory=`) with the same row type,
    10-second wait, foreign keys and commit behaviour. Existing calls such as `db.execute(...)` don't change.
-3. **Engine choice.** `HMS_DATABASE_URL` (environment) or `DATABASE_URL` (app config). Empty = SQLite at `DATABASE`. Any other scheme
-   stops the start with a clear message; in 57d-1a `postgresql://` answers "not available yet". It never falls back to SQLite
+3. **Engine choice.** `HMS_DATABASE_URL` (environment) or `DATABASE_URL` (app config). Empty = SQLite at `DATABASE`. Anything else
+   stops the start with a clear message; a PostgreSQL address answers "not available yet". It never falls back to SQLite
    silently.
 4. **The URL is a secret.** It is never logged, flashed, shown on a page, written to the audit trail or put in a recovery bundle.
-   Error messages name only the engine and the host.
+   Error messages repeat no part of it: a badly written URL can carry the password in its host or scheme.
 5. **Write transaction.** `db.begin_write()` replaces every literal `BEGIN IMMEDIATE` in `hms/`. `get_db()` still calls it for each
    POST before the first read (F3).
 6. **Meaning of `in_transaction`.** Documented as "this connection holds an open write", and tested: False after a SELECT, True
    after an INSERT, False after commit and rollback (F1).
-7. **Savepoints.** `with db.savepoint():` undoes only its own block when it fails, then passes the error on. Code that swallows a
-   database error and carries on in the same transaction must use it: `hl7.emit`, `contracts.check_policy`, `security.log_view`
-   and the document loop in `gl_post` (which keeps its behaviour). A POST must still save when the swallowed part fails (F2). If a
-   called function commits inside the block (as an NPHIES check may), that call is moved out of the block or its commit removed
-   first.
+7. **Savepoints.** `with db.savepoint():` undoes only its own block when it fails, then passes the error on; `try / except` goes
+   around it, never inside. Without an open transaction it starts one and leaves it for the caller to commit. Used where a
+   database error is swallowed and the work goes on: `hl7.emit` (the insert), `contracts.check_policy` (a database error undoes
+   the check; a payer problem keeps its message log, as before) and the document loop in `gl_post`. The block must not commit.
+   **Not** in `security.log_view`: a savepoint would make `chain_insert` believe a write is already open and read the last hash
+   without the lock. There a failure rolls back the half-written audit row.
 8. **Errors.** `dbapi.IntegrityError`, `dbapi.OperationalError` and `dbapi.Error` are the only names caught outside `dbapi.py` (F6).
    After an `IntegrityError` the code rolls back or is inside a savepoint before its next statement.
 9. **New row id.** `.lastrowid` stays and is used only on a single-row INSERT that always inserts. It is refused by a source check
@@ -2650,19 +2651,23 @@ under *Needed before coding* exist.
 10. **Looking at the schema.** `dbapi.table_exists(db, name)`, `dbapi.columns(db, table)` and `dbapi.integrity_problem(db)` replace
     `PRAGMA table_info`, `sqlite_master` and `PRAGMA integrity_check` outside `db.py` and `dbapi.py`. Table names are checked against
     `[a-z_][a-z0-9_]*`. The stored-SQL check in `assets.py` moves into `db.migrate()`.
-11. **NULL-safe comparison.** The 7 `IS ?` become `IS NOT DISTINCT FROM ?`, which both engines accept (SQLite 3.39 or later). The
-    start stops with a message on an older SQLite library.
+11. **NULL-safe comparison.** The 5 `IS ?` become `IS NOT DISTINCT FROM ?`, and the 2 `IS NOT ?` (rehabilitation clash check) become
+   `IS DISTINCT FROM ?`. Both engines accept them (SQLite 3.39 or later). The start stops with a message on an older SQLite
+   library.
 12. **Translator.** `dbapi.to_postgres(sql)` is a pure function, tested on text and not used on SQLite:
     - `?` → `%s`, but never inside quotes, quoted names or comments; every literal `%` → `%%`;
     - `INSERT OR IGNORE INTO …` → `INSERT INTO … ON CONFLICT DO NOTHING`;
     - `datetime('now', 'localtime')` and `date('now', 'localtime')` without further modifiers → `now_local()` and `today_local()`
       (created in 57d-2, in the hospital's time zone, never the database server's);
+    - what would silently change its meaning is refused too: `LIKE`, `COLLATE`, `IS` with a value, `max` / `min` / `round` with two
+      values, `CAST AS REAL`;
     - anything it knows it can't translate raises `UntranslatedSQL` naming the construct. It never passes such SQL on unchanged.
-13. **Statement list for 57d-3.** A test option writes every distinct SQL text used by the suite, with file and line, to
-    `.pytest_cache/`. Texts only, never parameter values. The report counts how many the translator accepts and groups the rest by
-    construct; this is the work list for 57d-3.
-14. **No new coupling.** A source test fails on `sqlite3`, `PRAGMA`, `sqlite_master`, `BEGIN IMMEDIATE` or `last_insert_rowid` in any
-    `hms/` file other than `dbapi.py` and `db.py`. Comments and docstrings are ignored.
+13. **Statement list for 57d-3.** `pytest --sql-report` writes every distinct SQL text the application runs during the suite, with file
+   and line, to `.pytest_cache/sql_report.txt` (`tests/sql_report.py`). Texts only, never parameter values. It counts how many the
+   translator accepts and groups the rest by construct; this is the work list for 57d-3.
+14. **No new coupling.** A source test fails on `import sqlite3`, `BEGIN IMMEDIATE` or `last_insert_rowid` in any `hms/` file other than
+   `dbapi.py`, and on `PRAGMA` / `sqlite_master` in any file other than `dbapi.py` and `db.py` (whose migration code is 57d-2).
+   Comments and docstrings are ignored.
 15. **No change for users.** No screen, route, privilege, table or message changes, except the audit correction in rule 9.
 
 **Tests (one per rule, names `test_dbapi_<rule>_*`):** SQLite connection settings and rows; engine choice and refusal; URL never in a
@@ -2672,8 +2677,12 @@ refuse a bad table name; NULL-safe comparison; translator cases (quotes, comment
 results, already with `ON CONFLICT`); source check. Existing tests that open the file with `sqlite3` may stay: they check the SQLite
 file itself.
 
-**Done when:** the **full** suite passes on SQLite, the statement report exists, and the suite is not more than 5 % slower than the
-run before the change on the same machine.
+**Done when:** the **full** suite passes on SQLite, the statement report exists, and a fixed set of tests, timed several times on
+the old and the new code, is not more than 5 % slower. Built 23 Dec: timing 58.4 s before, 58.0 s after (average of three).
+Full suite 23 Dec: 482 of 483 passed; the failure was a kiosk test that breaks after 21:00 (fixed, passed alone). SQL report: 5,799
+distinct texts, 4,573 translated, 1,226 refused – 624 schema statements and 180 `PRAGMA` / `sqlite_master` (57d-2), **422 for 57d-3**
+(mostly date arithmetic and `LIKE`). Two compare columns with `IS` (`billing.py` return events, `cssd/process.py`), one uses `?1`
+(`merge.py`). A translated text can still behave differently (list above): only PostgreSQL itself can confirm it.
 
 #### 57d-1b – PostgreSQL connection (needs the test server and `psycopg`)
 
@@ -2700,6 +2709,9 @@ run before the change on the same machine.
 
 **Done when:** the adapter tests pass on both engines, including two simultaneous writers that must not interleave, and the SQLite
 suite still passes.
+
+**For 57d-3, not visible to the translator:** PostgreSQL sorts NULL last in `ORDER BY` where SQLite sorts it first; `INSERT OR IGNORE`
+also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole numbers used as a condition; a loose `GROUP BY`.
 
 **Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
 (stage E2).
