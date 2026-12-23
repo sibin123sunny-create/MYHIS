@@ -3208,6 +3208,169 @@ tables in `schema.sql` + `DATABASE.md` (new columns via `EXTRA_COLUMNS`), `merge
 column, `audit()` on writes, CSRF on forms, no inline JS, local times, tests that compute their own dates, and a
 dated `handoff.md` section listing files changed, tests run and anything left open.
 
+## BIT – Biomedical, IT & Asset Management: plan (23 Dec 2026, Claude Code; for OpenCode to build)
+
+User (23 Dec): "Biomedical, IT & Asset Management – for IT also equipment details, AMC details, asset management,
+software licence register, and other users can create tickets to Biomedical and IT for issues. Check how other
+systems are handling it based on the Saudi market and plan them for OpenCode."
+
+**Why / Saudi requirements (checked online 23 Dec):**
+- **CBAHI FMS.25 / FMS.26** (hospital standards): qualified biomedical staff; a written medical-equipment plan with a
+  *comprehensive inventory with locations* (25.2.1), *preventive maintenance per the manufacturer* (25.2.2) stating
+  for each device the frequency, method, acceptance criteria and action on failure (25.2.3), failure investigation and
+  follow-up (25.2.4), electrical safety testing, maintenance / repair history used for replacement decisions (25.6,
+  25.10), an implemented *recall system* (25.8), a back-up for each critical device (25.9), *inspection of every new
+  device before commissioning, demo units included* (26.1) and *tags* showing PM test / due date, inventory number,
+  removal from service and electrical safety check (26.2); user training on new equipment.
+- **SFDA MDS-REQ 11** (post-market surveillance): the facility reports device incidents / complaints to the National
+  Center for Medical Devices Reporting (NCMDR / Saudi Vigilance), replies to the weekly safety-alert report whether
+  or not it holds affected devices, and acts on field safety corrective actions (FSCA / FSN). Devices carry an SFDA
+  marketing authorisation (MDMA) and UDI.
+- **NCA ECC-2:2024 control 2-1 (Asset management):** an accurate, current inventory of information and technology
+  assets with owner, location and classification; assets classified, labelled and handled per regulation (2-1-5);
+  acceptable-use policy. Storage media wiped before disposal. Software must be licensed.
+- **Market practice** (Saudi MOH cluster CMMS such as iAssets, Oracle / SAP EAM, ServiceNow ITSM): one asset register
+  for medical, IT and facility assets; contracts (warranty / AMC / CMC) linked to assets; PM work orders generated from
+  plans; a service desk where any staff member raises a ticket against an asset; SLA timers; KPIs PM compliance %,
+  downtime / uptime %, MTTR / MTBF, cost of ownership.
+
+**Built already – reuse, don't rebuild:** `vendors` (Purchase), `supplier_invoices` (Payables), `departments`,
+stores and `inventory.issue_fefo` (spare parts), `incidents` (Quality – patient-safety events), `gl_post` sweep with
+accounts 1500 / 1590 / 5400 (depreciation), `barcode.code128_svg` (tags), `uploads.check` / `uploads.send`
+(certificates), `drugs.parse_barcode` (UDI), the ambulance maintenance pattern (`amb_maint_plans` /
+`amb_work_orders`: plans by interval → due → work order that takes the asset out of service). Ambulance vehicles stay
+in the ambulance module (not duplicated).
+
+**Module:** *Biomedical, IT & Assets* (new `MODULES` entry), files `hms/assets.py` (register, contracts, PM, recalls,
+disposal – split into `assets_pm.py` if it grows past ~1,500 lines), `hms/helpdesk.py` (tickets), `hms/sw_licences.py`
+(software licences); templates `templates/assets/`, `templates/helpdesk/`. Menus (granted by hand): `assets` view /
+create / edit / approve / print, `asset_contracts` view / create / edit / approve, `asset_pm` view / create / edit
+(biomedical and IT engineers), `helpdesk_biomed` view / edit, `helpdesk_it` view / edit, `sw_licences` view / create /
+edit / approve, `asset_reports` view / print. `helpdesk.new` / `helpdesk.mine` are **SIGNED_IN_ENDPOINTS** and
+`helpdesk.ticket` is **SELF_CHECKED** (own ticket, or the team's view privilege) so every staff member can raise and
+follow a ticket.
+
+**Way of working (same as TM-3):** OpenCode builds **one part at a time** in the order BIT-1 → BIT-7, one test per
+numbered rule (not only the happy path), runs the module tests + the app-wide checks with temp files on D:, updates
+`API.md` / `DATABASE.md` / Arabic, writes its `handoff.md` section and stops without committing. Claude Code reviews,
+fixes, runs the full suite, commits and pushes; then the next part starts.
+
+### BIT-1 Asset register, acceptance and tags
+1. `assets` (AST…): `asset_class` Medical equipment / IT hardware / Facility / Furniture & fittings; asset tag
+   unique; name; manufacturer, model, serial (unique per manufacturer + model when given), department, location
+   text, custodian user; purchase date, cost, supplier (`vendors`), optional PO / GRN / supplier-invoice link;
+   warranty end; `status` In store / Awaiting acceptance / In service / Out of service / Under repair / Condemned /
+   Disposed (CHECK list); `capitalised` flag + useful-life years (depreciation in BIT-6).
+2. Medical equipment extra fields: SFDA MDMA number, UDI / GTIN (parsed with `drugs.parse_barcode`), device type,
+   `risk_level` High / Medium / Low – **computed** from three scores (function: therapeutic / life support 1–5,
+   physical risk 1–5, maintenance needs 1–3; ≥ 9 High, 6–8 Medium, else Low – shown with the arithmetic),
+   `life_support` flag, `backup_asset_id` (FMS.25.9: a life-support device without a back-up shows on a warning list).
+3. IT hardware extra fields: kind (Desktop / Laptop / Server / Network / Printer / Mobile / Medical-IT interface /
+   Other), hostname (unique when given), IP, MAC (format checked), OS + version, assigned user, `data_class`
+   (Public / Restricted / Secret / Top Secret – NCA / NDMO) and `holds_patient_data` flag; a Restricted+ or
+   patient-data asset needs an assigned custodian (ECC 2-1-5).
+4. **Acceptance before service (FMS.26.1):** a new asset starts *Awaiting acceptance*; `assets.accept` records the
+   inspection (checklist ticks, electrical safety Pass / Fail / N/A – required Pass for Medical equipment, user
+   training done, by, date); only a passed acceptance moves it to *In service*; a failed one keeps it out with a note.
+   Demo / loan units use the same flow with `ownership` Owned / Demo / Loan / Leased and a return date.
+5. Moves between departments (`asset_moves`: from, to, by, at, reason) – the register keeps the current department.
+6. Tag print (Code 128 tag, inventory number, PM due date, electrical-safety date; *OUT OF SERVICE* when not in
+   service) – `print` action, audited.
+7. Lists: by class / department / status, warranty expiring in 60 days, life-support devices without back-up; CSV via
+   `security.csv_writer`.
+
+### BIT-2 Warranty, AMC and service contracts
+1. `asset_contracts` (CTR…): vendor, `kind` Warranty / AMC / CMC (comprehensive – parts included) / Lease /
+   Software support; start / end (end > start), annual cost, payment terms, coverage text, PM visits per year,
+   response time hours, resolution time hours, uptime % committed; status Draft → Active (approved by a user other
+   than the creator) → Expired (computed from the end date, not stored) / Terminated (reason).
+2. `asset_contract_items`: which assets are covered (an asset can have one active contract of each kind; overlapping
+   periods of the same kind refused).
+3. The asset page shows its cover today (warranty / AMC / CMC / none). A ticket or PM on a covered asset defaults the
+   vendor and shows the SLA hours.
+4. Renewal alerts: contracts ending within 90 / 60 / 30 days on the contracts list and dashboard; an expired contract
+   on a life-support device is flagged red.
+5. Vendor service visits (`asset_vendor_visits`: date, engineer, report upload via `uploads.check`, linked work
+   order) count against PM visits per year (shown as done / committed).
+
+### BIT-3 Preventive maintenance, calibration and electrical safety
+1. `asset_pm_plans`: per asset (with *copy to all assets of this model*), `kind` Preventive maintenance /
+   Calibration / Electrical safety / IT patching / IT backup check; interval days; checklist lines with **acceptance
+   criteria** (FMS.25.2.3); method text; last done.
+2. Due detection (computed, never stored): due date = last done + interval; *Due* within 14 days, *Overdue* after.
+   High-risk overdue first on the dashboard.
+3. Work order `asset_work_orders` (WO…, kind Preventive / Calibration / Safety / Corrective / Recall): generated from a
+   due plan (one open per plan), assigned engineer, each checklist line Pass / Fail / N/A with the reading; **any Fail
+   → result Fail, the asset becomes Out of service and a Corrective work order opens** (action on failure,
+   FMS.25.2.3); Pass updates the plan's last done and the tag dates.
+4. Calibration needs the test equipment used: another asset flagged `test_equipment` with its own calibration not
+   overdue – refused otherwise; certificate upload.
+5. Spare parts issued from the Biomedical / IT sub-store (`inv_stores.is_biomed`, `is_it` – EXTRA_COLUMNS) through
+   `inventory.issue_fefo` (kind `Asset repair`, ref = WO number); part cost + labour hours × rate + vendor cost =
+   work-order cost.
+6. PM compliance % (done on time ÷ due in the period) per class / department, High risk separately.
+
+### BIT-4 Service desk: tickets to Biomedical and IT
+1. Any signed-in user: `helpdesk.new` – team Biomedical / IT, asset (scan tag or pick from their department) or *no
+   asset* (IT: software, account, network, access), category list per team (`helpdesk_category_biomed`,
+   `helpdesk_category_it` dropdown lists), description, location, contact phone (digits check), optional attachment
+   (`uploads.check`).
+2. `priority` Critical / High / Medium / Low with SLA response / resolution hours (setup table, starter 0.5 h / 4 h,
+   2 h / 8 h, 8 h / 24 h, 24 h / 72 h); Critical is forced for a life-support device reported *not working*.
+3. **Patient-safety flag:** "a patient was harmed or could have been" → opens a Quality incident (category
+   *Medical equipment*, added to `incident_category`) linked to the ticket, puts the asset Out of service (quarantine –
+   not repaired before the investigation releases it) and asks for the SFDA NCMDR report reference before closure.
+4. Flow New → Assigned (engineer) → In progress → On hold (Vendor / Parts / User – reason) → Resolved (resolution,
+   root-cause list) → Closed (requester confirms, or automatically 3 days after Resolved, computed on page load like
+   the CSSD stale reservations) / Cancelled (requester, before In progress). Reopen within 7 days of Resolved.
+5. Ticket ↔ work order: a Biomedical ticket on an asset opens a Corrective work order (BIT-3); downtime = asset
+   Out of service → back In service.
+6. SLA computed (response = first Assigned; resolution = Resolved; *On hold – Vendor / Parts* pauses the clock);
+   breached tickets highlighted; covered assets show the contract's SLA too.
+7. "My tickets" in the user menu; a header badge for each team's unassigned Critical / High tickets (one query per
+   request, like `rpm_header`). The requester sees updates and comments (`helpdesk_comments`, internal notes hidden).
+8. `helpdesk_tickets.patient_id` optional (device in use on a patient) → `merge.MOVE`.
+
+### BIT-5 Software licence register (IT)
+1. `sw_licences` (LIC…): product, publisher, version, `licence_type` Per user / Per device / Concurrent / Site /
+   Subscription / Open source; seats (not for Site / Open source); start / expiry; cost; linked contract (BIT-2
+   *Software support*); owner; approved-software flag (NCA acceptable use).
+2. **Never store licence keys or passwords in clear:** only a reference (where the key is kept) and the last 4
+   characters; a value that looks like a full key (≥ 16 characters of letters / digits / dashes) is refused with a
+   message (test).
+3. `sw_licence_assignments`: to a user (Per user) or an IT asset (Per device); **assignments ≤ seats**, above it
+   refused unless an `approve` holder records a true-up reason; ending an assignment frees the seat; a disposed asset
+   or a deactivated user is listed as *seat to release* for IT to confirm.
+4. Expiry alerts 90 / 60 / 30 days; usage % per licence; unassigned seats list.
+
+### BIT-6 Recalls, condemnation, disposal and depreciation
+1. `asset_recalls` (RCL…): SFDA safety alert / FSCA reference, date, manufacturer, model(s), serial range or list,
+   hazard, action required; **matching assets found automatically** (manufacturer + model, serial in range) with an
+   action per asset (Inspected / Updated / Removed / Not affected – note); the weekly NCMDR reply is recorded as
+   *Reviewed – affected / not affected* with the date; closed only when every matched asset has an action.
+2. Condemnation request (reason list: beyond economic repair – repair cost > 50 % of replacement –, obsolete, unsafe,
+   lost / stolen) → committee approval by an `approve` holder who is not the requester → *Condemned*; repair history
+   and age shown to support the decision (FMS.25.10).
+3. Disposal (method Sold / Scrapped / Returned to vendor / Donated / Recycled, value, date); **IT assets – and medical
+   devices – flagged `holds_patient_data` need a data-wipe record (method, by, date, certificate upload) before
+   Disposed** (NCA).
+4. Depreciation: straight line monthly for `capitalised` assets ((cost − residual) ÷ months of useful life); posted by
+   the existing `gl_post` sweep as a new source `asset_depreciation` (5400 Dr / 1590 Cr, cost centre from the
+   department); disposal posts the removal of cost and accumulated depreciation with gain / loss (new rule rows in
+   `gl_posting_rules`). No direct journal writes.
+
+### BIT-7 Dashboard and reports
+1. Dashboard: assets by status / class, PM due / overdue (High risk first), open tickets by team / priority / SLA
+   breach, contracts and licences expiring, recalls open, life-support devices without back-up.
+2. Reports for a date range: PM compliance %, uptime % per asset / department (time in service ÷ period), MTTR, MTBF
+   (time between corrective work orders), ticket volume and SLA %, cost of ownership per asset (purchase + contract +
+   parts + labour + vendor), replacement candidates (age ≥ useful life, repairs > 50 % of cost, ≥ 3 failures in 12
+   months).
+3. CSV (formula-safe, audited) and print under `asset_reports:print`.
+
+**Not in scope** (outside agreements / hardware): automatic network discovery of IT assets, RFID / RTLS tracking,
+live SFDA NCMDR / Saudi Vigilance submission (references recorded only), dedicated label printers (browser print).
+
 ## NPHIES-first and compliance upgrades for HHC / TM (22 Dec 2026, user)
 
 **Why.** Insured revenue in KSA runs through NPHIES (directly or through an intermediary such as Waseel), invoices must

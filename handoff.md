@@ -3770,3 +3770,12 @@ Don't start these until the user says so.
 - **Full suite: 406 passed (50 min 4 s).** Pushed to `main`. Development pauses after the push; OpenCode can take the next part with the
   standing rules in `CLAUDE.md` → *Rules for OpenCode*.
 
+## 88 · Session Handover — 2026-12-23 (Claude Code): Biomedical, IT & Asset Management plan for OpenCode
+
+- **Asked:** "Biomedical, IT & Asset Management – IT equipment details, AMC details, asset management, software
+  licence register, other users can create tickets to Biomedical and IT … plan them for OpenCode."
+- **Done:** researched CBAHI FMS.25 / FMS.26, SFDA MDS-REQ 11 (NCMDR, FSCA), NCA ECC-2:2024 2-1 and Saudi CMMS /
+  ITSM practice; wrote the seven-part plan *BIT* in `IMPLEMENTATION_PLAN.md` (before *NPHIES-first*), the brief in
+  `CLAUDE.md` → *Next for OpenCode*, pointers in `AGENTS.md` / `GEMINI.md`, a plan line in `vision.md`. No code.
+- **Next step:** OpenCode builds BIT-1 only, writes its section here and stops; the user tells Claude Code
+  "review BIT-1".

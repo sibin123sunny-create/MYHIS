@@ -330,3 +330,9 @@ Keep documents factual: describe what the code does; mark planned items as futur
 Built by Claude Code on 23 Dec (remote monitoring `rpm.py`, home-care routing in `homecare.py`); see `CLAUDE.md`.
 Standing rules for OpenCode's next parts: `CLAUDE.md` → *Rules for OpenCode*. Don't commit: write the
 `handoff.md` section and stop for Claude Code's review.
+
+## BIT – Biomedical, IT & Assets (planned 23 Dec, next for OpenCode)
+
+Plan with numbered rules: `IMPLEMENTATION_PLAN.md` → *BIT – Biomedical, IT & Asset Management*; brief in
+`CLAUDE.md` → *Next for OpenCode*. Build one part at a time (BIT-1 → BIT-7), one test per numbered rule, then
+write the `handoff.md` section and stop for Claude Code's review. Don't commit.

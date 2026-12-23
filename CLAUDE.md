@@ -264,6 +264,14 @@ The module list further down is the full target roadmap; this section records wh
   URLs through `nphies.endpoint_problem`; Arabic, `API.md`, `DATABASE.md`, `merge.MOVE`; tests compute their own
   dates; temp files on D:; Jinja: an inner `{% for %}` hides the outer `loop` (copy `loop.first` first); don't commit
   – write the handover section and stop for Claude Code's review.
+- **Next for OpenCode (23 Dec, user: "Biomedical, IT & Asset Management … plan them for OpenCode"):** build the
+  *BIT* module one part at a time – BIT-1 asset register / acceptance / tags → BIT-2 warranty / AMC / CMC contracts →
+  BIT-3 PM, calibration, electrical safety work orders → BIT-4 service desk (any signed-in user raises a ticket to
+  Biomedical or IT; SLA; patient-safety flag opens a Quality incident) → BIT-5 software licence register (no keys in
+  clear, seats ≤ licences) → BIT-6 SFDA recalls, condemnation, data-wiped disposal, depreciation through `gl_post` →
+  BIT-7 dashboard / reports. Rules and fields: `IMPLEMENTATION_PLAN.md` → *BIT – Biomedical, IT & Asset Management*
+  (CBAHI FMS.25 / 26, SFDA MDS-REQ 11, NCA ECC 2-1). Reuse `vendors`, `inventory.issue_fefo`, `incidents`,
+  `gl_post`, `barcode`, `uploads`; follow the *Rules for OpenCode* above; stop after each part for Claude Code's review.
 - **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
   NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
   `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from
