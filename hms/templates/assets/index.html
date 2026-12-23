@@ -1,0 +1,66 @@
+﻿{% extends "base.html" %}
+{% block title %}{{ tr("Assets") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Biomedical, IT & Assets") }}</h1>
+    <p class="muted">{{ tr("Asset register, acceptance, moves and tags (CBAHI FMS.25/26, NCA ECC 2-1).") }}</p>
+  </div>
+  <div class="actions">
+    {% if can('assets','create') %}<a class="btn primary" href="{{ url_for('assets.new') }}">{{ tr("Register asset") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('assets.export_csv') }}">{{ tr("Export CSV") }}</a>
+  </div>
+</div>
+
+<div class="stats">
+  {% for s in statuses %}
+  <div class="card"><div class="muted small">{{ tr(s) }}</div><strong>{{ counts.get(s, 0) }}</strong></div>
+  {% endfor %}
+</div>
+
+{% include "assets/_nav.html" %}
+<form class="toolbar" method="get">
+  <input class="grow" type="search" name="q" value="{{ q }}" placeholder="{{ tr('Search') }}" aria-label="{{ tr('Search') }}">
+  <select name="class" aria-label="{{ tr('Class') }}">
+    <option value="">{{ tr("All classes") }}</option>
+    {% for c in classes %}<option value="{{ c }}" {% if c==asset_class %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}
+  </select>
+  <select name="status" aria-label="{{ tr('Status') }}">
+    <option value="">{{ tr("All statuses") }}</option>
+    {% for s in statuses %}<option value="{{ s }}" {% if s==status %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}
+  </select>
+  <select name="department_id" aria-label="{{ tr('Department') }}">
+    <option value="">{{ tr("All departments") }}</option>
+    {% for d in departments %}<option value="{{ d.id }}" {% if dept==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}
+  </select>
+  <label class="small"><input type="checkbox" name="warranty_days" value="60" {% if warranty_days %}checked{% endif %}> {{ tr("Warranty expiring in 60 days") }}</label>
+  <label class="small"><input type="checkbox" name="no_backup" value="1" {% if no_backup %}checked{% endif %}> {{ tr("Life support without backup") }}</label>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>{{ tr("Tag") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Class") }}</th><th>{{ tr("Department") }}</th>
+      <th>{{ tr("Location") }}</th><th>{{ tr("Custodian") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Warranty end") }}</th><th></th>
+    </tr></thead>
+    <tbody>
+    {% for a in rows %}
+      <tr>
+        <td class="mono"><a href="{{ url_for('assets.view', aid=a.id) }}"><strong>{{ a.asset_tag }}</strong></a></td>
+        <td>{{ a.name }}</td>
+        <td>{{ tr(a.asset_class) }}</td>
+        <td>{{ a.department_name or '—' }}</td>
+        <td>{{ a.location or '—' }}</td>
+        <td>{{ a.custodian_name or '—' }}</td>
+        <td>{{ tr(a.status) }}</td>
+        <td class="nowrap">{{ a.warranty_end|nice_date if a.warranty_end else '—' }}</td>
+        <td class="nowrap"><a class="btn small" href="{{ url_for('assets.view', aid=a.id) }}">{{ tr("Open") }}</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="9" class="muted">{{ tr("No assets found.") }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

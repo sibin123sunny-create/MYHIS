@@ -351,6 +351,48 @@ MODULES = {
              "blueprints": ["telemedicine", "rpm"], "actions": ["view", "create", "edit", "print"]},
         ],
     },
+    "assets": {
+        "title": "Biomedical, IT & Assets",
+        "desc": "Asset register, contracts, preventive maintenance, recalls, disposal, software licences and reports",
+        "icon": "BM",
+        "menu": [
+            {"key": "assets", "label": "Assets", "endpoint": "assets.index",
+             "endpoints": ["assets.index", "assets.export_csv", "assets.new", "assets.edit", "assets.view", "assets.accept",
+                           "assets.move", "assets.tag"],
+             "actions": ["view", "create", "edit", "approve", "print"]},
+            {"key": "asset_contracts", "label": "Asset Contracts", "endpoint": "assets.contracts",
+             "endpoints": ["assets.contracts", "assets.contract_new", "assets.contract_view", "assets.contract_edit",
+                           "assets.contract_approve", "assets.contract_terminate", "assets.contract_add_asset",
+                           "assets.contract_remove_asset", "assets.contract_visit", "assets.visit_file"],
+             "actions": ["view", "create", "edit", "approve"]},
+            {"key": "asset_pm", "label": "PM / Work Orders", "endpoint": "assets.work_orders",
+             "endpoints": ["assets.pm_plans", "assets.pm_plan_new", "assets.pm_plan_toggle", "assets.work_orders",
+                           "assets.generate_due_wos", "assets.work_order_new", "assets.work_order_view",
+                           "assets.work_order_start", "assets.work_order_complete", "assets.work_order_close",
+                           "assets.work_order_issue_part", "assets.wo_certificate"],
+             "actions": ["view", "create", "edit", "print"]},
+            {"key": "asset_recalls", "label": "Recalls, Disposal & Depreciation", "endpoint": "assets.recalls",
+             "endpoints": ["assets.recalls", "assets.recall_new", "assets.recall_view", "assets.recall_review",
+                           "assets.recall_action", "assets.disposal_request", "assets.disposal_decide",
+                           "assets.disposal_complete", "assets.disposal_file", "assets.depreciation"],
+             "actions": ["view", "create", "edit", "approve"]},
+            {"key": "sw_licences", "label": "Software Licences", "endpoint": "sw_licences.index",
+             "blueprints": ["sw_licences"], "actions": ["view", "create", "edit", "approve"]},
+            {"key": "asset_reports", "label": "Asset Reports", "endpoint": "assets.dashboard",
+             "endpoints": ["assets.dashboard", "assets.reports"], "actions": ["view", "print"]},
+        ],
+    },
+    "helpdesk": {
+        "title": "Service Desk",
+        "desc": "Biomedical and IT tickets raised by any staff member, with SLA",
+        "icon": "HD",
+        "menu": [
+            {"key": "helpdesk_biomed", "label": "Biomedical Tickets", "endpoint": "helpdesk.biomed",
+             "endpoints": ["helpdesk.biomed"], "actions": ["view", "edit"]},
+            {"key": "helpdesk_it", "label": "IT Tickets", "endpoint": "helpdesk.it",
+             "endpoints": ["helpdesk.it"], "actions": ["view", "edit"]},
+        ],
+    },
     "ot": {
         "title": "Operation Theatre",
         "desc": "Surgery requests with estimates, pre-anaesthesia check, theatre schedule, surgery records and charges",
@@ -811,11 +853,19 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
 SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
                        "auth.keepalive", "incidents.report", "incidents.mine",  # every staff member reports incidents
                        "hr.my_leave", "hr.my_team", "hrrec.my_interviews",
-                       "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign"}  # own leave; line managers decide their team's (HR1)
+                       "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",
+                       "helpdesk.new", "helpdesk.mine"}  # every staff member raises Biomedical / IT tickets (BIT-4)  # own leave; line managers decide their team's (HR1)
 
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
 SELF_CHECKED_ENDPOINTS = {
+    "helpdesk.view": "helpdesk.may_see(ticket): the requester, or the team's menu view",
+    "helpdesk.comment": "helpdesk.may_see(ticket); internal notes only with the team's edit",
+    "helpdesk.cancel": "the requester (before work starts) or the team's edit",
+    "helpdesk.confirm": "the requester confirms the fix or reopens within 7 days",
+    "helpdesk.assign": "helpdesk.may_work(ticket): the team's menu edit",
+    "helpdesk.status_change": "helpdesk.may_work(ticket): the team's menu edit",
+    "helpdesk.attachment": "helpdesk.may_see(ticket)",
     "hrperf.letter": "hr_perf.letter: an issued letter of your own, or hr_perf view",
     "infection.isolate": "infection.may_isolate(): infection_control isolate, emr_patients consult or nursing_triage create",
     "dietmeal.meals": "dietary.requester_role(): emr_patients consult (doctor) or nursing_triage create (nurse)",

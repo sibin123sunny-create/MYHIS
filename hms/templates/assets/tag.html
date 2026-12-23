@@ -1,0 +1,22 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Asset tag") }} {{ a.asset_tag }}{% endblock %}
+{% block subtitle %}{{ tr("Asset tag") }}{% endblock %}
+{% block sheet %}
+<div style="max-width:420px;margin:0 auto;border:1px solid #999;padding:16px;border-radius:8px;">
+  <div style="font-size:12px;color:#555">{{ tr("Asset tag") }} · {{ tr(a.asset_class) }}</div>
+  <div style="font-size:22px;font-weight:700;margin:4px 0">{{ a.asset_tag }}</div>
+  <div style="font-size:16px;font-weight:600">{{ a.name }}</div>
+  <div style="margin:10px 0">{{ barcode }}</div>
+  <table style="width:100%;font-size:12px;border-collapse:collapse">
+    <tr><td><strong>{{ tr("Inventory no.") }}</strong></td><td class="mono">{{ a.asset_no }}</td></tr>
+    <tr><td><strong>{{ tr("Department") }}</strong></td><td>{{ a.department_name or '—' }}</td></tr>
+    <tr><td><strong>{{ tr("Location") }}</strong></td><td>{{ a.location or '—' }}</td></tr>
+    <tr><td><strong>{{ tr("Serial") }}</strong></td><td>{{ a.serial_no or '—' }}</td></tr>
+    <tr><td><strong>{{ tr("PM due") }}</strong></td><td>{{ a.pm_due_date|nice_date if a.pm_due_date else '—' }}</td></tr>
+    <tr><td><strong>{{ tr("Electrical safety") }}</strong></td><td>{{ a.last_electrical_safety_at|nice_date if a.last_electrical_safety_at else '—' }}</td></tr>
+  </table>
+  {% if a.status not in ('In service',) %}
+  <div style="margin-top:12px;padding:8px;border:2px solid #b00;color:#b00;font-weight:800;text-align:center;font-size:18px">{{ tr("OUT OF SERVICE") }}</div>
+  {% endif %}
+</div>
+{% endblock %}

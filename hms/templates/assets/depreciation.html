@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Depreciation") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Depreciation") }}</h1><p class="muted">{{ tr("Straight-line monthly depreciation of capitalised assets. Runs reach the general ledger with the next posting run.") }}</p></div></div>
+{% include "assets/_nav.html" %}
+<form method="get" class="toolbar"><label>{{ tr("Month") }}</label><input type="month" name="period" value="{{ period }}"><button class="btn">{{ tr("Show") }}</button></form>
+{% if preview %}
+<section class="card"><h2>{{ tr("Depreciation for %(p)s", p=period) }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Cost") }}</th><th>{{ tr("Useful life (years)") }}</th><th>{{ tr("Accumulated") }}</th><th>{{ tr("This month") }}</th></tr></thead>
+<tbody>{% for x in preview %}<tr><td>{{ x.asset.asset_tag }} – {{ x.asset.name }}</td><td>{{ '%.2f'|format(x.asset.cost) }}</td><td>{{ x.asset.useful_life_years }}</td><td>{{ '%.2f'|format(x.accumulated) }}</td><td>{{ '%.2f'|format(x.amount) }}</td></tr>{% endfor %}
+<tr><td colspan="4"><strong>{{ tr("Total") }}</strong></td><td><strong>{{ '%.2f'|format(preview_total) }}</strong></td></tr></tbody></table></div>
+{% if can('asset_recalls','approve') %}<form method="post" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="period" value="{{ period }}"><button class="btn primary" data-confirm="{{ tr('Run depreciation for this month?') }}">{{ tr("Run depreciation") }}</button></form>{% endif %}
+</section>
+{% endif %}
+<section class="card"><h2>{{ tr("Runs") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Month") }}</th><th>{{ tr("Assets") }}</th><th>{{ tr("Total") }}</th><th>{{ tr("Run by") }}</th><th>{{ tr("When") }}</th></tr></thead>
+<tbody>{% for r in runs %}<tr><td>{{ r.period }}</td><td>{{ r.lines_count }}</td><td>{{ '%.2f'|format(r.total_amount) }}</td><td>{{ r.run_by_name or '—' }}</td><td>{{ r.run_at[:16] }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No runs yet.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

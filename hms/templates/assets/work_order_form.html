@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New work order") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("New repair / recall work order") }}</h1><p class="muted">{{ tr("Planned maintenance work orders come from the PM plans.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.work_orders') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Asset") }}<b class="star">*</b></label><select name="asset_id" required><option value="">{{ tr("Select") }}</option>
+  {% for a in assets %}<option value="{{ a.id }}" {% if current.get('asset_id')|string == a.id|string %}selected{% endif %}>{{ a.asset_tag }} – {{ a.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Kind") }}</label><select name="kind">{% for k in ['Corrective','Recall'] %}<option value="{{ k }}" {% if current.get('kind') == k %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Due") }}</label><input type="date" name="due_date" value="{{ current.get('due_date') or '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Fault / work") }}<b class="star">*</b></label><input name="note" maxlength="1000" value="{{ current.get('note') or '' }}" required></div>
+</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Open work order") }}</button></div>
+</form></section>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Edit contract") if edit else tr("New contract") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Edit contract") if edit else tr("New contract") }}</h1></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.contracts') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><form method="post" class="form">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Vendor") }}<b class="star">*</b></label><select name="vendor_id" required><option value="">{{ tr("Select") }}</option>{% for v in vendors %}<option value="{{ v.id }}" {% if current.vendor_id==v.id %}selected{% endif %}>{{ v.code }} — {{ v.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Kind") }}<b class="star">*</b></label><select name="kind">{% for k in kinds %}<option value="{{ k }}" {% if current.kind==k %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Start date") }}<b class="star">*</b></label><input type="date" name="start_date" value="{{ current.start_date or '' }}" required></div>
+  <div class="fld"><label>{{ tr("End date") }}<b class="star">*</b></label><input type="date" name="end_date" value="{{ current.end_date or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Annual cost") }}</label><input type="number" step="0.01" min="0" name="annual_cost" value="{{ current.annual_cost if current.annual_cost is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Payment terms") }}</label><input name="payment_terms" maxlength="200" value="{{ current.payment_terms or '' }}"></div>
+  <div class="fld"><label>{{ tr("PM visits per year") }}</label><input type="number" min="0" name="pm_visits_per_year" value="{{ current.pm_visits_per_year if current.pm_visits_per_year is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Response hours") }}</label><input type="number" step="0.1" min="0" name="response_hours" value="{{ current.response_hours if current.response_hours is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Resolution hours") }}</label><input type="number" step="0.1" min="0" name="resolution_hours" value="{{ current.resolution_hours if current.resolution_hours is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Uptime %") }}</label><input type="number" step="0.1" min="0" max="100" name="uptime_pct" value="{{ current.uptime_pct if current.uptime_pct is not none else '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Coverage") }}</label><textarea name="coverage_text" rows="2">{{ current.coverage_text or '' }}</textarea></div>
+</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form></section>
+{% endblock %}

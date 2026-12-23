@@ -7068,3 +7068,406 @@ CREATE TABLE IF NOT EXISTS hc_med_reconciliation (
     decided_at    TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_hc_med_reconciliation_visit ON hc_med_reconciliation(visit_id);
+
+-- BIT-1: Biomedical, IT & Asset register (CBAHI FMS.25/26, NCA ECC 2-1).
+CREATE TABLE IF NOT EXISTS assets (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_no             TEXT    NOT NULL UNIQUE,                  -- AST2026000001
+    asset_class          TEXT    NOT NULL CHECK (asset_class IN ('Medical equipment', 'IT hardware', 'Facility', 'Furniture & fittings')),
+    asset_tag            TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    name                 TEXT    NOT NULL,
+    manufacturer         TEXT,
+    model                TEXT,
+    serial_no            TEXT,
+    department_id        INTEGER REFERENCES departments(id),
+    location             TEXT,
+    custodian_id         INTEGER REFERENCES users(id),
+    purchase_date        TEXT,
+    cost                 REAL,
+    vendor_id            INTEGER REFERENCES vendors(id),
+    po_id                INTEGER REFERENCES purchase_orders(id),
+    grn_id               INTEGER REFERENCES grns(id),
+    supplier_invoice_id  INTEGER REFERENCES supplier_invoices(id),
+    warranty_end         TEXT,
+    status               TEXT    NOT NULL DEFAULT 'Awaiting acceptance'
+                         CHECK (status IN ('In store', 'Awaiting acceptance', 'In service', 'Out of service', 'Under repair', 'Condemned', 'Disposed')),
+    capitalised          INTEGER NOT NULL DEFAULT 0,
+    useful_life_years    INTEGER,
+    ownership            TEXT    NOT NULL DEFAULT 'Owned' CHECK (ownership IN ('Owned', 'Demo', 'Loan', 'Leased')),
+    return_date          TEXT,
+    -- Medical equipment
+    mdma_number          TEXT,
+    udi_gtin             TEXT,
+    device_type          TEXT,
+    risk_function        INTEGER,
+    risk_physical        INTEGER,
+    risk_maintenance     INTEGER,
+    risk_level           TEXT    CHECK (risk_level IN ('High', 'Medium', 'Low')),
+    life_support         INTEGER NOT NULL DEFAULT 0,
+    backup_asset_id      INTEGER REFERENCES assets(id),
+    -- IT hardware
+    it_kind              TEXT    CHECK (it_kind IN ('Desktop', 'Laptop', 'Server', 'Network', 'Printer', 'Mobile', 'Medical-IT interface', 'Other')),
+    hostname             TEXT    COLLATE NOCASE,
+    ip_address           TEXT,
+    mac_address          TEXT,
+    os_version           TEXT,
+    assigned_user_id     INTEGER REFERENCES users(id),
+    data_class           TEXT    CHECK (data_class IN ('Public', 'Restricted', 'Secret', 'Top Secret')),
+    holds_patient_data   INTEGER NOT NULL DEFAULT 0,
+    -- acceptance / PM summary (shown on tag)
+    last_acceptance_at   TEXT,
+    last_acceptance_result TEXT,
+    last_electrical_safety_at TEXT,
+    pm_due_date          TEXT,
+    notes                TEXT,
+    created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_by           INTEGER REFERENCES users(id),
+    updated_at           TEXT,
+    updated_by           INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_assets_class ON assets(asset_class, status);
+CREATE INDEX IF NOT EXISTS ix_assets_department ON assets(department_id);
+CREATE INDEX IF NOT EXISTS ix_assets_status ON assets(status);
+CREATE INDEX IF NOT EXISTS ix_assets_warranty ON assets(warranty_end);
+CREATE INDEX IF NOT EXISTS ix_assets_backup ON assets(backup_asset_id);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_assets_serial ON assets(manufacturer, model, serial_no)
+    WHERE manufacturer IS NOT NULL AND manufacturer != '' AND model IS NOT NULL AND model != '' AND serial_no IS NOT NULL AND serial_no != '';
+CREATE UNIQUE INDEX IF NOT EXISTS ux_assets_hostname ON assets(hostname) WHERE hostname IS NOT NULL AND hostname != '';
+
+CREATE TABLE IF NOT EXISTS asset_acceptances (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id           INTEGER NOT NULL REFERENCES assets(id),
+    inspected_at       TEXT    NOT NULL,
+    inspected_by       INTEGER REFERENCES users(id),
+    checklist_physical INTEGER NOT NULL DEFAULT 0,
+    checklist_labels   INTEGER NOT NULL DEFAULT 0,
+    checklist_power    INTEGER NOT NULL DEFAULT 0,
+    checklist_accessories INTEGER NOT NULL DEFAULT 0,
+    electrical_safety  TEXT    NOT NULL CHECK (electrical_safety IN ('Pass', 'Fail', 'N/A')),
+    training_done      INTEGER NOT NULL DEFAULT 0,
+    result             TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
+    note               TEXT,
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_asset_acceptances_asset ON asset_acceptances(asset_id, inspected_at DESC);
+
+CREATE TABLE IF NOT EXISTS asset_moves (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id        INTEGER NOT NULL REFERENCES assets(id),
+    from_department_id INTEGER REFERENCES departments(id),
+    to_department_id   INTEGER REFERENCES departments(id),
+    from_location   TEXT,
+    to_location     TEXT,
+    reason          TEXT,
+    moved_by        INTEGER REFERENCES users(id),
+    moved_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_asset_moves_asset ON asset_moves(asset_id, moved_at DESC);
+
+-- BIT-2: Warranty / AMC / CMC / lease / software support contracts.
+CREATE TABLE IF NOT EXISTS asset_contracts (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_no       TEXT    NOT NULL UNIQUE,                     -- CTR2026...
+    vendor_id         INTEGER NOT NULL REFERENCES vendors(id),
+    kind              TEXT    NOT NULL CHECK (kind IN ('Warranty','AMC','CMC','Lease','Software support')),
+    start_date        TEXT    NOT NULL,
+    end_date          TEXT    NOT NULL,
+    annual_cost       REAL,
+    payment_terms     TEXT,
+    coverage_text     TEXT,
+    pm_visits_per_year INTEGER,
+    response_hours    REAL,
+    resolution_hours  REAL,
+    uptime_pct        REAL,
+    status            TEXT    NOT NULL DEFAULT 'Draft' CHECK (status IN ('Draft','Active','Terminated')),
+    terminated_reason TEXT,
+    approved_by       INTEGER REFERENCES users(id),
+    approved_at       TEXT,
+    created_by        INTEGER REFERENCES users(id),
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at        TEXT,
+    updated_by        INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_contracts_vendor ON asset_contracts(vendor_id);
+CREATE INDEX IF NOT EXISTS ix_asset_contracts_end ON asset_contracts(end_date, status);
+
+CREATE TABLE IF NOT EXISTS asset_contract_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_id INTEGER NOT NULL REFERENCES asset_contracts(id),
+    asset_id    INTEGER NOT NULL REFERENCES assets(id),
+    UNIQUE(contract_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_contract_items_asset ON asset_contract_items(asset_id);
+CREATE INDEX IF NOT EXISTS ix_asset_contract_items_contract ON asset_contract_items(contract_id);
+
+CREATE TABLE IF NOT EXISTS asset_vendor_visits (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    contract_id INTEGER NOT NULL REFERENCES asset_contracts(id),
+    asset_id    INTEGER REFERENCES assets(id),
+    work_order_id INTEGER REFERENCES asset_work_orders(id),
+    visit_date  TEXT    NOT NULL,
+    engineer_name TEXT,
+    report_note TEXT,
+    report_file TEXT,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_asset_vendor_visits_contract ON asset_vendor_visits(contract_id, visit_date DESC);
+
+-- BIT-3: PM / calibration / safety plans and work orders.
+CREATE TABLE IF NOT EXISTS asset_pm_plans (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id        INTEGER NOT NULL REFERENCES assets(id),
+    kind            TEXT    NOT NULL CHECK (kind IN ('Preventive maintenance','Calibration','Electrical safety','IT patching','IT backup check')),
+    interval_days   INTEGER NOT NULL CHECK (interval_days > 0),
+    checklist       TEXT,   -- JSON list of {text, criteria}
+    method_text     TEXT,
+    active          INTEGER NOT NULL DEFAULT 1,
+    last_done_at    TEXT,
+    created_by      INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT,
+    updated_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_pm_plans_asset ON asset_pm_plans(asset_id, active);
+
+CREATE TABLE IF NOT EXISTS asset_work_orders (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    wo_no           TEXT    NOT NULL UNIQUE,                     -- WO2026...
+    asset_id        INTEGER NOT NULL REFERENCES assets(id),
+    plan_id         INTEGER REFERENCES asset_pm_plans(id),
+    kind            TEXT    NOT NULL CHECK (kind IN ('Preventive','Calibration','Safety','Corrective','Recall')),
+    status          TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','In progress','Completed','Closed','Cancelled')),
+    assigned_to     INTEGER REFERENCES users(id),
+    opened_at       TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    opened_by       INTEGER REFERENCES users(id),
+    due_date        TEXT,
+    started_at      TEXT,
+    completed_at    TEXT,
+    completed_by    INTEGER REFERENCES users(id),
+    result          TEXT    CHECK (result IN ('Pass','Fail')),
+    test_equipment_asset_id INTEGER REFERENCES assets(id),
+    certificate_file TEXT,
+    labour_hours    REAL,
+    labour_rate     REAL,
+    vendor_cost     REAL,
+    parts_cost      REAL    NOT NULL DEFAULT 0,
+    downtime_start  TEXT,
+    downtime_end    TEXT,
+    failure_note    TEXT,
+    root_cause      TEXT,
+    note            TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT,
+    updated_by      INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_work_orders_asset ON asset_work_orders(asset_id, status);
+CREATE INDEX IF NOT EXISTS ix_asset_work_orders_plan ON asset_work_orders(plan_id, status);
+CREATE INDEX IF NOT EXISTS ix_asset_work_orders_status ON asset_work_orders(status, kind);
+
+CREATE TABLE IF NOT EXISTS asset_wo_lines (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_order_id INTEGER NOT NULL REFERENCES asset_work_orders(id),
+    sort        INTEGER NOT NULL DEFAULT 0,
+    item_text   TEXT    NOT NULL,
+    criteria    TEXT,
+    result      TEXT    CHECK (result IN ('Pass','Fail','N/A')),
+    reading     TEXT,
+    note        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_asset_wo_lines_wo ON asset_wo_lines(work_order_id, sort);
+
+CREATE TABLE IF NOT EXISTS asset_wo_parts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    work_order_id INTEGER NOT NULL REFERENCES asset_work_orders(id),
+    item_id     INTEGER NOT NULL REFERENCES drug_items(id),
+    batch_id    INTEGER REFERENCES stock_batches(id),
+    qty         REAL    NOT NULL,
+    cost        REAL    NOT NULL DEFAULT 0,
+    issued_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    issued_by   INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_wo_parts_wo ON asset_wo_parts(work_order_id);
+
+-- BIT-4: Helpdesk / service desk.
+CREATE TABLE IF NOT EXISTS helpdesk_tickets (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_no     TEXT    NOT NULL UNIQUE,                       -- HD2026...
+    team          TEXT    NOT NULL CHECK (team IN ('Biomedical','IT')),
+    asset_id      INTEGER REFERENCES assets(id),
+    category      TEXT    NOT NULL,
+    description   TEXT    NOT NULL,
+    location      TEXT,
+    contact_phone TEXT,
+    attachment    TEXT,
+    priority      TEXT    NOT NULL CHECK (priority IN ('Critical','High','Medium','Low')),
+    status        TEXT    NOT NULL DEFAULT 'New' CHECK (status IN ('New','Assigned','In progress','On hold','Resolved','Closed','Cancelled')),
+    hold_reason   TEXT,
+    requester_id  INTEGER NOT NULL REFERENCES users(id),
+    assigned_to   INTEGER REFERENCES users(id),
+    patient_id    INTEGER REFERENCES patients(id),
+    patient_safety INTEGER NOT NULL DEFAULT 0,
+    incident_id   INTEGER REFERENCES incidents(id),
+    work_order_id INTEGER REFERENCES asset_work_orders(id),
+    response_due_at   TEXT,
+    resolution_due_at TEXT,
+    responded_at  TEXT,
+    resolved_at   TEXT,
+    resolved_by   INTEGER REFERENCES users(id),
+    resolution    TEXT,
+    root_cause    TEXT,
+    closed_at     TEXT,
+    closed_by     INTEGER REFERENCES users(id),
+    cancelled_at  TEXT,
+    cancelled_by  INTEGER REFERENCES users(id),
+    reopen_until  TEXT,
+    ncmdr_ref     TEXT,
+    paused_seconds INTEGER NOT NULL DEFAULT 0,
+    last_hold_at  TEXT,
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_helpdesk_team_status ON helpdesk_tickets(team, status, priority);
+CREATE INDEX IF NOT EXISTS ix_helpdesk_requester ON helpdesk_tickets(requester_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS ix_helpdesk_asset ON helpdesk_tickets(asset_id);
+CREATE INDEX IF NOT EXISTS ix_helpdesk_assigned ON helpdesk_tickets(assigned_to, status);
+
+CREATE TABLE IF NOT EXISTS helpdesk_comments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    ticket_id   INTEGER NOT NULL REFERENCES helpdesk_tickets(id),
+    author_id   INTEGER REFERENCES users(id),
+    body        TEXT    NOT NULL,
+    internal    INTEGER NOT NULL DEFAULT 0,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_helpdesk_comments_ticket ON helpdesk_comments(ticket_id, created_at);
+
+CREATE TABLE IF NOT EXISTS helpdesk_sla (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    priority         TEXT    NOT NULL UNIQUE CHECK (priority IN ('Critical','High','Medium','Low')),
+    response_hours   REAL    NOT NULL,
+    resolution_hours REAL    NOT NULL
+);
+
+-- BIT-5: Software licences.
+CREATE TABLE IF NOT EXISTS sw_licences (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    licence_no    TEXT    NOT NULL UNIQUE,                       -- LIC2026...
+    product       TEXT    NOT NULL,
+    publisher     TEXT,
+    version       TEXT,
+    licence_type  TEXT    NOT NULL CHECK (licence_type IN ('Per user','Per device','Concurrent','Site','Subscription','Open source')),
+    seats         INTEGER,
+    start_date    TEXT,
+    expiry_date   TEXT,
+    cost          REAL,
+    contract_id   INTEGER REFERENCES asset_contracts(id),
+    owner_user_id INTEGER REFERENCES users(id),
+    approved_software INTEGER NOT NULL DEFAULT 0,
+    key_reference TEXT,
+    key_last4     TEXT,
+    note          TEXT,
+    active        INTEGER NOT NULL DEFAULT 1,
+    created_by    INTEGER REFERENCES users(id),
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    updated_at    TEXT,
+    updated_by    INTEGER REFERENCES users(id)
+);
+CREATE INDEX IF NOT EXISTS ix_sw_licences_expiry ON sw_licences(expiry_date, active);
+
+CREATE TABLE IF NOT EXISTS sw_licence_assignments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    licence_id  INTEGER NOT NULL REFERENCES sw_licences(id),
+    user_id     INTEGER REFERENCES users(id),
+    asset_id    INTEGER REFERENCES assets(id),
+    assigned_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    assigned_by INTEGER REFERENCES users(id),
+    ended_at    TEXT,
+    ended_by    INTEGER REFERENCES users(id),
+    trueup_reason TEXT,
+    note        TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_sw_licence_assignments_lic ON sw_licence_assignments(licence_id, ended_at);
+CREATE INDEX IF NOT EXISTS ix_sw_licence_assignments_user ON sw_licence_assignments(user_id, ended_at);
+CREATE INDEX IF NOT EXISTS ix_sw_licence_assignments_asset ON sw_licence_assignments(asset_id, ended_at);
+
+-- BIT-6: Recalls, condemnation, disposal, depreciation.
+CREATE TABLE IF NOT EXISTS asset_recalls (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    recall_no       TEXT    NOT NULL UNIQUE,                     -- RCL2026...
+    sfda_ref        TEXT,
+    recall_date     TEXT    NOT NULL,
+    manufacturer    TEXT    NOT NULL,
+    model           TEXT,
+    serial_range_start TEXT,
+    serial_range_end   TEXT,
+    serial_list     TEXT,
+    hazard          TEXT,
+    action_required TEXT,
+    status          TEXT    NOT NULL DEFAULT 'Open' CHECK (status IN ('Open','Closed')),
+    reviewed_at     TEXT,
+    reviewed_by     INTEGER REFERENCES users(id),
+    review_outcome  TEXT    CHECK (review_outcome IN ('Affected','Not affected')),
+    note            TEXT,
+    created_by      INTEGER REFERENCES users(id),
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_asset_recalls_status ON asset_recalls(status, recall_date DESC);
+
+CREATE TABLE IF NOT EXISTS asset_recall_actions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    recall_id   INTEGER NOT NULL REFERENCES asset_recalls(id),
+    asset_id    INTEGER NOT NULL REFERENCES assets(id),
+    action      TEXT    CHECK (action IN ('Inspected','Updated','Removed','Not affected')),
+    note        TEXT,
+    acted_at    TEXT,
+    acted_by    INTEGER REFERENCES users(id),
+    UNIQUE(recall_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_recall_actions_recall ON asset_recall_actions(recall_id);
+
+CREATE TABLE IF NOT EXISTS asset_disposals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id    INTEGER NOT NULL REFERENCES assets(id),
+    requested_by INTEGER REFERENCES users(id),
+    requested_at TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    reason      TEXT    NOT NULL CHECK (reason IN ('Beyond economic repair','Obsolete','Unsafe','Lost / stolen')),
+    repair_cost REAL,
+    replacement_cost REAL,
+    age_years   REAL,
+    failure_count_12m INTEGER,
+    note        TEXT,
+    status      TEXT    NOT NULL DEFAULT 'Requested' CHECK (status IN ('Requested','Approved','Rejected','Disposed')),
+    approved_by INTEGER REFERENCES users(id),
+    approved_at TEXT,
+    reject_reason TEXT,
+    disposal_method TEXT CHECK (disposal_method IN ('Sold','Scrapped','Returned to vendor','Donated','Recycled')),
+    disposal_value  REAL,
+    disposal_date   TEXT,
+    data_wipe_method TEXT,
+    data_wipe_by    INTEGER REFERENCES users(id),
+    data_wipe_at    TEXT,
+    data_wipe_cert  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_asset_disposals_asset ON asset_disposals(asset_id, status);
+
+-- BIT-6: one row per asset and month in a depreciation run (accumulated depreciation per asset for disposal).
+CREATE TABLE IF NOT EXISTS asset_depreciation_lines (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id   INTEGER NOT NULL REFERENCES asset_depreciation_runs(id),
+    asset_id INTEGER NOT NULL REFERENCES assets(id),
+    amount   REAL    NOT NULL,
+    UNIQUE (run_id, asset_id)
+);
+CREATE INDEX IF NOT EXISTS ix_asset_depreciation_lines_asset ON asset_depreciation_lines(asset_id);
+
+CREATE TABLE IF NOT EXISTS asset_depreciation_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    period      TEXT    NOT NULL UNIQUE,                         -- YYYY-MM
+    run_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    run_by      INTEGER REFERENCES users(id),
+    total_amount REAL   NOT NULL DEFAULT 0,
+    lines_count INTEGER NOT NULL DEFAULT 0,
+    note        TEXT
+);

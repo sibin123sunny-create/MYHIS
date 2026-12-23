@@ -282,7 +282,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
   server runs without debug and caches templates (restart it); every new route goes in `API.md` and every menu action
   in `modules.ACTIONS` (tests check both).
   Testing (user, changed 20 Dec): for each part, the changed module's tests plus the app-wide checks
-  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (406 tests, about 48 minutes) once before a group of
+  (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push; the **full** suite (421 tests, about 48 minutes) once before a group of
   parts is pushed or once a day.
 - Every feature or fix gets a test that walks the real workflow through HTTP (sign in, CSRF token, POST,
   check the page / database), plus unit tests for tricky engine rules.
@@ -331,8 +331,8 @@ Built by Claude Code on 23 Dec (remote monitoring `rpm.py`, home-care routing in
 Standing rules for OpenCode's next parts: `CLAUDE.md` → *Rules for OpenCode*. Don't commit: write the
 `handoff.md` section and stop for Claude Code's review.
 
-## BIT – Biomedical, IT & Assets (planned 23 Dec, next for OpenCode)
+## BIT – Biomedical, IT & Assets (built 23 Dec)
 
-Plan with numbered rules: `IMPLEMENTATION_PLAN.md` → *BIT – Biomedical, IT & Asset Management*; brief in
-`CLAUDE.md` → *Next for OpenCode*. Build one part at a time (BIT-1 → BIT-7), one test per numbered rule, then
-write the `handoff.md` section and stop for Claude Code's review. Don't commit.
+BIT-1 … BIT-7 are built (OpenCode draft, reviewed and rebuilt by Claude Code); see `CLAUDE.md` → *Biomedical, IT &
+Assets*. Lesson for every agent: run the module's own tests before the handover – the draft called tables and functions
+that don't exist and had no tests for six of the seven parts. Build one part at a time and stop for review.

@@ -1,0 +1,158 @@
+﻿{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ a.asset_tag }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ a.asset_tag }} — {{ a.name }}</h1>
+    <p class="muted">{{ tr(a.asset_class) }} · {{ tr(a.status) }}</p>
+  </div>
+  <div class="actions">
+    {% if can('assets','edit') %}<a class="btn" href="{{ url_for('assets.edit', aid=a.id) }}">{{ tr("Edit") }}</a>{% endif %}
+    {% if can('assets','print') %}<a class="btn ghost" href="{{ url_for('assets.tag', aid=a.id) }}" target="_blank">{{ tr("Print tag") }}</a>{% endif %}
+    <a class="btn ghost" href="{{ url_for('assets.index') }}">{{ tr("Back") }}</a>
+  </div>
+</div>
+
+{% if missing_backup %}<div class="flash warning">{{ tr("Life-support device without a backup asset (FMS.25.9).") }}</div>{% endif %}
+
+<div class="grid">
+  <section class="card">
+    <h2>{{ tr("Register") }}</h2>
+    <div class="kv">
+      <div>{{ tr("Asset no") }}</div><div class="mono">{{ a.asset_no }}</div>
+      <div>{{ tr("Status") }}</div><div>{{ status_badge(a.status) }}</div>
+      <div>{{ tr("Department") }}</div><div>{{ a.department_name or '—' }}</div>
+      <div>{{ tr("Location") }}</div><div>{{ a.location or '—' }}</div>
+      <div>{{ tr("Custodian") }}</div><div>{{ a.custodian_name or '—' }}</div>
+      <div>{{ tr("Manufacturer / model") }}</div><div>{{ a.manufacturer or '—' }} / {{ a.model or '—' }}</div>
+      <div>{{ tr("Serial number") }}</div><div class="mono">{{ a.serial_no or '—' }}</div>
+      <div>{{ tr("Vendor") }}</div><div>{{ a.vendor_name or '—' }}</div>
+      <div>{{ tr("Purchase date") }}</div><div>{{ a.purchase_date|nice_date if a.purchase_date else '—' }}</div>
+      <div>{{ tr("Cost") }}</div><div>{{ '%.2f'|format(a.cost) if a.cost is not none else '—' }}</div>
+      <div>{{ tr("Warranty end") }}</div><div>{{ a.warranty_end|nice_date if a.warranty_end else '—' }}</div>
+      <div>{{ tr("Ownership") }}</div><div>{{ tr(a.ownership) }}{% if a.return_date %} ({{ tr("Return date") }} {{ a.return_date|nice_date }}){% endif %}</div>
+      <div>{{ tr("Capitalised") }}</div><div>{{ tr('Yes') if a.capitalised else tr('No') }}{% if a.useful_life_years %} · {{ a.useful_life_years }} {{ tr('years') }}{% endif %}</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>{{ tr("Safety / classification") }}</h2>
+    <div class="kv">
+      <div>{{ tr("MDMA / UDI") }}</div><div>{{ a.mdma_number or '—' }} / <span class="mono">{{ a.udi_gtin or '—' }}</span></div>
+      <div>{{ tr("Risk") }}</div><div>{% if risk_score %}{{ risk_score }} = {{ a.risk_function }} + {{ a.risk_physical }} + {{ a.risk_maintenance }} ({{ tr(a.risk_level) }}){% else %}—{% endif %}</div>
+      <div>{{ tr("Life support") }}</div><div>{{ tr('Yes') if a.life_support else tr('No') }}</div>
+      <div>{{ tr("Backup asset") }}</div><div>{% if a.backup_asset_id %}<a href="{{ url_for('assets.view', aid=a.backup_asset_id) }}">{{ a.backup_tag }}</a> {{ a.backup_name }}{% else %}—{% endif %}</div>
+      <div>{{ tr("IT kind") }}</div><div>{{ tr(a.it_kind) if a.it_kind else '—' }}</div>
+      <div>{{ tr("Hostname / IP") }}</div><div class="mono">{{ a.hostname or '—' }} / {{ a.ip_address or '—' }}</div>
+      <div>{{ tr("MAC / OS") }}</div><div class="mono">{{ a.mac_address or '—' }}</div><div>{{ a.os_version or '—' }}</div>
+      <div>{{ tr("Assigned user") }}</div><div>{{ a.assigned_user_name or '—' }}</div>
+      <div>{{ tr("Data classification") }}</div><div>{{ tr(a.data_class) if a.data_class else '—' }}</div>
+      <div>{{ tr("Holds patient data") }}</div><div>{{ tr('Yes') if a.holds_patient_data else tr('No') }}</div>
+      <div>{{ tr("Last acceptance") }}</div><div>{{ a.last_acceptance_result or '—' }} {{ a.last_acceptance_at[:16] if a.last_acceptance_at else '' }}</div>
+      <div>{{ tr("Last electrical safety") }}</div><div>{{ a.last_electrical_safety_at|nice_date if a.last_electrical_safety_at else '—' }}</div>
+    </div>
+  </section>
+</div>
+
+{% if can('assets','approve') and can_accept %}
+<section class="card">
+  <h2>{{ tr("Acceptance / commissioning (FMS.26.1)") }}</h2>
+  <p class="muted small">{{ tr("Every checklist line must be ticked. Medical equipment also needs electrical safety Pass and user training before it can go into service.") }}</p>
+  <form method="post" action="{{ url_for('assets.accept', aid=a.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("Inspection date/time") }}</label><input type="datetime-local" name="inspected_at"></div>
+      <div class="fld"><label>{{ tr("Electrical safety") }}</label>
+        <select name="electrical_safety">{% for e in electrical %}<option value="{{ e }}">{{ tr(e) }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("Result") }}</label>
+        <select name="result"><option value="Pass">{{ tr("Pass") }}</option><option value="Fail">{{ tr("Fail") }}</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" name="checklist_physical" value="1"> {{ tr("Physical condition OK") }}</label>
+      <label><input type="checkbox" name="checklist_labels" value="1"> {{ tr("Labels / manuals present") }}</label>
+      <label><input type="checkbox" name="checklist_power" value="1"> {{ tr("Powers on / self-test OK") }}</label>
+      <label><input type="checkbox" name="checklist_accessories" value="1"> {{ tr("Accessories complete") }}</label>
+      <label><input type="checkbox" name="training_done" value="1"> {{ tr("User training done") }}</label>
+    </div>
+    <div class="fld"><label>{{ tr("Note (required when it fails)") }}</label><input name="note" maxlength="1000"></div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Save acceptance") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if can('assets','edit') %}
+<section class="card">
+  <h2>{{ tr("Contracts & cover") }}</h2>
+    {% if cover %}
+    <ul>{% for c in cover %}<li><a href="{{ url_for('assets.contract_view', cid=c.id) }}">{{ c.contract_no }}</a> — {{ tr(c.kind) }} ({{ c.vendor_name }}, {{ tr('ends') }} {{ c.end_date|nice_date }})</li>{% endfor %}</ul>
+    {% else %}<p class="muted">{{ tr("No active contract covers this asset today.") }}</p>{% endif %}
+
+    <h2 style="margin-top:14px">{{ tr("PM plans") }}</h2>
+    {% if can('asset_pm','create') %}<p><a class="btn small" href="{{ url_for('assets.pm_plan_new', aid=a.id) }}">{{ tr("New plan") }}</a>
+    <a class="btn small" href="{{ url_for('assets.work_order_new', aid=a.id) }}">{{ tr("New repair work order") }}</a></p>{% endif %}
+    {% if plans %}
+    <div class="table-wrap"><table><thead><tr><th>{{ tr("Kind") }}</th><th>{{ tr("Interval (days)") }}</th><th>{{ tr("Last done") }}</th><th>{{ tr("Active") }}</th></tr></thead>
+    <tbody>{% for p in plans %}<tr><td>{{ tr(p.kind) }}</td><td>{{ p.interval_days }}</td><td>{{ p.last_done_at[:10] if p.last_done_at else '—' }}</td><td>{{ tr('Yes') if p.active else tr('No') }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">{{ tr("No PM plans.") }}</p>{% endif %}
+
+    <h2 style="margin-top:14px">{{ tr("Recent work orders") }}</h2>
+    {% if open_wos %}
+    <div class="table-wrap"><table><thead><tr><th>{{ tr("WO") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Due") }}</th></tr></thead>
+    <tbody>{% for w in open_wos %}<tr><td class="mono"><a href="{{ url_for('assets.work_order_view', wid=w.id) }}">{{ w.wo_no }}</a></td><td>{{ tr(w.kind) }}</td><td>{{ tr(w.status) }}</td><td>{{ w.due_date|nice_date if w.due_date else '—' }}</td></tr>{% endfor %}</tbody></table></div>
+    {% else %}<p class="muted">{{ tr("No work orders.") }}</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <h2>{{ tr("Move / transfer") }}</h2>
+  <form method="post" action="{{ url_for('assets.move', aid=a.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fgrid">
+      <div class="fld"><label>{{ tr("To department") }}</label><select name="to_department_id"><option value="">{{ tr("Select") }}</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
+      <div class="fld"><label>{{ tr("To location") }}</label><input name="to_location" maxlength="160"></div>
+      <div class="fld span2"><label>{{ tr("Reason") }}</label><input name="reason" maxlength="300"></div>
+    </div>
+    <p class="muted small">{{ tr("Current:") }} {{ a.department_name or '—' }} / {{ a.location or '—' }}</p>
+    <div class="form-actions"><button class="btn">{{ tr("Move asset") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if can('asset_recalls','create') and a.status not in ('Condemned','Disposed') %}
+<section class="card"><h2>{{ tr("Condemnation") }}</h2>
+{% if disposal_open %}<p class="muted">{{ tr("A condemnation request is waiting for the committee.") }}</p>{% else %}
+<form method="post" action="{{ url_for('assets.disposal_request', aid=a.id) }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Reason") }}</label><select name="reason">{% for r in disposal_reasons %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Replacement cost") }}</label><input name="replacement_cost" type="number" step="any" min="0"></div>
+  <div class="fld"><label>{{ tr("Quoted repair cost") }}</label><input name="quoted_repair" type="number" step="any" min="0"></div>
+  <div class="fld span2"><label>{{ tr("Why") }}</label><input name="note" maxlength="1000"></div>
+</div>
+<div class="form-actions"><button class="btn danger">{{ tr("Ask for condemnation") }}</button></div></form>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ tr("Acceptance history") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Inspector") }}</th><th>{{ tr("Electrical safety") }}</th><th>{{ tr("Training") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Note") }}</th></tr></thead>
+    <tbody>
+    {% for r in acceptances %}
+      <tr><td class="nowrap">{{ r.inspected_at[:16] }}</td><td>{{ r.inspector_name or '—' }}</td><td>{{ tr(r.electrical_safety) }}</td><td>{{ tr('Yes') if r.training_done else tr('No') }}</td><td>{{ status_badge(r.result) }}</td><td>{{ r.note or '' }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">{{ tr("No acceptance records yet.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2>{{ tr("Move history") }}</h2>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("From") }}</th><th>{{ tr("To") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("By") }}</th></tr></thead>
+    <tbody>
+    {% for m in moves %}
+      <tr><td class="nowrap">{{ m.moved_at[:16] }}</td><td>{{ m.from_dept or '—' }} / {{ m.from_location or '—' }}</td><td>{{ m.to_dept or '—' }} / {{ m.to_location or '—' }}</td><td>{{ m.reason or '' }}</td><td>{{ m.by_name or '—' }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">{{ tr("No moves recorded.") }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

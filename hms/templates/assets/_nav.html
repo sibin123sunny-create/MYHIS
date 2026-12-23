@@ -1,0 +1,10 @@
+<nav class="toolbar small">
+  {% if can('assets','view') %}<a href="{{ url_for('assets.index') }}">{{ tr("Assets") }}</a>{% endif %}
+  {% if can('asset_contracts','view') %}<a href="{{ url_for('assets.contracts') }}">{{ tr("Asset Contracts") }}</a>{% endif %}
+  {% if can('asset_pm','view') %}<a href="{{ url_for('assets.pm_plans') }}">{{ tr("PM plans") }}</a>
+  <a href="{{ url_for('assets.work_orders') }}">{{ tr("Work orders") }}</a>{% endif %}
+  {% if can('asset_recalls','view') %}<a href="{{ url_for('assets.recalls') }}">{{ tr("Recalls & disposal") }}</a>
+  <a href="{{ url_for('assets.depreciation') }}">{{ tr("Depreciation") }}</a>{% endif %}
+  {% if can('asset_reports','view') %}<a href="{{ url_for('assets.dashboard') }}">{{ tr("Dashboard") }}</a>
+  <a href="{{ url_for('assets.reports') }}">{{ tr("Reports") }}</a>{% endif %}
+</nav>

@@ -27,6 +27,8 @@
   {% if er_ack %}<a class="crit-alert er-alert" href="{{ url_for('adt.requests') }}" title="{{ tr("Admission requests from the ER that ADT hasn't acknowledged") }}">🚑 {{ tr("ER admissions to acknowledge: %(n)s", n=er_ack) }}</a>{% endif %}
   {% set ews_n, ews_url = ews_header() %}
   {% if ews_n %}<a class="crit-alert ews-alert" href="{{ ews_url }}" title="{{ tr("Early warning alerts (NEWS2 / sepsis screen) to acknowledge") }}">⚠ {{ tr("Early warnings: %(n)s", n=ews_n) }}</a>{% endif %}
+  {% set hd_n, hd_url = helpdesk_header() %}
+  {% if hd_n %}<a class="crit-alert" href="{{ hd_url }}" title="{{ tr("Critical / High service-desk tickets not yet assigned") }}">🛠 {{ tr("Tickets to assign: %(n)s", n=hd_n) }}</a>{% endif %}
   {% set rpm_n, rpm_url = rpm_header() %}
   {% if rpm_n %}<a class="crit-alert overdue" href="{{ rpm_url }}" title="{{ tr("Remote monitoring alerts not acknowledged in time") }}">📡 {{ tr("Monitoring alerts overdue: %(n)s", n=rpm_n) }}</a>{% endif %}
   {% set crit_n, crit_url, crit_over, crit_over_url = critical_header() %}
@@ -41,6 +43,8 @@
       <a href="{{ url_for('auth.account') }}">{{ tr("My account") }}</a>
       <a href="{{ url_for('incidents.report') }}">{{ tr("Report an incident") }}</a>
       <a href="{{ url_for('incidents.mine') }}">{{ tr("My incident reports") }}</a>
+      <a href="{{ url_for('helpdesk.new') }}">{{ tr("Raise a ticket (Biomedical / IT)") }}</a>
+      <a href="{{ url_for('helpdesk.mine') }}">{{ tr("My tickets") }}</a>
       <a href="{{ url_for('hr.my_leave') }}">{{ tr("My leave") }}</a>
       <a href="{{ url_for('hr.my_team') }}">{{ tr("My team") }}</a>
       <a href="{{ url_for('hrrec.my_interviews') }}">{{ tr("My interviews") }}</a>

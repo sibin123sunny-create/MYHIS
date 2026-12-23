@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("PM plans") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("PM plans") }}</h1><p class="muted">{{ tr("Preventive maintenance, calibration and electrical safety plans, with the checks and acceptance criteria of each.") }}</p></div>
+<div class="actions">{% if can('asset_pm','create') %}<a class="btn primary" href="{{ url_for('assets.pm_plan_new') }}">{{ tr("New plan") }}</a>
+<form method="post" action="{{ url_for('assets.generate_due_wos') }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">{{ tr("Open work orders for due plans") }}</button></form>{% endif %}</div></div>
+{% include "assets/_nav.html" %}
+<form method="get" class="toolbar">
+  <select name="kind" data-autosubmit><option value="">{{ tr("All kinds") }}</option>{% for k in kinds %}<option value="{{ k }}" {% if kind == k %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select>
+  <select name="state" data-autosubmit><option value="">{{ tr("Any state") }}</option>{% for s in ['Overdue','Due','OK'] %}<option value="{{ s }}" {% if state == s %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+</form>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Risk") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Every (days)") }}</th><th>{{ tr("Last done") }}</th><th>{{ tr("Due") }}</th><th>{{ tr("State") }}</th><th></th></tr></thead>
+<tbody>{% for r in rows %}{% set p = r.p %}
+<tr{% if r.state == 'Overdue' %} class="row-alert"{% endif %}><td><a href="{{ url_for('assets.view', aid=p.asset_id) }}">{{ p.asset_tag }}</a> – {{ p.asset_name }}</td>
+<td>{{ tr(p.risk_level) if p.risk_level else '—' }}</td><td>{{ tr(p.kind) }}</td><td>{{ p.interval_days }}</td>
+<td>{{ p.last_done_at[:10]|nice_date if p.last_done_at else '—' }}</td><td>{{ r.due|nice_date }}</td><td>{{ tr(r.state) }}</td>
+<td>{% if can('asset_pm','edit') %}<form method="post" action="{{ url_for('assets.pm_plan_toggle', pid=p.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Stop") if p.active else tr("Restart") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("No plans.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

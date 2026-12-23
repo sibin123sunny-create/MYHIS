@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Raise a ticket") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Raise a ticket") }}</h1>
+<p class="muted">{{ tr("Report a problem with medical equipment to Biomedical Engineering, or with a computer, printer, network, account or software to IT.") }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('helpdesk.mine') }}">{{ tr("My tickets") }}</a></div></div>
+<form method="get" class="toolbar">
+  <label>{{ tr("Send to") }}</label>
+  <select name="team" data-autosubmit>{% for t in teams %}<option value="{{ t }}" {% if team == t %}selected{% endif %}>{{ tr(t) }}</option>{% endfor %}</select>
+</form>
+<section class="card">
+<form method="post" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="team" value="{{ team }}">
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Asset (scan or pick the tag)") }}</label>
+      <select name="asset_id"><option value="">{{ tr("No asset / not on the register") }}</option>
+      {% for a in assets %}<option value="{{ a.id }}" {% if current.get('asset_id')|string == a.id|string %}selected{% endif %}>{{ a.asset_tag }} – {{ a.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Category") }}</label>
+      <select name="category" required><option value="">{{ tr("Select") }}</option>
+      {% for c in categories %}<option value="{{ c }}" {% if current.get('category') == c %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Priority") }}</label>
+      <select name="priority">{% for p in priorities %}<option value="{{ p }}" {% if (current.get('priority') or 'Medium') == p %}selected{% endif %}>{{ tr(p) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Location") }}</label><input name="location" maxlength="160" value="{{ current.get('location') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Contact phone") }}</label><input name="contact_phone" maxlength="20" inputmode="numeric" pattern="[0-9]*" value="{{ current.get('contact_phone') or '' }}"></div>
+    <div class="fld"><label>{{ tr("Attachment (photo or PDF)") }}</label><input type="file" name="attachment" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
+    <div class="fld span2"><label>{{ tr("What is wrong?") }}</label><textarea name="description" rows="3" maxlength="2000" required>{{ current.get('description') or '' }}</textarea></div>
+  </div>
+  {% if team == 'Biomedical' %}
+  <div class="checks">
+    <label><input type="checkbox" name="not_working" value="1"> {{ tr("The device is not working") }}</label>
+    <label><input type="checkbox" name="patient_safety" value="1"> {{ tr("A patient was harmed, or could have been") }}</label>
+  </div>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Harm to the patient") }}</label>
+      <select name="harm">{% for h in ['No harm','Mild','Moderate','Severe','Death'] %}<option value="{{ h }}">{{ tr(h) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Patient MRN (if a patient was involved)") }}</label><input name="mrn" maxlength="20" value="{{ current.get('mrn') or '' }}"></div>
+  </div>
+  <p class="muted small">{{ tr("A patient-safety report also opens a Quality incident and takes the device out of service until it is investigated.") }}</p>
+  {% endif %}
+  <div class="form-actions"><button class="btn primary">{{ tr("Send ticket") }}</button></div>
+</form>
+</section>
+{% endblock %}

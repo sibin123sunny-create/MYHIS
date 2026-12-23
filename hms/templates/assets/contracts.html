@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Asset Contracts") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Asset Contracts") }}</h1><p class="muted">{{ tr("Warranty, AMC, CMC, lease and software support contracts.") }}</p></div>
+<div class="actions">{% if can('asset_contracts','create') %}<a class="btn primary" href="{{ url_for('assets.contract_new') }}">{{ tr("New contract") }}</a>{% endif %}</div></div>
+{% include "assets/_nav.html" %}
+<form class="toolbar" method="get">
+  <select name="kind"><option value="">{{ tr("All kinds") }}</option>{% for k in kinds %}<option value="{{ k }}" {% if kind==k %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select>
+  <select name="status"><option value="">{{ tr("All statuses") }}</option>{% for s in ['Draft','Active','Expired','Terminated'] %}<option value="{{ s }}" {% if status==s %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+  <select name="ending"><option value="">{{ tr("Any end date") }}</option>{% for d in [30,60,90] %}<option value="{{ d }}" {% if ending==d %}selected{% endif %}>{{ tr("Ending in %(n)s days", n=d) }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("Show") }}</button>
+</form>
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Contract") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Start") }}</th><th>{{ tr("End") }}</th><th>{{ tr("Assets") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+<tbody>
+{% for c in rows %}
+{% set expired = c.status == 'Active' and c.end_date < today %}
+<tr>
+  <td class="mono"><a href="{{ url_for('assets.contract_view', cid=c.id) }}">{{ c.contract_no }}</a></td>
+  <td>{{ c.vendor_name }}</td><td>{{ tr(c.kind) }}</td><td>{{ c.start_date|nice_date }}</td><td>{{ c.end_date|nice_date }}</td>
+  <td>{{ c.item_count }}</td>
+  <td>{% if expired %}<span class="badge red">{{ tr("Expired") }}</span>{% else %}{{ tr(c.status) }}{% endif %}</td>
+  <td><a class="btn small" href="{{ url_for('assets.contract_view', cid=c.id) }}">{{ tr("Open") }}</a></td>
+</tr>
+{% else %}<tr><td colspan="8" class="muted">{{ tr("No contracts found.") }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

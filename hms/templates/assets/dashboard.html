@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Asset dashboard") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Asset dashboard") }}</h1></div><div class="actions"><a class="btn" href="{{ url_for('assets.reports') }}">{{ tr("Reports") }}</a></div></div>
+{% include "assets/_nav.html" %}
+<div class="stats">
+  <div class="stat"><div class="n">{{ f.pm_overdue }}</div><div class="l">{{ tr("PM overdue") }} · {{ tr("High risk: %(n)s", n=f.pm_overdue_high) }}</div></div>
+  <div class="stat"><div class="n">{{ f.pm_due }}</div><div class="l">{{ tr("PM due in 14 days") }}</div></div>
+  <div class="stat"><div class="n">{{ f.wo_open }}</div><div class="l">{{ tr("Open work orders") }}</div></div>
+  <div class="stat"><div class="n">{{ f.tickets_breached }}</div><div class="l">{{ tr("Tickets past their SLA") }}</div></div>
+  <div class="stat"><div class="n">{{ f.contracts_ending }}</div><div class="l">{{ tr("Contracts ending in 90 days") }}</div></div>
+  <div class="stat"><div class="n">{{ f.licences_ending }}</div><div class="l">{{ tr("Licences ending in 90 days") }}</div></div>
+  <div class="stat"><div class="n">{{ f.recalls_open }}</div><div class="l">{{ tr("Open recalls") }}</div></div>
+  <div class="stat"><div class="n">{{ f.no_backup }}</div><div class="l">{{ tr("Life-support devices without a back-up") }}</div></div>
+</div>
+<div class="grid">
+<section class="card"><h2>{{ tr("Assets by status") }}</h2><table>{% for r in f.by_status %}<tr><td>{{ tr(r.status) }}</td><td>{{ r.n }}</td></tr>{% else %}<tr><td class="muted">{{ tr("No assets.") }}</td></tr>{% endfor %}</table></section>
+<section class="card"><h2>{{ tr("Assets by class") }}</h2><table>{% for r in f.by_class %}<tr><td>{{ tr(r.asset_class) }}</td><td>{{ r.n }}</td></tr>{% else %}<tr><td class="muted">{{ tr("No assets.") }}</td></tr>{% endfor %}</table></section>
+<section class="card"><h2>{{ tr("Open tickets") }}</h2><table>{% for r in f.tickets %}<tr><td>{{ tr(r.team) }}</td><td>{{ tr(r.priority) }}</td><td>{{ r.n }}</td></tr>{% else %}<tr><td class="muted">{{ tr("No tickets.") }}</td></tr>{% endfor %}</table></section>
+</div>
+{% endblock %}

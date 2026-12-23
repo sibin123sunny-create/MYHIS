@@ -38,9 +38,11 @@ DEFAULT_RULES = {
     "cogs": "5100", "stock_adjust": "5110", "stock_opening": "3300", "petty_replenish": "1150",
     "salaries": "5200", "gosi_expense": "5200", "accrued_salaries": "2400", "employee_loans": "1250", "payroll_bank": "1150",
     "end_of_service": "5200",
+    "depreciation": "5400", "accum_depreciation": "1590", "fixed_assets": "1500", "asset_disposal": "5700",  # BIT-6
 }
 SOURCES = ["bill", "payment", "advance", "deposit", "card_settlement", "petty_fund", "petty_claim", "supplier_invoice",
-           "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan", "settlement"]
+           "supplier_payment", "stock_day", "payroll", "payroll_paid", "hr_loan", "settlement",
+           "asset_depreciation", "asset_disposal"]
 # stock movements that are not consumption: valued through the supplier invoice (GRN, returns) or moving inside stores
 STOCK_SKIP = ("GRN", "Purchase return", "Transfer out", "Transfer in")
 # cost of a movement excluding the purchase VAT (input VAT is posted from the supplier invoice); + = stock leaves
@@ -198,7 +200,30 @@ def _docs(db):
         "hr_loan": ("""SELECT id, status || '|' || amount AS fp, COALESCE(disbursed_on, date(created_at)) AS day, 'loan ' || id AS label, status, amount
                        FROM hr_loans""",
                     lambda r, rules: _two(rules, "employee_loans", "payroll_bank", r["amount"]) if r["status"] in ("Disbursed", "Settled") else {}),
+        # BIT-6: a monthly depreciation run; a disposed capitalised asset leaves the books (cost, accumulated
+        # depreciation, proceeds, and the gain / loss on the asset_disposal rule)
+        "asset_depreciation": ("""SELECT id, total_amount AS fp, date(period || '-01', '+1 month', '-1 day') AS day, 'depreciation ' || period AS label,
+                                         total_amount FROM asset_depreciation_runs""",
+                               lambda r, rules: _two(rules, "depreciation", "accum_depreciation", r["total_amount"])),
+        "asset_disposal": ("""SELECT d.id, d.status || '|' || COALESCE(d.disposal_value, 0) AS fp, COALESCE(d.disposal_date, date('now', 'localtime')) AS day,
+                                     'disposal ' || a.asset_tag AS label, d.status, COALESCE(d.disposal_value, 0) AS value, a.capitalised,
+                                     COALESCE(a.cost, 0) AS cost,
+                                     (SELECT COALESCE(SUM(amount), 0) FROM asset_depreciation_lines l WHERE l.asset_id = a.id) AS accumulated
+                              FROM asset_disposals d JOIN assets a ON a.id = d.asset_id""",
+                           lambda r, rules: _asset_disposal(rules, r)),
     }
+
+
+def _asset_disposal(rules, r):
+    if r["status"] != "Disposed" or not r["capitalised"] or r["cost"] <= 0:
+        return {}
+    t = {}
+    _add(t, _acc(rules, "accum_depreciation"), r["accumulated"])
+    if r["value"]:
+        _add(t, _acc(rules, "bank"), r["value"])
+    _add(t, _acc(rules, "fixed_assets"), -r["cost"])
+    _add(t, _acc(rules, "asset_disposal"), r["cost"] - r["accumulated"] - r["value"])   # + = loss, − = gain
+    return {k: v for k, v in t.items() if abs(v) > 0.004}
 
 
 def _merge(a, b):

@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ c.contract_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ c.contract_no }}</h1><p class="muted">{{ c.vendor_name }} · {{ tr(c.kind) }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.contracts') }}">{{ tr("Back") }}</a>
+{% if c.status=='Draft' and can('asset_contracts','edit') %}<a class="btn" href="{{ url_for('assets.contract_edit', cid=c.id) }}">{{ tr("Edit") }}</a>{% endif %}</div></div>
+{% if expired %}{% if items|selectattr('life_support')|list %}<div class="flash error">{{ tr("This contract has expired and covers a life-support device: renew it or arrange other cover.") }}</div>{% else %}<div class="flash warning">{{ tr("This contract has expired.") }}</div>{% endif %}{% endif %}
+{% if due_days is not none and due_days >=0 and due_days <= 90 %}<div class="flash warning">{{ tr("Contract ends in %(n)s days.", n=due_days) }}</div>{% endif %}
+<div class="grid">
+<section class="card"><h2>{{ tr("Contract") }}</h2><div class="kv">
+<div>{{ tr("Status") }}</div><div>{{ tr("Expired") if expired else tr(c.status) }}</div>
+<div>{{ tr("Period") }}</div><div>{{ c.start_date|nice_date }} → {{ c.end_date|nice_date }}</div>
+<div>{{ tr("Annual cost") }}</div><div>{{ '%.2f'|format(c.annual_cost) if c.annual_cost is not none else '—' }}</div>
+<div>{{ tr("PM visits") }}</div><div>{{ pm_done }} / {{ c.pm_visits_per_year if c.pm_visits_per_year is not none else '—' }}</div>
+<div>{{ tr("SLA") }}</div><div>{{ tr("Response") }} {{ c.response_hours if c.response_hours is not none else '—' }}h · {{ tr("Resolution") }} {{ c.resolution_hours if c.resolution_hours is not none else '—' }}h · {{ tr("Uptime") }} {{ c.uptime_pct if c.uptime_pct is not none else '—' }}%</div>
+<div>{{ tr("Approved by") }}</div><div>{{ c.approved_by_name or '—' }} {{ c.approved_at[:16] if c.approved_at else '' }}</div>
+</div>
+{% if c.status=='Draft' and can('asset_contracts','approve') %}
+<form method="post" action="{{ url_for('assets.contract_approve', cid=c.id) }}" class="actions" style="margin-top:10px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn primary">{{ tr("Approve & activate") }}</button></form>
+{% endif %}
+{% if c.status=='Active' and can('asset_contracts','approve') %}
+<form method="post" action="{{ url_for('assets.contract_terminate', cid=c.id) }}" class="form" style="margin-top:10px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><label>{{ tr("Termination reason") }}</label><input name="terminated_reason" maxlength="300"><button class="btn danger">{{ tr("Terminate") }}</button></form>
+{% endif %}
+</section>
+<section class="card"><h2>{{ tr("Covered assets") }}</h2>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Tag") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Class") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead><tbody>
+{% for i in items %}<tr><td class="mono"><a href="{{ url_for('assets.view', aid=i.asset_id) }}">{{ i.asset_tag }}</a></td><td>{{ i.name }}{% if i.life_support %} <span class="badge red">{{ tr("Life support") }}</span>{% endif %}</td><td>{{ tr(i.asset_class) }}</td><td>{{ tr(i.status) }}</td>
+<td>{% if can('asset_contracts','edit') %}<form method="post" action="{{ url_for('assets.contract_remove_asset', cid=c.id, item_id=i.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No covered assets.") }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if can('asset_contracts','edit') %}
+<form method="post" action="{{ url_for('assets.contract_add_asset', cid=c.id) }}" class="form" style="margin-top:10px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid"><div class="fld span2"><label>{{ tr("Add asset") }}</label><select name="asset_id"><option value="">{{ tr("Select") }}</option>{% for a in available_assets %}<option value="{{ a.id }}">{{ a.asset_tag }} — {{ a.name }} ({{ tr(a.asset_class) }})</option>{% endfor %}</select></div></div>
+<button class="btn">{{ tr("Add") }}</button></form>{% endif %}
+</section>
+</div>
+<section class="card"><h2>{{ tr("Vendor service visits") }}</h2>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Engineer") }}</th><th>{{ tr("Asset") }}</th><th>{{ tr("Work order") }}</th><th>{{ tr("Note") }}</th></tr></thead>
+<tbody>{% for v in visits %}<tr><td>{{ v.visit_date|nice_date }}</td><td>{{ v.engineer_name or '—' }}</td><td>{{ v.asset_tag or '—' }}</td><td>{{ v.wo_no or '—' }}</td><td>{{ v.report_note or '' }}{% if v.report_file %} <a href="{{ url_for('assets.visit_file', vid=v.id) }}" target="_blank" rel="opener">{{ tr("Report") }}</a>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No visits recorded.") }}</td></tr>{% endfor %}</tbody></table></div>
+{% if can('asset_contracts','edit') %}
+<form method="post" action="{{ url_for('assets.contract_visit', cid=c.id) }}" enctype="multipart/form-data" class="form" style="margin-top:10px"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Visit date") }}<b class="star">*</b></label><input type="date" name="visit_date" required></div>
+  <div class="fld"><label>{{ tr("Engineer") }}</label><input name="engineer_name" maxlength="120"></div>
+  <div class="fld"><label>{{ tr("Asset") }}</label><select name="asset_id"><option value="">{{ tr("Select") }}</option>{% for i in items %}<option value="{{ i.asset_id }}">{{ i.asset_tag }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Work order ID") }}</label><input type="number" name="work_order_id" min="1"></div>
+  <div class="fld span2"><label>{{ tr("Report note") }}</label><input name="report_note" maxlength="1000"></div>
+  <div class="fld span2"><label>{{ tr("Report file") }}</label><input type="file" name="report_file" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>
+</div>
+<button class="btn">{{ tr("Record visit") }}</button></form>{% endif %}
+</section>
+{% endblock %}

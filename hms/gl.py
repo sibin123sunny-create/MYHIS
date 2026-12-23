@@ -70,6 +70,7 @@ SEED_ACCOUNTS = [
     ("5400", "Depreciation", "الإهلاك", "Expense", "5000", 1),
     ("5500", "Expected credit losses", "الخسائر الائتمانية المتوقعة", "Expense", "5000", 1),
     ("5600", "Zakat", "الزكاة", "Expense", "5000", 1),
+    ("5700", "Loss / (gain) on disposal of assets", "خسائر / (أرباح) استبعاد الأصول", "Expense", "5000", 1),
 ]
 
 

@@ -1,0 +1,6 @@
+{% extends "print_base.html" %}
+{% block title %}{{ tr("Asset reports") }}{% endblock %}
+{% block subtitle %}{{ tr("Asset reports") }} {{ start|nice_date }} – {{ end|nice_date }}{% endblock %}
+{% block sheet %}
+{% include "assets/_report_body.html" %}
+{% endblock %}

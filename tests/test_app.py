@@ -20897,3 +20897,797 @@ def test_homecare_checkout_bag_missed_and_home_medication(client, app):
     with app.app_context():
         v2 = get_db().execute('SELECT status, missed_reason FROM hc_visits WHERE id = ?', (vid2,)).fetchone()
         assert (v2['status'], v2['missed_reason']) == ('Missed', 'Other: Road closed')
+
+
+# --- BIT-1 Biomedical, IT & Asset register (CBAHI FMS.25/26, NCA ECC 2-1) ---
+
+def _bit1_admin(app):
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+        for action in ('view', 'create', 'edit', 'approve', 'print'):
+            db.execute("INSERT OR IGNORE INTO user_privileges (user_id, menu, action) VALUES (?, 'assets', ?)",
+                       (uid, action))
+        dep = db.execute("SELECT id FROM departments WHERE name = 'Biomedical'").fetchone()
+        if not dep:
+            db.execute("INSERT INTO departments (name, active) VALUES ('Biomedical', 1)")
+            dep_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        else:
+            dep_id = dep[0]
+        vend = db.execute("SELECT id FROM vendors LIMIT 1").fetchone()
+        if not vend:
+            db.execute("INSERT INTO vendors (code, name, active) VALUES ('V-BIT', 'BIT Vendor', 1)")
+            vend_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        else:
+            vend_id = vend[0]
+        db.commit()
+        return uid, dep_id, vend_id
+
+
+def test_bit1_rule1_register_medical_it_facility_furniture(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={
+        "_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-VENT-01", "name": "ICU Ventilator",
+        "manufacturer": "AcmeMed", "model": "V200", "serial_no": "SN-100", "department_id": dep_id,
+        "location": "ICU Bay 1", "custodian_id": uid, "purchase_date": "2026-01-10", "cost": "85000",
+        "vendor_id": vend_id, "warranty_end": "2028-01-10", "capitalised": "1", "useful_life_years": "7",
+        "ownership": "Owned", "mdma_number": "MDMA-123", "udi_gtin": "(01)09504000059118",
+        "device_type": "Ventilator", "risk_function": "5", "risk_physical": "4", "risk_maintenance": "2",
+        "life_support": "1",
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    assert "registered. Acceptance is required" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT * FROM assets WHERE asset_tag = 'BM-VENT-01'").fetchone()
+        assert a and a["asset_class"] == "Medical equipment" and a["status"] == "Awaiting acceptance"
+        assert a["udi_gtin"] == "09504000059118" and a["life_support"] == 1
+        assert a["risk_level"] == "High" and a["capitalised"] == 1 and a["useful_life_years"] == 7
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Facility", "asset_tag": "bm-vent-01", "name": "Dup tag", "ownership": "Owned"}, follow_redirects=True)
+    assert "asset tag is already in use" in r.get_data(as_text=True).lower()
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={
+        "_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-VENT-02", "name": "Vent 2",
+        "manufacturer": "AcmeMed", "model": "V200", "serial_no": "SN-100", "ownership": "Owned",
+        "risk_function": "2", "risk_physical": "2", "risk_maintenance": "1",
+    }, follow_redirects=True)
+    assert "serial number is already registered" in r.get_data(as_text=True).lower()
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={
+        "_csrf": t, "asset_class": "IT hardware", "asset_tag": "IT-LAP-01", "name": "Radiology Laptop",
+        "manufacturer": "Dell", "model": "Latitude", "serial_no": "DL-1", "department_id": dep_id,
+        "custodian_id": uid, "ownership": "Owned", "it_kind": "Laptop", "hostname": "rad-lap-01",
+        "ip_address": "10.0.0.55", "mac_address": "AA:BB:CC:DD:EE:11", "os_version": "Windows 11",
+        "assigned_user_id": uid, "data_class": "Restricted", "holds_patient_data": "1",
+    }, follow_redirects=True)
+    assert r.status_code == 200
+    with app.app_context():
+        db = get_db()
+        it = db.execute("SELECT * FROM assets WHERE asset_tag = 'IT-LAP-01'").fetchone()
+        assert it["asset_class"] == "IT hardware" and it["hostname"] == "rad-lap-01"
+        assert it["ip_address"] == "10.0.0.55" and it["data_class"] == "Restricted" and it["holds_patient_data"] == 1
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Facility", "asset_tag": "FAC-GEN-01", "name": "Backup Generator", "manufacturer": "GenCo", "model": "G500", "serial_no": "G-1", "department_id": dep_id, "location": "Plant room", "ownership": "Owned", "cost": "120000", "warranty_end": "2029-01-01"}, follow_redirects=True)
+    assert r.status_code == 200
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Furniture & fittings", "asset_tag": "FUR-BED-01", "name": "Patient Bed", "ownership": "Owned", "location": "Ward A"}, follow_redirects=True)
+    assert r.status_code == 200
+    with app.app_context():
+        classes = {r["asset_class"] for r in get_db().execute("SELECT asset_class FROM assets").fetchall()}
+        assert {"Medical equipment", "IT hardware", "Facility", "Furniture & fittings"} <= classes
+
+
+def test_bit1_rule2_acceptance_gates_commissioning_electrical_safety_and_training(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    day = (date.today() - timedelta(days=1)).isoformat()      # tests compute their own dates
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={
+        "_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-DEF-01", "name": "Defibrillator",
+        "manufacturer": "AcmeMed", "model": "D1", "serial_no": "D-1", "department_id": dep_id,
+        "custodian_id": uid, "ownership": "Owned", "risk_function": "4", "risk_physical": "3", "risk_maintenance": "2",
+    })
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("SELECT id FROM assets WHERE asset_tag='BM-DEF-01'").fetchone()[0]
+        assert db.execute("SELECT status FROM assets WHERE id=?", (aid,)).fetchone()[0] == "Awaiting acceptance"
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={
+        "_csrf": t, "inspected_at": f"{day}T09:00", "electrical_safety": "Fail", "result": "Pass",
+        "checklist_physical": "1", "checklist_labels": "1", "checklist_power": "1", "checklist_accessories": "1",
+        "training_done": "1", "note": "Leakage current high",
+    }, follow_redirects=True)
+    assert "Acceptance failed" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT status, last_acceptance_result, last_electrical_safety_at FROM assets WHERE id=?", (aid,)).fetchone()
+        assert a["status"] == "Out of service" and a["last_acceptance_result"] == "Fail"
+        assert a["last_electrical_safety_at"] == day
+        acc = db.execute("SELECT * FROM asset_acceptances WHERE asset_id=? ORDER BY id DESC", (aid,)).fetchone()
+        assert acc["result"] == "Fail" and acc["electrical_safety"] == "Fail" and acc["training_done"] == 1
+        assert acc["inspected_by"] == uid and "Leakage current high" in (acc["note"] or "")
+    t = token(client, f"/assets/{aid}")
+    client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": f"{day}T10:00", "electrical_safety": "N/A", "result": "Pass"}, follow_redirects=True)
+    with app.app_context():
+        a = get_db().execute("SELECT status, last_acceptance_result FROM assets WHERE id=?", (aid,)).fetchone()
+        assert a["status"] == "Out of service" and a["last_acceptance_result"] == "Fail"
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": f"{day}T11:00", "electrical_safety": "Pass", "result": "Pass", "checklist_physical": "1", "checklist_labels": "1", "checklist_power": "1", "training_done": "1"}, follow_redirects=True)
+    assert "Write what failed in the note" in r.get_data(as_text=True)   # a line not ticked = a failure, which needs a note
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": f"{day}T11:00", "electrical_safety": "Pass", "result": "Pass", "checklist_physical": "1", "checklist_labels": "1", "checklist_power": "1", "checklist_accessories": "1", "training_done": "1"}, follow_redirects=True)
+    assert "Acceptance passed" in r.get_data(as_text=True)
+    with app.app_context():
+        a = get_db().execute("SELECT status, last_acceptance_result, last_electrical_safety_at FROM assets WHERE id=?", (aid,)).fetchone()
+        assert a["status"] == "In service" and a["last_acceptance_result"] == "Pass"
+        assert a["last_electrical_safety_at"] == day
+
+
+def test_bit1_rule3_location_move_transfer_history(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO departments (name, active) VALUES ('ICU', 1)")
+        dep2 = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        db.commit()
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Facility", "asset_tag": "FAC-PUMP-01", "name": "Water Pump", "department_id": dep_id, "location": "Basement", "ownership": "Owned"})
+    with app.app_context():
+        aid = get_db().execute("SELECT id FROM assets WHERE asset_tag='FAC-PUMP-01'").fetchone()[0]
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/move", data={"_csrf": t, "to_department_id": dep2, "to_location": "Roof", "reason": "Relocation"}, follow_redirects=True)
+    assert "Asset moved" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        a = db.execute("SELECT department_id, location FROM assets WHERE id=?", (aid,)).fetchone()
+        assert a["department_id"] == dep2 and a["location"] == "Roof"
+        mv = db.execute("SELECT * FROM asset_moves WHERE asset_id=?", (aid,)).fetchone()
+        assert mv["from_department_id"] == dep_id and mv["to_department_id"] == dep2
+        assert mv["from_location"] == "Basement" and mv["to_location"] == "Roof"
+        assert mv["reason"] == "Relocation" and mv["moved_by"] == uid
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/move", data={"_csrf": t, "to_location": ""}, follow_redirects=True)
+    assert "Choose a destination department or location" in r.get_data(as_text=True)
+
+
+def test_bit1_rule4_demo_loan_return_and_reportable(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    due = (date.today() + timedelta(days=10)).isoformat()
+    late = (date.today() - timedelta(days=1)).isoformat()
+    far = (date.today() + timedelta(days=60)).isoformat()
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-DEMO-01", "name": "Demo Scope", "ownership": "Demo", "risk_function": "2", "risk_physical": "2", "risk_maintenance": "1"}, follow_redirects=True)
+    assert "need a return date" in r.get_data(as_text=True)
+    for tag, own, ret in [("BM-DEMO-01", "Demo", due), ("BM-LOAN-01", "Loan", late), ("BM-LOAN-FAR", "Loan", far)]:
+        t = token(client, "/assets/new")
+        r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": tag, "name": tag, "ownership": own, "return_date": ret, "risk_function": "2", "risk_physical": "2", "risk_maintenance": "1"}, follow_redirects=True)
+        assert r.status_code == 200
+    with app.app_context():
+        db = get_db()
+        rows = db.execute("SELECT asset_tag FROM assets WHERE ownership IN ('Demo','Loan') AND return_date IS NOT NULL AND return_date <= ? ORDER BY asset_tag", ((date.today() + timedelta(days=30)).isoformat(),)).fetchall()
+        tags = [r["asset_tag"] for r in rows]
+        assert "BM-DEMO-01" in tags and "BM-LOAN-01" in tags
+        assert "BM-LOAN-FAR" not in tags
+
+
+def test_bit1_rule5_pm_safety_overdue_shown_on_tag_and_life_support_backup_flag(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-LIFE-01", "name": "Life Support Vent", "manufacturer": "AcmeMed", "model": "LS", "serial_no": "LS-1", "department_id": dep_id, "location": "ICU", "ownership": "Owned", "risk_function": "5", "risk_physical": "5", "risk_maintenance": "3", "life_support": "1"})
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("SELECT id FROM assets WHERE asset_tag='BM-LIFE-01'").fetchone()[0]
+        db.execute("UPDATE assets SET pm_due_date = ?, last_electrical_safety_at = ? WHERE id=?", ("2026-12-01", "2026-11-15", aid))
+        db.commit()
+    r = client.get(f"/assets/{aid}/tag")
+    assert r.status_code == 200
+    body = r.get_data(as_text=True)
+    assert "BM-LIFE-01" in body and "Life Support Vent" in body
+    assert "01 Dec 2026" in body
+    assert "15 Nov 2026" in body
+    assert "OUT OF SERVICE" in body
+    page = client.get(f"/assets/{aid}").get_data(as_text=True)
+    assert "Life-support device without a backup asset" in page
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-LIFE-BK", "name": "Backup Vent", "ownership": "Owned", "risk_function": "5", "risk_physical": "5", "risk_maintenance": "3"})
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("SELECT id FROM assets WHERE asset_tag='BM-LIFE-BK'").fetchone()[0]
+    t = token(client, f"/assets/{aid}/edit")
+    r = client.post(f"/assets/{aid}/edit", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-LIFE-01", "name": "Life Support Vent", "manufacturer": "AcmeMed", "model": "LS", "serial_no": "LS-1", "department_id": dep_id, "location": "ICU", "ownership": "Owned", "risk_function": "5", "risk_physical": "5", "risk_maintenance": "3", "life_support": "1", "backup_asset_id": bid}, follow_redirects=True)
+    assert r.status_code == 200
+    page = client.get(f"/assets/{aid}").get_data(as_text=True)
+    assert "Life-support device without a backup asset" not in page
+    assert "BM-LIFE-BK" in page
+
+
+def test_bit1_rule6_risk_score_determines_pm_class(client, app):
+    from hms.assets import compute_risk
+    assert compute_risk(5, 4, 3) == (12, "High")
+    assert compute_risk(3, 2, 1) == (6, "Medium")
+    assert compute_risk(2, 2, 1) == (5, "Low")
+    assert compute_risk(1, 1, 1) == (3, "Low")
+    assert compute_risk(None, 2, 1) == (None, None)
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-RISK-01", "name": "Infusion Pump", "ownership": "Owned", "risk_function": "3", "risk_physical": "2", "risk_maintenance": "1"})
+    with app.app_context():
+        a = get_db().execute("SELECT risk_function,risk_physical,risk_maintenance,risk_level FROM assets WHERE asset_tag='BM-RISK-01'").fetchone()
+        assert (a["risk_function"], a["risk_physical"], a["risk_maintenance"], a["risk_level"]) == (3, 2, 1, "Medium")
+
+
+def test_bit1_rule7_it_custodian_data_class_hostname_unique_and_sensitive_requires_custodian(client, app):
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "IT hardware", "asset_tag": "IT-SRV-01", "name": "HIS Server", "ownership": "Owned", "it_kind": "Server", "hostname": "his-srv-01", "data_class": "Secret", "holds_patient_data": "1"}, follow_redirects=True)
+    assert "need an assigned custodian" in r.get_data(as_text=True).lower()
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "IT hardware", "asset_tag": "IT-SRV-01", "name": "HIS Server", "ownership": "Owned", "it_kind": "Server", "hostname": "his-srv-01", "ip_address": "10.0.0.10", "mac_address": "0011.2233.4455", "os_version": "Ubuntu 24.04", "custodian_id": uid, "assigned_user_id": uid, "data_class": "Secret", "holds_patient_data": "1"}, follow_redirects=True)
+    assert r.status_code == 200
+    with app.app_context():
+        a = get_db().execute("SELECT * FROM assets WHERE asset_tag='IT-SRV-01'").fetchone()
+        assert a["custodian_id"] == uid and a["data_class"] == "Secret" and a["holds_patient_data"] == 1
+        assert a["hostname"] == "his-srv-01" and a["mac_address"] == "0011.2233.4455"
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "IT hardware", "asset_tag": "IT-SRV-02", "name": "HIS Server 2", "ownership": "Owned", "hostname": "HIS-SRV-01", "custodian_id": uid, "data_class": "Restricted"}, follow_redirects=True)
+    assert "hostname is already in use" in r.get_data(as_text=True).lower()
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "IT hardware", "asset_tag": "IT-BAD-01", "name": "Bad net", "ownership": "Owned", "hostname": "bad-01", "ip_address": "999.1.1.1", "mac_address": "ZZZZ", "custodian_id": uid, "data_class": "Restricted"}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "valid IP address" in body and "valid MAC address" in body
+
+
+def test_bit1_review_acceptance_gate_risk_backup_lists_and_csv(client, app):
+    """Claude Code review of BIT-1: acceptance needs every checklist line and (medical) training, can't re-open an
+    asset already in service, no future time, a failure needs a note; medical equipment needs risk scores; the
+    back-up must be usable medical equipment; warranty / no-back-up lists and a formula-safe CSV."""
+    login(client)
+    uid, dep_id, vend_id = _bit1_admin(app)
+    now = datetime.now()
+    ok_checks = {"checklist_physical": "1", "checklist_labels": "1", "checklist_power": "1", "checklist_accessories": "1"}
+    t = token(client, "/assets/new")
+    r = client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-NORISK",
+                                         "name": "No risk", "ownership": "Owned"}, follow_redirects=True)
+    assert "needs the three risk scores" in r.get_data(as_text=True)
+    soon = (date.today() + timedelta(days=20)).isoformat()
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-MON-01",
+                                     "name": "=cmd|' /C calc'!A0", "ownership": "Owned", "warranty_end": soon,
+                                     "risk_function": "5", "risk_physical": "4", "risk_maintenance": "2",
+                                     "life_support": "1"})
+    t = token(client, "/assets/new")
+    client.post("/assets/new", data={"_csrf": t, "asset_class": "Furniture & fittings", "asset_tag": "FUR-CH-01",
+                                     "name": "Chair", "ownership": "Owned"})
+    with app.app_context():
+        db = get_db()
+        aid = db.execute("SELECT id FROM assets WHERE asset_tag = 'BM-MON-01'").fetchone()[0]
+        fid = db.execute("SELECT id FROM assets WHERE asset_tag = 'FUR-CH-01'").fetchone()[0]
+    stamp = now.strftime("%Y-%m-%dT%H:%M")
+    # medical without training fails (note required for a failure)
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": stamp, "electrical_safety": "Pass",
+                                                   **ok_checks}, follow_redirects=True)
+    assert "Write what failed in the note" in r.get_data(as_text=True)
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": stamp, "electrical_safety": "Pass",
+                                                   "note": "No training yet", **ok_checks}, follow_redirects=True)
+    assert "Acceptance failed" in r.get_data(as_text=True)
+    future = (now + timedelta(days=2)).strftime("%Y-%m-%dT%H:%M")
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": future, "electrical_safety": "Pass",
+                                                   "training_done": "1", **ok_checks}, follow_redirects=True)
+    assert "can&#39;t be in the future" in r.get_data(as_text=True)
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": stamp, "electrical_safety": "Pass",
+                                                   "training_done": "1", **ok_checks}, follow_redirects=True)
+    assert "Acceptance passed" in r.get_data(as_text=True)
+    # an asset already in service can't be "accepted" again (the form is gone and the route refuses)
+    assert "Save acceptance" not in client.get(f"/assets/{aid}").get_data(as_text=True)
+    t = token(client, f"/assets/{aid}")
+    r = client.post(f"/assets/{aid}/accept", data={"_csrf": t, "inspected_at": stamp, "electrical_safety": "Pass",
+                                                   "training_done": "1", **ok_checks}, follow_redirects=True)
+    assert "Only an asset awaiting acceptance" in r.get_data(as_text=True)
+    # non-medical: electrical N/A and no training is fine once every line is ticked
+    t = token(client, f"/assets/{fid}")
+    r = client.post(f"/assets/{fid}/accept", data={"_csrf": t, "inspected_at": stamp, "electrical_safety": "N/A",
+                                                   **ok_checks}, follow_redirects=True)
+    assert "Acceptance passed" in r.get_data(as_text=True)
+    # back-up must be medical equipment
+    t = token(client, f"/assets/{aid}/edit")
+    r = client.post(f"/assets/{aid}/edit", data={"_csrf": t, "asset_class": "Medical equipment", "asset_tag": "BM-MON-01",
+                                                 "name": "Monitor", "ownership": "Owned", "risk_function": "5",
+                                                 "risk_physical": "4", "risk_maintenance": "2", "life_support": "1",
+                                                 "backup_asset_id": fid}, follow_redirects=True)
+    assert "backup must be another medical device" in r.get_data(as_text=True)
+    # lists
+    page = client.get("/assets/?warranty_days=60").get_data(as_text=True)
+    assert "BM-MON-01" in page and "FUR-CH-01" not in page
+    page = client.get("/assets/?no_backup=1").get_data(as_text=True)
+    assert "BM-MON-01" in page and "FUR-CH-01" not in page
+    csv_text = client.get("/assets/export.csv").get_data(as_text=True)
+    assert "'=cmd" in csv_text
+    with app.app_context():
+        assert get_db().execute("SELECT 1 FROM audit_log WHERE action = 'export' AND entity = 'asset'").fetchone()
+
+
+# --- BIT-2 … BIT-7 (Claude Code review rebuild of OpenCode's draft; one assertion block per plan rule) ---
+import io  # noqa: E402
+
+BIT_ALL = ["assets:view", "assets:create", "assets:edit", "assets:approve", "assets:print",
+           "asset_contracts:view", "asset_contracts:create", "asset_contracts:edit", "asset_contracts:approve",
+           "asset_pm:view", "asset_pm:create", "asset_pm:edit", "asset_pm:print",
+           "asset_recalls:view", "asset_recalls:create", "asset_recalls:edit", "asset_recalls:approve",
+           "sw_licences:view", "sw_licences:create", "sw_licences:edit", "sw_licences:approve",
+           "asset_reports:view", "asset_reports:print", "helpdesk_biomed:view", "helpdesk_biomed:edit"]
+PDF_BYTES = b"%PDF-1.4\n%test certificate\n"
+
+
+def _bit_grant(app, username, privs):
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+        for p in privs:
+            menu, action = p.split(":")
+            db.execute("INSERT OR IGNORE INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)", (uid, menu, action))
+        db.commit()
+        return uid
+
+
+def _bit_asset(app, tag, cls="Medical equipment", status="In service", **extra):
+    """An accepted asset straight in the database (BIT-1 acceptance is tested on its own)."""
+    with app.app_context():
+        db = get_db()
+        cols = {"asset_no": "AST" + tag, "asset_tag": tag, "name": tag + " device", "asset_class": cls, "status": status,
+                "last_acceptance_result": "Pass", "manufacturer": "AcmeMed", "model": "M1", **extra}
+        aid = db.execute(f"INSERT INTO assets ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})", list(cols.values())).lastrowid
+        db.commit()
+        return aid
+
+
+def _bit_vendor(app):
+    with app.app_context():
+        db = get_db()
+        v = db.execute("SELECT id FROM vendors LIMIT 1").fetchone()
+        if v:
+            return v[0]
+        vid = db.execute("INSERT INTO vendors (code, name, active) VALUES ('V-BIT2', 'Med Vendor', 1)").lastrowid
+        db.commit()
+        return vid
+
+
+def test_bit2_contracts_approval_overlap_visits_and_expiry(client, app):
+    login(client)
+    _bit_grant(app, "admin", BIT_ALL)
+    vid = _bit_vendor(app)
+    aid = _bit_asset(app, "VENT-C1", life_support=1)
+    today = date.today()
+    t = token(client, "/assets/contracts/new")
+    r = client.post("/assets/contracts/new", data={"_csrf": t, "vendor_id": vid, "kind": "AMC", "start_date": today.isoformat(),
+                                                  "end_date": (today - timedelta(days=1)).isoformat()}, follow_redirects=True)
+    assert "End date must be after start date" in r.get_data(as_text=True)                 # rule 1: end > start
+    client.post("/assets/contracts/new", data={"_csrf": t, "vendor_id": vid, "kind": "AMC", "start_date": today.isoformat(),
+                                              "end_date": (today + timedelta(days=40)).isoformat(), "pm_visits_per_year": "2",
+                                              "response_hours": "4", "resolution_hours": "24"})
+    with app.app_context():
+        cid = get_db().execute("SELECT id FROM asset_contracts ORDER BY id DESC").fetchone()[0]
+    t = token(client, f"/assets/contracts/{cid}")
+    r = client.post(f"/assets/contracts/{cid}/approve", data={"_csrf": t}, follow_redirects=True)
+    assert "creator cannot approve" in r.get_data(as_text=True)                            # rule 1: another user approves
+    r = client.post(f"/assets/contracts/{cid}/visit", data={"_csrf": t, "visit_date": today.isoformat()}, follow_redirects=True)
+    assert "only on an active contract" in r.get_data(as_text=True)
+    client.post(f"/assets/contracts/{cid}/add-asset", data={"_csrf": t, "asset_id": aid})
+    make_user(client, app, "bitapprover", ["asset_contracts:view", "asset_contracts:approve", "asset_contracts:edit"])
+    relogin(client, "bitapprover")
+    t = token(client, f"/assets/contracts/{cid}")
+    r = client.post(f"/assets/contracts/{cid}/approve", data={"_csrf": t}, follow_redirects=True)
+    assert "approved and active" in r.get_data(as_text=True)
+    # rule 5: vendor visit with a report – the file is checked by its content
+    r = client.post(f"/assets/contracts/{cid}/visit", data={"_csrf": t, "visit_date": today.isoformat(), "engineer_name": "Eng A",
+                                                          "report_file": (io.BytesIO(b"not a pdf"), "report.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "doesn&#39;t match its type" in r.get_data(as_text=True)
+    r = client.post(f"/assets/contracts/{cid}/visit", data={"_csrf": t, "visit_date": today.isoformat(), "engineer_name": "Eng A",
+                                                          "report_file": (io.BytesIO(PDF_BYTES), "report.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    page = r.get_data(as_text=True)
+    assert "Vendor visit recorded" in page and "1 / 2" in page
+    with app.app_context():
+        vvid = get_db().execute("SELECT id FROM asset_vendor_visits").fetchone()[0]
+    assert client.get(f"/assets/contracts/visit/{vvid}/file").status_code == 200
+    # rule 2: one active contract of each kind per asset (overlap refused)
+    relogin(client, "admin", "admin-pass-123")
+    t = token(client, "/assets/contracts/new")
+    client.post("/assets/contracts/new", data={"_csrf": t, "vendor_id": vid, "kind": "AMC", "start_date": (today + timedelta(days=10)).isoformat(),
+                                              "end_date": (today + timedelta(days=400)).isoformat()})
+    with app.app_context():
+        cid2 = get_db().execute("SELECT id FROM asset_contracts ORDER BY id DESC").fetchone()[0]
+    t = token(client, f"/assets/contracts/{cid2}")
+    r = client.post(f"/assets/contracts/{cid2}/add-asset", data={"_csrf": t, "asset_id": aid}, follow_redirects=True)
+    assert "overlapping AMC contract" in r.get_data(as_text=True)
+    # rule 3: the asset page shows its cover today; rule 4: ending within 60 days is listed
+    assert "No active contract covers this asset today" not in client.get(f"/assets/{aid}").get_data(as_text=True)
+    with app.app_context():
+        cno = get_db().execute("SELECT contract_no FROM asset_contracts WHERE id = ?", (cid,)).fetchone()[0]
+    assert cno in client.get("/assets/contracts?ending=60").get_data(as_text=True)
+    # rule 4: an expired contract on a life-support device is flagged
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE asset_contracts SET start_date = ?, end_date = ? WHERE id = ?",
+                   ((today - timedelta(days=400)).isoformat(), (today - timedelta(days=1)).isoformat(), cid))
+        db.commit()
+    assert "covers a life-support device" in client.get(f"/assets/contracts/{cid}").get_data(as_text=True)
+
+
+def test_bit3_pm_plan_work_orders_failure_calibration_and_parts(client, app):
+    login(client)
+    _bit_grant(app, "admin", BIT_ALL)
+    aid = _bit_asset(app, "PUMP-P1", risk_level="High")
+    meter = _bit_asset(app, "ANALYZER-1", test_equipment=1, model="T9")
+    t = token(client, "/assets/pm-plans/new")
+    r = client.post("/assets/pm-plans/new", data={"_csrf": t, "asset_id": aid, "kind": "Preventive maintenance", "interval_days": "180",
+                                                  "checklist": "Flow accuracy"}, follow_redirects=True)
+    assert "acceptance criteria" in r.get_data(as_text=True)                               # rule 1: criteria per check
+    client.post("/assets/pm-plans/new", data={"_csrf": t, "asset_id": aid, "kind": "Preventive maintenance", "interval_days": "180",
+                                             "checklist": "Flow accuracy | within 5 %\nAlarm test | alarm sounds"})
+    client.post("/assets/pm-plans/new", data={"_csrf": t, "asset_id": aid, "kind": "Calibration", "interval_days": "365",
+                                             "checklist": "Pressure | within 2 mmHg"})
+    # rule 2: due detection is computed; a plan never done is due today
+    assert "PUMP-P1" in client.get("/assets/pm-plans?state=Due").get_data(as_text=True)
+    t = token(client, "/assets/work-orders")
+    r = client.post("/assets/work-orders/generate-due", data={"_csrf": t}, follow_redirects=True)
+    assert "work order(s) opened" in r.get_data(as_text=True)
+    client.post("/assets/work-orders/generate-due", data={"_csrf": t})                     # one open per plan
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM asset_work_orders WHERE asset_id = ?", (aid,)).fetchone()[0] == 2
+        pm = db.execute("SELECT id FROM asset_work_orders WHERE asset_id = ? AND kind = 'Preventive'", (aid,)).fetchone()[0]
+        cal = db.execute("SELECT id FROM asset_work_orders WHERE asset_id = ? AND kind = 'Calibration'", (aid,)).fetchone()[0]
+        lines = [r[0] for r in db.execute("SELECT id FROM asset_wo_lines WHERE work_order_id = ? ORDER BY sort", (pm,))]
+        uid = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    t = token(client, f"/assets/work-orders/{pm}")
+    client.post(f"/assets/work-orders/{pm}/start", data={"_csrf": t, "assigned_to": uid})
+    r = client.post(f"/assets/work-orders/{pm}/complete", data={"_csrf": t, "note": "PM done", f"line_result_{lines[0]}": "Pass"},
+                    follow_redirects=True)
+    assert "for every check" in r.get_data(as_text=True)
+    # rule 3: any Fail → work order fails, asset out of service, corrective work order opens
+    r = client.post(f"/assets/work-orders/{pm}/complete", data={"_csrf": t, "note": "Alarm silent", f"line_result_{lines[0]}": "Pass",
+                                                              f"line_result_{lines[1]}": "Fail"}, follow_redirects=True)
+    assert "the asset is out of service and repair work order" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM assets WHERE id = ?", (aid,)).fetchone()[0] == "Out of service"
+        corr = db.execute("SELECT id FROM asset_work_orders WHERE asset_id = ? AND kind = 'Corrective'", (aid,)).fetchone()[0]
+        assert db.execute("SELECT last_done_at FROM asset_pm_plans WHERE kind = 'Preventive maintenance' AND asset_id = ?",
+                          (aid,)).fetchone()[0] is None
+        # rule 5: parts from the Biomedical sub-store, first expiry first, at batch cost
+        sid = db.execute("INSERT INTO inv_stores (name, store_type, is_biomed) VALUES ('Biomed Store', 'Sub', 1)").lastrowid
+        iid = db.execute("INSERT INTO drug_items (code, brand_name, item_type) VALUES ('SP-ALARM', 'Alarm board', 'Consumable')").lastrowid
+        from hms.inventory import stock_in
+        stock_in(db, sid, iid, 2, "Stock entry", batch_no="B1", expiry=(date.today() + timedelta(days=900)).isoformat(), cost=150)
+        db.commit()
+    t = token(client, f"/assets/work-orders/{corr}")
+    client.post(f"/assets/work-orders/{corr}/start", data={"_csrf": t, "assigned_to": uid})
+    r = client.post(f"/assets/work-orders/{corr}/issue-part", data={"_csrf": t, "store_id": sid, "item_code": "SP-ALARM", "qty": "5"},
+                    follow_redirects=True)
+    assert "enough of that item" in r.get_data(as_text=True)
+    client.post(f"/assets/work-orders/{corr}/issue-part", data={"_csrf": t, "store_id": sid, "item_code": "SP-ALARM", "qty": "1"})
+    r = client.post(f"/assets/work-orders/{corr}/complete", data={"_csrf": t, "note": "Board replaced", "result": "Pass",
+                                                                "labour_hours": "2", "labour_rate": "100"}, follow_redirects=True)
+    assert "passed" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        w = db.execute("SELECT parts_cost, labour_hours, labour_rate FROM asset_work_orders WHERE id = ?", (corr,)).fetchone()
+        assert w["parts_cost"] == 150 and w["labour_hours"] * w["labour_rate"] == 200
+        assert db.execute("SELECT status FROM assets WHERE id = ?", (aid,)).fetchone()[0] == "In service"
+        assert db.execute("SELECT SUM(qty) FROM stock_moves WHERE kind = 'Asset repair'").fetchone()[0] == -1
+    # rule 4: calibration needs test equipment with its own valid calibration and a certificate
+    t = token(client, f"/assets/work-orders/{cal}")
+    client.post(f"/assets/work-orders/{cal}/start", data={"_csrf": t, "assigned_to": uid})
+    with app.app_context():
+        cl = get_db().execute("SELECT id FROM asset_wo_lines WHERE work_order_id = ?", (cal,)).fetchone()[0]
+    data = {"_csrf": t, "note": "Calibrated", f"line_result_{cl}": "Pass", "test_equipment_asset_id": meter}
+    r = client.post(f"/assets/work-orders/{cal}/complete", data=data, follow_redirects=True)
+    assert "own calibration is overdue or not recorded" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("""INSERT INTO asset_pm_plans (asset_id, kind, interval_days, checklist, last_done_at)
+                      VALUES (?, 'Calibration', 365, '[]', ?)""", (meter, (date.today() - timedelta(days=30)).isoformat()))
+        db.commit()
+    r = client.post(f"/assets/work-orders/{cal}/complete", data=data, follow_redirects=True)
+    assert "Upload the calibration certificate" in r.get_data(as_text=True)
+    r = client.post(f"/assets/work-orders/{cal}/complete", data={**data, "certificate": (io.BytesIO(PDF_BYTES), "cert.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "passed" in r.get_data(as_text=True)
+    with app.app_context():
+        a = get_db().execute("SELECT last_calibration_at, last_calibration_result, pm_due_date FROM assets WHERE id = ?", (aid,)).fetchone()
+        assert a["last_calibration_result"] == "Pass" and a["last_calibration_at"] == date.today().isoformat()
+        assert a["pm_due_date"] == date.today().isoformat()     # the failed PM plan is still due today (tag date)
+    assert client.get(f"/assets/work-orders/{cal}/certificate").status_code == 200
+    # rule 6: PM compliance on the reports (failed PM + passed calibration, both due today = 1 of 2 on time)
+    page = client.get(f"/assets/reports?start={date.today().isoformat()}&end={date.today().isoformat()}").get_data(as_text=True)
+    assert "1 / 2" in page
+
+
+def test_bit4_service_desk_any_user_team_queue_sla_and_patient_safety(client, app):
+    login(client)
+    vent = _bit_asset(app, "VENT-H1", life_support=1, location="ICU-3")
+    monitor = _bit_asset(app, "MON-H1")
+    make_user(client, app, "bitnurse", ["fo_dashboard:view"])                   # no service-desk menu
+    make_user(client, app, "bitbiomed", ["helpdesk_biomed:view", "helpdesk_biomed:edit", "asset_pm:view", "asset_pm:edit"])
+    make_user(client, app, "bitit", ["helpdesk_it:view", "helpdesk_it:edit"])
+    relogin(client, "bitnurse")
+    # rule 1: any signed-in user raises a ticket; categories from the team's list
+    t = token(client, "/helpdesk/new?team=Biomedical")
+    r = client.post("/helpdesk/new", data={"_csrf": t, "team": "Biomedical", "asset_id": vent, "category": "Not working",
+                                           "description": "No power", "priority": "Low", "contact_phone": "05AB"}, follow_redirects=True)
+    assert "Enter the contact phone in digits" in r.get_data(as_text=True)
+    r = client.post("/helpdesk/new", data={"_csrf": t, "team": "Biomedical", "asset_id": vent, "category": "Not working",
+                                           "description": "No power", "priority": "Low", "not_working": "1",
+                                           "attachment": (io.BytesIO(PDF_BYTES), "photo.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "sent to Biomedical" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        tk = db.execute("SELECT * FROM helpdesk_tickets ORDER BY id DESC").fetchone()
+        assert tk["priority"] == "Critical"                       # rule 2: life-support device not working = Critical
+        assert tk["work_order_id"]                                # rule 5: a Biomedical ticket on an asset opens a repair
+        assert db.execute("SELECT kind FROM asset_work_orders WHERE id = ?", (tk["work_order_id"],)).fetchone()[0] == "Corrective"
+    tid = tk["id"]
+    assert tk["ticket_no"] in client.get("/helpdesk/mine").get_data(as_text=True)
+    assert client.get(f"/helpdesk/{tid}/attachment").status_code == 200
+    assert client.get("/helpdesk/biomedical").status_code == 403            # the queue is the team's
+    t = token(client, "/helpdesk/new?team=IT")
+    client.post("/helpdesk/new", data={"_csrf": t, "team": "IT", "category": "Printer", "description": "Paper jam", "priority": "Medium"})
+    with app.app_context():
+        it_tid = get_db().execute("SELECT id FROM helpdesk_tickets WHERE team = 'IT'").fetchone()[0]
+    # rule 7: the biomedical team sees the badge and works the ticket; IT staff can't
+    relogin(client, "bitit")
+    assert client.get(f"/helpdesk/{tid}").status_code == 403
+    relogin(client, "bitbiomed")
+    home = client.get("/helpdesk/biomedical").get_data(as_text=True)
+    assert "Tickets to assign: 1" in home and tk["ticket_no"] in home
+    with app.app_context():
+        bio_uid = get_db().execute("SELECT id FROM users WHERE username = 'bitbiomed'").fetchone()[0]
+    t = token(client, f"/helpdesk/{tid}")
+    client.post(f"/helpdesk/{tid}/assign", data={"_csrf": t, "assigned_to": bio_uid})
+    client.post(f"/helpdesk/{tid}/status", data={"_csrf": t, "action": "start"})
+    client.post(f"/helpdesk/{tid}/comment", data={"_csrf": t, "body": "Vendor part on order", "internal": "1"})
+    # rule 6: on hold for a vendor pauses the SLA clock
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE helpdesk_tickets SET created_at = datetime('now', 'localtime', '-6 hours') WHERE id = ?", (tid,))
+        db.commit()
+    client.post(f"/helpdesk/{tid}/status", data={"_csrf": t, "action": "hold", "hold_reason": "Vendor"})
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE helpdesk_tickets SET last_hold_at = datetime('now', 'localtime', '-5 hours') WHERE id = ?", (tid,))
+        db.commit()
+        from hms.helpdesk import sla_state
+        state = sla_state(db, db.execute("SELECT * FROM helpdesk_tickets WHERE id = ?", (tid,)).fetchone())
+        assert not state["resolution_breached"]                  # 6 h old, 4 h target, but 5 h paused
+    client.post(f"/helpdesk/{tid}/status", data={"_csrf": t, "action": "start"})
+    r = client.post(f"/helpdesk/{tid}/status", data={"_csrf": t, "action": "resolve", "resolution": "Fuse", "root_cause": "Wear / age"},
+                    follow_redirects=True)
+    assert "Complete the work order first" in r.get_data(as_text=True)
+    wid = tk["work_order_id"]
+    t2 = token(client, f"/assets/work-orders/{wid}")
+    client.post(f"/assets/work-orders/{wid}/start", data={"_csrf": t2, "assigned_to": bio_uid})
+    client.post(f"/assets/work-orders/{wid}/complete", data={"_csrf": t2, "note": "Fuse replaced", "result": "Pass"})
+    r = client.post(f"/helpdesk/{tid}/status", data={"_csrf": t, "action": "resolve", "resolution": "Fuse", "root_cause": "Wear / age"},
+                    follow_redirects=True)
+    assert "Ticket updated" in r.get_data(as_text=True)
+    # rule 4 / 7: the requester sees the fix (not internal notes) and confirms it
+    relogin(client, "bitnurse")
+    page = client.get(f"/helpdesk/{tid}").get_data(as_text=True)
+    assert "Vendor part on order" not in page and "Is it fixed?" in page
+    t = token(client, f"/helpdesk/{tid}")
+    client.post(f"/helpdesk/{tid}/confirm", data={"_csrf": t, "action": "close"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM helpdesk_tickets WHERE id = ?", (tid,)).fetchone()[0] == "Closed"
+    # rule 4: cancel only before work starts; automatic close 3 days after resolution
+    t = token(client, f"/helpdesk/{it_tid}")
+    r = client.post(f"/helpdesk/{it_tid}/cancel", data={"_csrf": t}, follow_redirects=True)
+    assert "Ticket cancelled" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        old = db.execute("""INSERT INTO helpdesk_tickets (ticket_no, team, category, description, priority, status, requester_id, resolved_at)
+                            SELECT 'HDOLD1', 'IT', 'Printer', 'old', 'Low', 'Resolved', id, datetime('now', 'localtime', '-4 days')
+                            FROM users WHERE username = 'bitnurse'""").lastrowid
+        db.commit()
+    client.get("/helpdesk/mine")
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM helpdesk_tickets WHERE id = ?", (old,)).fetchone()[0] == "Closed"
+    # rule 3: patient-safety report → Quality incident, device quarantined, NCMDR reference before closing
+    t = token(client, "/helpdesk/new")
+    r = client.post("/helpdesk/new", data={"_csrf": t, "team": "Biomedical", "asset_id": monitor, "category": "Error / alarm",
+                                           "description": "Wrong reading", "priority": "Low", "patient_safety": "1", "harm": "Mild"},
+                    follow_redirects=True)
+    assert "sent to Biomedical" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        ps = db.execute("SELECT * FROM helpdesk_tickets WHERE patient_safety = 1").fetchone()
+        assert ps["priority"] == "Critical" and ps["incident_id"]
+        inc = db.execute("SELECT * FROM incidents WHERE id = ?", (ps["incident_id"],)).fetchone()
+        assert inc["category"] == "Equipment / device" and inc["harm"] == "Mild"
+        assert db.execute("SELECT status FROM assets WHERE id = ?", (monitor,)).fetchone()[0] == "Out of service"
+    relogin(client, "bitbiomed")
+    pid, pwid = ps["id"], ps["work_order_id"]
+    t2 = token(client, f"/assets/work-orders/{pwid}")
+    client.post(f"/assets/work-orders/{pwid}/start", data={"_csrf": t2, "assigned_to": bio_uid})
+    r = client.post(f"/assets/work-orders/{pwid}/complete", data={"_csrf": t2, "note": "Fixed", "result": "Pass"}, follow_redirects=True)
+    assert "quarantined for a patient-safety investigation" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE incidents SET status = 'Closed' WHERE id = ?", (ps["incident_id"],))
+        db.commit()
+    client.post(f"/assets/work-orders/{pwid}/complete", data={"_csrf": t2, "note": "Fixed", "result": "Pass"})
+    t = token(client, f"/helpdesk/{pid}")
+    client.post(f"/helpdesk/{pid}/assign", data={"_csrf": t, "assigned_to": bio_uid})
+    client.post(f"/helpdesk/{pid}/status", data={"_csrf": t, "action": "resolve", "resolution": "Sensor replaced", "root_cause": "Wear / age"})
+    r = client.post(f"/helpdesk/{pid}/confirm", data={"_csrf": t, "action": "close"}, follow_redirects=True)
+    assert "NCMDR report reference is recorded" in r.get_data(as_text=True)
+    client.post(f"/helpdesk/{pid}/status", data={"_csrf": t, "action": "ncmdr", "ncmdr_ref": "NCMDR-2026-123"})
+    client.post(f"/helpdesk/{pid}/confirm", data={"_csrf": t, "action": "close"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM helpdesk_tickets WHERE id = ?", (pid,)).fetchone()[0] == "Closed"
+
+
+def test_bit5_licences_keys_seats_trueup_and_release(client, app):
+    login(client)
+    make_user(client, app, "bitlic", ["sw_licences:view", "sw_licences:create", "sw_licences:edit"])
+    make_user(client, app, "bitlicuser", ["fo_dashboard:view"])
+    make_user(client, app, "bitlicuser2", ["fo_dashboard:view"])
+    laptop = _bit_asset(app, "LAP-L1", cls="IT hardware")
+    relogin(client, "bitlic")
+    t = token(client, "/sw-licences/new")
+    r = client.post("/sw-licences/new", data={"_csrf": t, "product": "Office", "licence_type": "Per user", "seats": "1",
+                                              "key_reference": "ABCD1-EFGH2-IJKL3-MNOP4"}, follow_redirects=True)
+    assert "must not contain a full licence key" in r.get_data(as_text=True)                # rule 2
+    client.post("/sw-licences/new", data={"_csrf": t, "product": "Office", "licence_type": "Per user", "seats": "1",
+                                         "key_reference": "IT vault, shelf 2", "key_last4": "MNOP4",
+                                         "expiry_date": (date.today() + timedelta(days=45)).isoformat()})
+    with app.app_context():
+        db = get_db()
+        lid = db.execute("SELECT id FROM sw_licences").fetchone()[0]
+        assert db.execute("SELECT key_last4 FROM sw_licences").fetchone()[0] == "NOP4"
+        u1 = db.execute("SELECT id FROM users WHERE username = 'bitlicuser'").fetchone()[0]
+        u2 = db.execute("SELECT id FROM users WHERE username = 'bitlicuser2'").fetchone()[0]
+    t = token(client, f"/sw-licences/{lid}")
+    r = client.post(f"/sw-licences/{lid}/assign", data={"_csrf": t, "asset_id": laptop}, follow_redirects=True)
+    assert "must be assigned to a user" in r.get_data(as_text=True)                        # rule 3
+    client.post(f"/sw-licences/{lid}/assign", data={"_csrf": t, "user_id": u1})
+    r = client.post(f"/sw-licences/{lid}/assign", data={"_csrf": t, "user_id": u2, "trueup_reason": "New hire"}, follow_redirects=True)
+    assert "No seats available" in r.get_data(as_text=True)                                # assignments ≤ seats
+    # rule 4: expiring list; rule 3: a deactivated user's seat is listed to release
+    assert "Office" in client.get("/sw-licences/?expiring=60").get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET active = 0 WHERE id = ?", (u1,))
+        db.commit()
+    assert "Seats to release: 1" in client.get("/sw-licences/").get_data(as_text=True)
+    # an approver records a true-up reason to go above the seats
+    relogin(client, "admin", "admin-pass-123")
+    _bit_grant(app, "admin", ["sw_licences:view", "sw_licences:edit", "sw_licences:approve"])
+    t = token(client, f"/sw-licences/{lid}")
+    r = client.post(f"/sw-licences/{lid}/assign", data={"_csrf": t, "user_id": u2, "trueup_reason": "Audit true-up"}, follow_redirects=True)
+    assert "Assignment saved" in r.get_data(as_text=True)
+
+
+def test_bit6_recalls_condemnation_wipe_disposal_and_depreciation(client, app):
+    login(client)
+    _bit_grant(app, "admin", BIT_ALL)
+    a1 = _bit_asset(app, "MON-R1", serial_no="SN-100")
+    a2 = _bit_asset(app, "MON-R2", serial_no="SN-200")
+    _bit_asset(app, "MON-R3", serial_no="SN-900")
+    t = token(client, "/assets/recalls/new")
+    r = client.post("/assets/recalls/new", data={"_csrf": t, "manufacturer": "AcmeMed", "model": "M1", "recall_date": date.today().isoformat(),
+                                                 "action_required": "Update firmware"}, follow_redirects=True)
+    assert "SFDA safety alert / FSCA reference" in r.get_data(as_text=True)
+    r = client.post("/assets/recalls/new", data={"_csrf": t, "sfda_ref": "FSCA-2026-77", "manufacturer": "AcmeMed", "model": "M1",
+                                                 "serial_range_start": "SN-100", "serial_range_end": "SN-500", "recall_date": date.today().isoformat(),
+                                                 "action_required": "Update firmware"}, follow_redirects=True)
+    assert "2 matching asset(s)" in r.get_data(as_text=True)                               # rule 1: automatic match
+    with app.app_context():
+        rid = get_db().execute("SELECT id FROM asset_recalls").fetchone()[0]
+    t = token(client, f"/assets/recalls/{rid}")
+    client.post(f"/assets/recalls/{rid}/action/{a1}", data={"_csrf": t, "action": "Updated", "note": "Firmware 2.1"})
+    r = client.post(f"/assets/recalls/{rid}/review", data={"_csrf": t}, follow_redirects=True)
+    assert "every matching asset before closing" in r.get_data(as_text=True)
+    client.post(f"/assets/recalls/{rid}/action/{a2}", data={"_csrf": t, "action": "Removed", "note": "Taken off the ward"})
+    r = client.post(f"/assets/recalls/{rid}/review", data={"_csrf": t}, follow_redirects=True)
+    assert "reply to SFDA: Affected" in r.get_data(as_text=True)
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM assets WHERE id = ?", (a2,)).fetchone()[0] == "Out of service"
+    # rule 2: condemnation request → committee (not the requester) → Condemned
+    server = _bit_asset(app, "SRV-D1", cls="IT hardware", holds_patient_data=1, capitalised=1, cost=12000, useful_life_years=5,
+                        purchase_date=(date.today() - timedelta(days=200)).isoformat(), model="S1")
+    t = token(client, f"/assets/{server}")
+    r = client.post(f"/assets/{server}/disposal", data={"_csrf": t, "reason": "Beyond economic repair", "note": "Board dead",
+                                                       "replacement_cost": "10000", "quoted_repair": "2000"}, follow_redirects=True)
+    assert "above half the replacement cost" in r.get_data(as_text=True)
+    client.post(f"/assets/{server}/disposal", data={"_csrf": t, "reason": "Obsolete", "note": "Out of support"})
+    with app.app_context():
+        did = get_db().execute("SELECT id FROM asset_disposals").fetchone()[0]
+    t = token(client, "/assets/recalls")
+    r = client.post(f"/assets/disposals/{did}/decide", data={"_csrf": t, "decision": "condemn"}, follow_redirects=True)
+    assert "other than the requester" in r.get_data(as_text=True)
+    # rule 4: depreciation for an ended month, once (12000 ÷ 60 months = 200.00)
+    last_month = (date.today().replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+    t = token(client, "/assets/depreciation")
+    r = client.post("/assets/depreciation", data={"_csrf": t, "period": date.today().strftime("%Y-%m")}, follow_redirects=True)
+    assert "month that has ended" in r.get_data(as_text=True)
+    r = client.post("/assets/depreciation", data={"_csrf": t, "period": last_month}, follow_redirects=True)
+    assert "200.00 on 1 asset(s)" in r.get_data(as_text=True)
+    r = client.post("/assets/depreciation", data={"_csrf": t, "period": last_month}, follow_redirects=True)
+    assert "already been run" in r.get_data(as_text=True)
+    make_user(client, app, "bitcommittee", ["asset_recalls:view", "asset_recalls:approve", "asset_recalls:edit"])
+    relogin(client, "bitcommittee")
+    t = token(client, "/assets/recalls")
+    client.post(f"/assets/disposals/{did}/decide", data={"_csrf": t, "decision": "condemn"})
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM assets WHERE id = ?", (server,)).fetchone()[0] == "Condemned"
+    # rule 3: an asset holding data needs the wipe record and certificate before Disposed
+    r = client.post(f"/assets/disposals/{did}/complete", data={"_csrf": t, "disposal_method": "Recycled", "disposal_value": "500"},
+                    follow_redirects=True)
+    assert "record the data-wipe method" in r.get_data(as_text=True)
+    r = client.post(f"/assets/disposals/{did}/complete", data={"_csrf": t, "disposal_method": "Recycled", "disposal_value": "500",
+                                                              "data_wipe_method": "Degaussing", "data_wipe_cert": "W-77",
+                                                              "certificate": (io.BytesIO(PDF_BYTES), "wipe.pdf")},
+                    content_type="multipart/form-data", follow_redirects=True)
+    assert "Asset disposed" in r.get_data(as_text=True)
+    # rule 4: the gl_post sweep posts depreciation (5400 / 1590) and the disposal with its loss (5700)
+    with app.app_context():
+        db = get_db()
+        from hms.gl_post import sweep
+        sweep(db, 1)
+        db.commit()
+
+        def bal(code, source):
+            return db.execute("""SELECT ROUND(COALESCE(SUM(l.debit - l.credit), 0), 2) FROM gl_lines l JOIN gl_journals j ON j.id = l.journal_id
+                                 JOIN gl_accounts a ON a.id = l.account_id WHERE a.code = ? AND j.source = ?""", (code, source)).fetchone()[0]
+        assert bal("5400", "asset_depreciation") == 200 and bal("1590", "asset_depreciation") == -200
+        assert bal("1500", "asset_disposal") == -12000 and bal("1590", "asset_disposal") == 200
+        assert bal("5700", "asset_disposal") == 12000 - 200 - 500
+
+
+def test_bit7_dashboard_and_reports_with_csv_and_print(client, app):
+    login(client)
+    _bit_grant(app, "admin", BIT_ALL)
+    old = _bit_asset(app, "XRAY-K1", cost=1000, useful_life_years=1, purchase_date=(date.today() - timedelta(days=800)).isoformat(),
+                     life_support=1)
+    with app.app_context():
+        db = get_db()
+        for days in (60, 30, 10):
+            db.execute("""INSERT INTO asset_work_orders (wo_no, asset_id, kind, status, result, opened_at, completed_at, vendor_cost)
+                          VALUES (?, ?, 'Corrective', 'Completed', 'Pass', datetime('now', 'localtime', ?), datetime('now', 'localtime', ?), 300)""",
+                       (f"WOK{days}", old, f"-{days} days", f"-{days} days"))
+        db.execute("UPDATE asset_work_orders SET completed_at = datetime(opened_at, '+10 hours') WHERE asset_id = ?", (old,))
+        db.commit()
+    assert "Life-support devices without a back-up" in client.get("/assets/dashboard").get_data(as_text=True)
+    start, end = (date.today() - timedelta(days=90)).isoformat(), date.today().isoformat()
+    page = client.get(f"/assets/reports?start={start}&end={end}").get_data(as_text=True)
+    assert "XRAY-K1" in page and "Past its useful life" in page and "3 or more failures in 12 months" in page
+    assert "Repairs above half its cost" in page                                 # 900 of 1000
+    assert "<div>10.0</div>" in page                                             # MTTR 10 hours
+    csv_text = client.get(f"/assets/reports?start={start}&end={end}&format=csv").get_data(as_text=True)
+    assert "XRAY-K1" in csv_text and "Replacement flags" in csv_text
+    assert client.get(f"/assets/reports?start={start}&end={end}&format=print").status_code == 200
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT 1 FROM audit_log WHERE entity = 'asset_report' AND action = 'export'").fetchone()
+        assert db.execute("SELECT 1 FROM audit_log WHERE entity = 'asset_report' AND action = 'print'").fetchone()
+
+
+def test_bit_pages_in_arabic(client, app):
+    login(client)
+    _bit_grant(app, "admin", BIT_ALL + ["helpdesk_it:view", "helpdesk_it:edit"])
+    _bit_asset(app, "AR-1")
+    arabic_pages_keep_english_values(app, client, {"assets", "helpdesk", "sw_licences"}, 12)

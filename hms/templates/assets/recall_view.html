@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ r.recall_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Recall") }} {{ r.recall_no }}</h1><p class="muted">{{ r.sfda_ref or '' }} · {{ r.manufacturer }} {{ r.model or '' }} · {{ tr(r.status) }}{% if r.review_outcome %} – {{ tr(r.review_outcome) }}{% endif %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.recalls') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><div class="kv">
+  <div>{{ tr("Hazard") }}</div><div>{{ r.hazard or '—' }}</div>
+  <div>{{ tr("Action required") }}</div><div>{{ r.action_required or '—' }}</div>
+  <div>{{ tr("Serials") }}</div><div>{{ r.serial_range_start or '' }}{% if r.serial_range_end %} – {{ r.serial_range_end }}{% endif %} {{ r.serial_list or '' }}</div>
+</div></section>
+<section class="card"><h2>{{ tr("Matching assets") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Serial") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Action") }}</th><th></th></tr></thead>
+<tbody>{% for x in actions %}<tr><td><a href="{{ url_for('assets.view', aid=x.asset_id) }}">{{ x.asset_tag }}</a> – {{ x.asset_name }}</td><td>{{ x.serial_no or '—' }}</td><td>{{ tr(x.asset_status) }}</td>
+<td>{% if x.action %}{{ tr(x.action) }} – {{ x.note }} <span class="muted small">({{ x.by_name or '' }} {{ x.acted_at[:16] if x.acted_at else '' }})</span>{% else %}<span class="badge red">{{ tr("Action needed") }}</span>{% endif %}</td>
+<td>{% if r.status == 'Open' and can('asset_recalls','edit') %}<form method="post" action="{{ url_for('assets.recall_action', rid=r.id, aid=x.asset_id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<select name="action">{% for c in choices %}<option value="{{ c }}">{{ tr(c) }}</option>{% endfor %}</select><input name="note" maxlength="500" placeholder="{{ tr('What was done') }}"><button class="btn small">{{ tr("Save") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No asset of this hospital matches the alert.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% if r.status == 'Open' and can('asset_recalls','edit') %}
+<section class="card"><form method="post" action="{{ url_for('assets.recall_review', rid=r.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="note" maxlength="1000" placeholder="{{ tr('Note for the SFDA reply') }}"><button class="btn primary">{{ tr("Close recall and record the SFDA reply") }}</button></form>
+<p class="muted small">{{ tr("The reply is 'affected' when any matching asset needed an action, otherwise 'not affected'.") }}</p></section>
+{% endif %}
+{% endblock %}

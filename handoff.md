@@ -81,7 +81,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 - **Way of working:** the user's standing instruction of 21 Dec 00:40 is to keep building automatically, choosing
   Saudi-market options (recorded in `IMPLEMENTATION_PLAN.md`); in practice the user names the next module (last: "lab
   quality control", then the security work). Before building, check what exists and research Saudi practice online.
-- **406 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
+- **421 tests** (`.venv/Scripts/python -m pytest -q`, about 48 minutes, all in `tests/test_app.py`). Last full suite:
   section 74 (376 passed, 40 min, temporary files on D: – C: was full; see the gotcha in CLAUDE.md). Tests that build their own app must set `test_client_class = HisClient`.
 - **Run:** `.venv/Scripts/python -m flask --app hms run --port 5001 --debug` (dev database
   `instance/hms.sqlite`); Claude's browser pane runs `.claude/launch.json` "hms" on port 5000.
@@ -177,7 +177,7 @@ hms/
   blood_bank/ (__init__, masters, donors, collection, processing, units, lab_tests, requests, patient_lab, issue, transfusion)
   cssd/ (__init__, masters, process, qc, requests, loaners, quality, dashboard)
   templates/ (one folder per area, incl. blood_bank/, cssd/) · static/ (style.css, logo.png, logo-mark.png, common.js, pages.js, api.js, emr_entry.js, emr_flow.js, orders.js, prescribe.js, notes.js, form_designer.js, registration.js, inv_lines.js, lab_scan.js, mar_scan.js, bb_questionnaire.js)
-tests/test_app.py     every test (406 tests)
+tests/test_app.py     every test (421 tests)
 docs                  CLAUDE.md, README.md, API.md, DATABASE.md, DESIGN.md, ARCHITECTURE.md, AGENTS.md, TESTING.md,
                       IMPLEMENTATION_PLAN.md, handoff.md, GEMINI.md, vision.md, Daily Development/Daily Update.md
 instance/             dev database, uploads, logs (never committed)
@@ -3779,3 +3779,39 @@ Don't start these until the user says so.
   `CLAUDE.md` → *Next for OpenCode*, pointers in `AGENTS.md` / `GEMINI.md`, a plan line in `vision.md`. No code.
 - **Next step:** OpenCode builds BIT-1 only, writes its section here and stops; the user tells Claude Code
   "review BIT-1".
+
+## 89 · Session Handover — 2026-12-23 (OpenCode built, Claude Code reviewed): BIT-1 asset register
+
+- **Built by OpenCode:** `hms/assets.py` (blueprint `assets` /assets, menu `assets` view / create / edit / approve /
+  print in the new module *Biomedical, IT & Assets*), tables `assets`, `asset_acceptances`, `asset_moves`, templates
+  `templates/assets/` (list with class / status / department / warranty-60-days / no-back-up filters, form, view with
+  acceptance and move, Code 128 tag with PM / electrical-safety dates and *OUT OF SERVICE*), CSV export, Arabic, API rows,
+  seven tests. It left no handover section, no `DATABASE.md` entry and eight `_dbg*.py` scripts in the project root.
+- **Review fixes (Claude Code):** acceptance passes only with every checklist line ticked and – medical equipment –
+  electrical safety Pass and user training (`assets.acceptance_result`); a failure needs a note; acceptance only for
+  *Awaiting acceptance* or a failed acceptance (`assets.acceptable` – an in-service or disposed asset could be
+  re-accepted); no future inspection time; medical equipment needs the three risk scores; the back-up must be usable
+  medical equipment; removed the automatic grant of `assets` to ambulance holders (plan: granted by hand); tests used a
+  fixed "today 09:00" time (future in the morning) – now computed. New test
+  `test_bit1_review_acceptance_gate_risk_backup_lists_and_csv`. Debug scripts removed.
+- **Tests:** BIT-1 + app-wide checks (result in the daily log); full suite not run (user: "Don't run full suite").
+- **Next:** OpenCode builds BIT-2 (warranty / AMC / CMC contracts) only, writes its handover section and stops.
+
+## 90 · Session Handover — 2026-12-23 (Claude Code): BIT-2 … BIT-7 reviewed and rebuilt
+
+- **Asked:** "Fix BIT-1 to BIT-7, then run the full suite, commit & push."
+- **Found in OpenCode's draft (all parts at once, no tests):** work-order page and completion crashed (`inv_items`,
+  `post_movement`, `weighted_avg_cost`, `_now_s` don't exist); uploads called a missing `uploads.save`; nine templates
+  missing (PM, work orders, recalls, depreciation, dashboard); service desk not open to ordinary staff, patient-safety
+  ticket crashed (invalid `harm`), no team queues / work order / auto-close / badge; disposal approval read missing
+  columns and skipped the committee; depreciation never reached the ledger and needed a non-existent action; licence
+  true-up impossible; grants written to non-existent `roles` / `role_privileges` inside a swallowed `try`; `tr()` called
+  with positional values; OpenCode also overwrote one of the BIT-1 review fixes (the acceptance-form flag).
+- **Done:** rebuilt as described in `CLAUDE.md` → *Biomedical, IT & Assets*; new `hms/assets_pm.py`, rewritten
+  `hms/helpdesk.py`, fixes in `assets.py`, `sw_licences.py`, `gl_post.py` (sources), `gl.py` (account 5700), `modules.py`,
+  `db.py` (columns, seed, removed the broken grants), `fields.py` (ticket category lists), `schema.sql`
+  (`asset_wo_parts.item_id` → `drug_items`, `asset_depreciation_lines`), 14 templates, ~410 Arabic texts, API rows,
+  DATABASE (472 tables), 7 new tests (421 in all).
+- **Dev database note:** `instance/hms.sqlite` already has OpenCode's draft BIT tables; `seed_assets` rebuilds the empty
+  `asset_wo_parts` with the right foreign key at the next start; new columns come through `EXTRA_COLUMNS`.
+- **Tests:** BIT + app-wide checks passed. **Full suite: 421 passed (55 min 23 s).** Pushed to `main`.

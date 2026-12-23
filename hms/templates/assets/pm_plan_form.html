@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("New PM plan") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("New PM plan") }}</h1></div><div class="actions"><a class="btn ghost" href="{{ url_for('assets.pm_plans') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Asset") }}<b class="star">*</b></label><select name="asset_id" required><option value="">{{ tr("Select") }}</option>
+  {% for a in assets %}<option value="{{ a.id }}" {% if current.get('asset_id')|string == a.id|string %}selected{% endif %}>{{ a.asset_tag }} – {{ a.name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Kind") }}<b class="star">*</b></label><select name="kind">{% for k in kinds %}<option value="{{ k }}" {% if current.get('kind') == k %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Every (days)") }}<b class="star">*</b></label><input type="number" name="interval_days" min="1" max="3650" value="{{ current.get('interval_days') or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Last done (if known)") }}</label><input type="date" name="last_done_at" value="{{ current.get('last_done_at') or '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Checks – one per line: check | acceptance criteria") }}<b class="star">*</b></label><textarea name="checklist" rows="5" required>{{ current.get('checklist') or '' }}</textarea></div>
+  <div class="fld span2"><label>{{ tr("Method (manufacturer's procedure)") }}</label><input name="method_text" maxlength="1000" value="{{ current.get('method_text') or '' }}"></div>
+</div>
+<label><input type="checkbox" name="copy_model" value="1"> {{ tr("Also for every other asset of the same manufacturer and model") }}</label>
+<div class="form-actions"><button class="btn primary">{{ tr("Save plan") }}</button></div>
+</form></section>
+{% endblock %}

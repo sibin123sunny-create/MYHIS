@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ t.ticket_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Ticket") }} {{ t.ticket_no }}</h1>
+<p class="muted">{{ tr(t.team) }} · {{ tr(t.category) }} · {{ status_badge(t.priority) }} · {{ tr(t.status) }}</p></div>
+<div class="actions"><a class="btn" href="{{ url_for('helpdesk.mine') }}">{{ tr("My tickets") }}</a></div></div>
+
+{% if t.patient_safety %}<div class="flash error">{{ tr("Patient-safety report: the device is quarantined until the investigation releases it.") }}
+{% if t.incident_no %} {{ tr("Quality incident") }} {{ t.incident_no }}.{% endif %}
+{% if not t.ncmdr_ref %} {{ tr("The SFDA NCMDR report reference is needed before the ticket can close.") }}{% else %} NCMDR: {{ t.ncmdr_ref }}{% endif %}</div>{% endif %}
+
+<section class="card"><div class="kv">
+  <div>{{ tr("Requester") }}</div><div>{{ t.requester_name }} · {{ t.created_at[:16] }}{% if t.contact_phone %} · {{ t.contact_phone }}{% endif %}</div>
+  <div>{{ tr("Asset") }}</div><div>{% if t.asset_tag %}{{ t.asset_tag }} – {{ t.asset_name }} ({{ tr(t.asset_status) }}){% else %}—{% endif %}</div>
+  <div>{{ tr("Location") }}</div><div>{{ t.location or '—' }}</div>
+  {% if t.patient_name %}<div>{{ tr("Patient") }}</div><div>{{ t.patient_name }} ({{ t.mrn }})</div>{% endif %}
+  <div>{{ tr("Problem") }}</div><div>{{ t.description }}</div>
+  {% if t.attachment %}<div>{{ tr("Attachment") }}</div><div><a href="{{ url_for('helpdesk.attachment', tid=t.id) }}" target="_blank" rel="opener">{{ tr("Open") }}</a></div>{% endif %}
+  <div>{{ tr("Assigned to") }}</div><div>{{ t.assigned_name or '—' }}</div>
+  {% if t.wo_no %}<div>{{ tr("Work order") }}</div><div>{{ t.wo_no }} ({{ tr(t.wo_status) }})</div>{% endif %}
+  <div>{{ tr("Respond by") }}</div><div>{{ sla.response_due }}{% if sla.response_breached %} <span class="badge red">{{ tr("SLA breached") }}</span>{% endif %}</div>
+  <div>{{ tr("Resolve by") }}</div><div>{{ sla.resolution_due }}{% if sla.resolution_breached %} <span class="badge red">{{ tr("SLA breached") }}</span>{% endif %}</div>
+  {% if t.resolution %}<div>{{ tr("Resolution") }}</div><div>{{ t.resolution }} ({{ tr(t.root_cause) }})</div>{% endif %}
+</div></section>
+
+{% if worker and t.status in ('New','Assigned','In progress','On hold') %}
+<section class="card"><h2>{{ tr("Work on the ticket") }}</h2>
+  <form method="post" action="{{ url_for('helpdesk.assign', tid=t.id) }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <select name="assigned_to"><option value="">{{ tr("Engineer") }}</option>{% for u in staff %}<option value="{{ u.id }}" {% if t.assigned_to == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select>
+    <button class="btn">{{ tr("Assign") }}</button>
+  </form>
+  <form method="post" action="{{ url_for('helpdesk.status_change', tid=t.id) }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="start">
+    <button class="btn">{{ tr("Start work") }}</button>
+  </form>
+  <form method="post" action="{{ url_for('helpdesk.status_change', tid=t.id) }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="hold">
+    <select name="hold_reason">{% for h in hold_reasons %}<option value="{{ h }}">{{ tr(h) }}</option>{% endfor %}</select>
+    <button class="btn">{{ tr("Put on hold") }}</button>
+  </form>
+  <form method="post" action="{{ url_for('helpdesk.status_change', tid=t.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="resolve">
+    <div class="fgrid">
+      <div class="fld span2"><label>{{ tr("Resolution") }}</label><input name="resolution" maxlength="2000"></div>
+      <div class="fld"><label>{{ tr("Root cause") }}</label><select name="root_cause">{% for r in root_causes %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="form-actions"><button class="btn primary">{{ tr("Resolve") }}</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if worker and t.patient_safety and not t.ncmdr_ref %}
+<section class="card"><form method="post" action="{{ url_for('helpdesk.status_change', tid=t.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="ncmdr">
+  <label>{{ tr("SFDA NCMDR report reference") }}</label><input name="ncmdr_ref" maxlength="60"><button class="btn">{{ tr("Save") }}</button>
+</form></section>
+{% endif %}
+
+{% if t.status == 'Resolved' and (requester or worker) %}
+<section class="card"><h2>{{ tr("Is it fixed?") }}</h2>
+  <form method="post" action="{{ url_for('helpdesk.confirm', tid=t.id) }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="close">
+    <button class="btn primary">{{ tr("Yes, close the ticket") }}</button>
+  </form>
+  {% if reopen_ok %}
+  <form method="post" action="{{ url_for('helpdesk.confirm', tid=t.id) }}" class="toolbar">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="reopen">
+    <input name="note" maxlength="500" placeholder="{{ tr('What is still wrong?') }}"><button class="btn">{{ tr("Reopen") }}</button>
+  </form>{% endif %}
+  <p class="muted small">{{ tr("Resolved tickets close by themselves after 3 days.") }}</p>
+</section>
+{% endif %}
+
+{% if t.status in ('New','Assigned') and (requester or worker) %}
+<form method="post" action="{{ url_for('helpdesk.cancel', tid=t.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <button class="btn danger" data-confirm="{{ tr('Cancel this ticket?') }}">{{ tr("Cancel ticket") }}</button>
+</form>
+{% endif %}
+
+<section class="card"><h2>{{ tr("Comments") }}</h2>
+  {% for c in comments %}<p><strong>{{ c.author_name or '—' }}</strong> · {{ c.created_at[:16] }}{% if c.internal %} <span class="badge">{{ tr("Internal") }}</span>{% endif %}<br>{{ c.body }}</p>
+  {% else %}<p class="muted">{{ tr("No comments yet.") }}</p>{% endfor %}
+  <form method="post" action="{{ url_for('helpdesk.comment', tid=t.id) }}" class="form">
+    <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+    <div class="fld"><textarea name="body" rows="2" maxlength="2000"></textarea></div>
+    {% if worker %}<label><input type="checkbox" name="internal" value="1"> {{ tr("Internal note (not shown to the requester)") }}</label>{% endif %}
+    <div class="form-actions"><button class="btn">{{ tr("Add comment") }}</button></div>
+  </form>
+</section>
+{% endblock %}

@@ -176,8 +176,8 @@ Built by Claude Code on 23 Dec (remote monitoring `rpm.py`, home-care routing in
 Standing rules for OpenCode's next parts: `CLAUDE.md` → *Rules for OpenCode*. Don't commit: write the
 `handoff.md` section and stop for Claude Code's review.
 
-## BIT – Biomedical, IT & Assets (planned 23 Dec, next for OpenCode)
+## BIT – Biomedical, IT & Assets (built 23 Dec)
 
-Plan with numbered rules: `IMPLEMENTATION_PLAN.md` → *BIT – Biomedical, IT & Asset Management*; brief in
-`CLAUDE.md` → *Next for OpenCode*. Build one part at a time (BIT-1 → BIT-7), one test per numbered rule, then
-write the `handoff.md` section and stop for Claude Code's review. Don't commit.
+BIT-1 … BIT-7 are built (OpenCode draft, reviewed and rebuilt by Claude Code); see `CLAUDE.md` → *Biomedical, IT &
+Assets*. Lesson for every agent: run the module's own tests before the handover – the draft called tables and functions
+that don't exist and had no tests for six of the seven parts. Build one part at a time and stop for review.

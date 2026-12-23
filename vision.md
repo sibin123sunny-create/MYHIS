@@ -264,6 +264,7 @@ LIS / PACS vendor interfaces.
 ### Module – Biomedical & Asset Management
 
 * **Status (20 Dec 2026):** 0% built – gaps: Not started.
+* **Built (23 Dec 2026):** ~85% – BIT-1 … BIT-7 (register / acceptance / tags, AMC / CMC contracts, PM / calibration work orders, service desk for every user, software licences, SFDA recalls / condemnation / disposal / depreciation, KPIs). Not yet: network discovery, RFID, live SFDA NCMDR.
 * **Plan (23 Dec 2026):** widened to *Biomedical, IT & Asset Management* – BIT-1 register / acceptance / tags, BIT-2 warranty / AMC / CMC, BIT-3 PM / calibration / electrical safety, BIT-4 service desk tickets to Biomedical and IT for every user, BIT-5 software licence register, BIT-6 SFDA recalls / condemnation / disposal / depreciation, BIT-7 KPIs (`IMPLEMENTATION_PLAN.md` → *BIT*; for OpenCode).
 * **Screens:** Medical Equipment Registry (serial, warranty, AMC/CMC, UDI); Preventive Maintenance (PM) & Calibration Schedules; Breakdown Tickets & Repair Logs; Equipment Utilization & Condemnation.
 * **Flows:** Asset receipt → Tagging → Scheduled PM/Calibration → Breakdown ticket → Repair/Vendor escalation → Closure.

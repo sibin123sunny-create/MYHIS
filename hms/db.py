@@ -46,6 +46,16 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("assets", "test_equipment", "INTEGER NOT NULL DEFAULT 0"),  # BIT-3: calibration reference equipment
+    ("inv_stores", "is_biomed", "INTEGER NOT NULL DEFAULT 0"),   # BIT-3: biomedical sub-store
+    ("inv_stores", "is_it", "INTEGER NOT NULL DEFAULT 0"),       # BIT-3: IT sub-store
+    ("assets", "last_pm_at", "TEXT"),                  # BIT-3: last passed preventive maintenance
+    ("assets", "last_calibration_at", "TEXT"),         # BIT-3: last calibration and its result
+    ("assets", "last_calibration_result", "TEXT"),
+    ("assets", "residual_value", "REAL"),              # BIT-6: depreciation stops at cost − residual
+    ("assets", "disposed_at", "TEXT"),
+    ("asset_disposals", "disposed_by", "INTEGER REFERENCES users(id)"),  # BIT-6: condemn (approved_*) then dispose
+    ("asset_disposals", "data_wipe_file", "TEXT"),     # BIT-6: data-wipe certificate upload (NCA)
     ("amb_vehicles", "has_incubator", "INTEGER NOT NULL DEFAULT 0"),  # AMB-3: incubator on board
     ("ob_pregnancies", "outcome", "TEXT"),          # M3-3 structured outcome (Delivered / miscarriage / … / Termination)
     ("ob_pregnancies", "outcome_date", "TEXT"),
@@ -1250,6 +1260,8 @@ def migrate():
     seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
     from .ambulance import seed_ambulance
     seed_ambulance(db)  # Ambulance & Fleet: starter shift readiness checklist (when empty; menu is granted by hand)
+    from .assets import seed_assets
+    seed_assets(db)  # BIT: helpdesk SLA starter rows; fixes OpenCode's draft asset_wo_parts (item_id → inv_items)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p

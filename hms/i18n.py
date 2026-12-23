@@ -324,7 +324,7 @@ def variable_texts():
     from .cssd import loaners as _cssd_loan, quality as _cssd_nc, requests as _cssd_req
     from .emr import FOLLOW_UP as _fu, FOLLOW_UP_INTERVALS as _fu_int
     from .nursing import INTAKE_ACTIVITY as _act, INTAKE_USE as _use
-    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, ambulance as _amb, homecare as _hc, telemedicine as _tm, rpm as _rpm, fields as _flds
+    from . import obstetrics as _ob, labour as _lab, postnatal as _pn, nicu as _nicu, icu as _icu, clinpharm as _cp, pom as _pom, controlled as _cd, compounding as _cmp, protocols as _prot, pathology as _path, microbiology as _mb, mortuary as _mo, medrecords as _mr, rehab as _rh, contracts as _pc, oncology as _onc, bill_cancel as _bc, cashier as _cs, corporate as _corp, reconcile as _rec, pettycash as _pcash, gl as _gl, gl_post as _glp, gl_reports as _glr, hr as _hr, hr_plan as _hrp, hr_recruit as _hrr, hr_payroll as _hpay, hr_perf as _hperf, hr_exit as _hexit, lab_qc as _lqc, dietary as _diet, dialysis as _hd, dialysis_orders as _hdo, dialysis_billing as _hdb, ambulance as _amb, homecare as _hc, telemedicine as _tm, rpm as _rpm, assets as _ast, assets_pm as _apm, helpdesk as _hdk, sw_licences as _swl, fields as _flds
     bb_texts = (set(blood_bank.PRODUCT_CATEGORIES) | set(blood_bank.BAG_SYSTEMS) | set(blood_bank.ANSWER_TYPES)
                 | set(blood_bank.DEFERRAL_TYPES) | set(blood_bank.DONOR_TYPES) | set(blood_bank.DONOR_STATUSES)
                 | set(blood_bank.DONATION_STATUSES) | set(blood_bank.ARM_INSPECTIONS) | set(DONOR_ID_TYPES)
@@ -403,6 +403,14 @@ def variable_texts():
                 | set(_tm.TM_MODES) | set(_tm.TM_STATUSES)
                 | set(_rpm.RPM_STATUSES) | set(_rpm.CONSENT_METHODS) | set(_rpm.END_REASONS)
                 | set(_rpm.ALERT_LEVELS) | set(_rpm.ALERT_STATUSES) | set(_rpm.ALERT_ACTIONS)
+                | set(_ast.ASSET_CLASSES) | set(_ast.STATUSES) | set(_ast.OWNERSHIPS) | set(_ast.IT_KINDS) | set(_ast.DATA_CLASSES)
+                | set(_ast.RISK_LEVELS) | set(_ast.ELECTRICAL) | set(_ast.CONTRACT_KINDS) | set(_ast.CONTRACT_STATUSES) | set(_ast.DISPOSAL_REASONS)
+                | set(_apm.PM_KINDS) | set(_apm.WO_KINDS) | set(_apm.WO_STATUSES) | set(_apm.RECALL_ACTIONS) | set(_apm.DISPOSAL_METHODS)
+                | set(_apm.WIPE_METHODS) | {"Due", "Overdue", "OK", "Inactive", "Affected", "Not affected", "Requested", "Approved",
+                   "Rejected", "Disposed", "Past its useful life", "Repairs above half its cost", "3 or more failures in 12 months",
+                   "My tickets", "Biomedical tickets", "IT tickets"}
+                | set(_hdk.TEAMS) | set(_hdk.PRIORITIES) | set(_hdk.STATUSES) | set(_hdk.HOLD_REASONS) | set(_hdk.ROOT_CAUSES)
+                | set(_swl.TYPES)
                 | {"Temporary", "Permanent", "None", "e-Questionnaire", "Manual", "Pending verification", "Verified",
                    "Deferred", "Fit", "Questionnaire", "Physical exam", "TTI reactive", "Yes", "No"})
     return (screen_value_texts() | {label for _k, label, *_ in SECTIONS} | set(LEGAL_BASES) | {"New visit", "Follow-up visit"}
@@ -440,7 +448,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 59: CSSD
                    "cssd", "cssd.masters", "cssd.process", "cssd.qc", "cssd.requests", "cssd.loaners", "cssd.quality", "cssd.dashboard",
                     # M1: Obstetrics / antenatal care
-                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "ambulance", "homecare", "telemedicine", "rpm", "uploads")
+                    "obstetrics", "labour", "postnatal", "nicu", "icu", "clinpharm", "pom", "controlled", "compounding", "protocols", "pathology", "microbiology", "mortuary", "medrecords", "rehab", "contracts", "oncology", "bill_cancel", "cashier", "receipts", "advances", "corporate", "reconcile", "pettycash", "gl", "gl_post", "gl_reports", "hr", "hr_plan", "hr_recruit", "hr_payroll", "hr_perf", "hr_exit", "lab_qc", "dietary", "dialysis", "dialysis_orders", "dialysis_billing", "ambulance", "homecare", "telemedicine", "rpm", "assets", "assets_pm", "helpdesk", "sw_licences", "uploads")
 MESSAGE_CALLS = {"flash", "RuleError", "abort", "json_error"}
 
 

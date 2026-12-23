@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ tr(title) }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr(title) }}</h1></div>
+<div class="actions"><a class="btn primary" href="{{ url_for('helpdesk.new', team=team or 'Biomedical') }}">{{ tr("Raise a ticket") }}</a></div></div>
+{% if team %}
+<form method="get" class="toolbar">
+  <select name="status" data-autosubmit><option value="">{{ tr("All") }}</option><option value="open" {% if status == 'open' %}selected{% endif %}>{{ tr("Open") }}</option>
+  {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ tr(s) }}</option>{% endfor %}</select>
+</form>
+{% endif %}
+<section class="card"><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Ticket") }}</th><th>{{ tr("Team") }}</th><th>{{ tr("Priority") }}</th><th>{{ tr("Asset") }}</th><th>{{ tr("Category") }}</th>
+<th>{{ tr("Requester") }}</th><th>{{ tr("Assigned to") }}</th><th>{{ tr("Status") }}</th><th>{{ tr("Resolve by") }}</th></tr></thead>
+<tbody>
+{% for row in rows %}{% set t = row.t %}
+<tr{% if row.sla.resolution_breached and t.status not in ('Resolved','Closed','Cancelled') %} class="row-alert"{% endif %}>
+  <td class="mono"><a href="{{ url_for('helpdesk.view', tid=t.id) }}">{{ t.ticket_no }}</a>{% if t.patient_safety %} <span class="badge red">{{ tr("Patient safety") }}</span>{% endif %}</td>
+  <td>{{ tr(t.team) }}</td><td>{{ status_badge(t.priority) }}</td><td>{{ t.asset_tag or '—' }}</td><td>{{ tr(t.category) }}</td>
+  <td>{{ t.requester_name or '—' }}</td><td>{{ t.assigned_name or '—' }}</td><td>{{ tr(t.status) }}{% if t.hold_reason and t.status == 'On hold' %} ({{ tr(t.hold_reason) }}){% endif %}</td>
+  <td class="nowrap">{{ row.sla.resolution_due }}{% if row.sla.resolution_breached and t.status not in ('Cancelled',) %} <span class="badge red">{{ tr("SLA breached") }}</span>{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="9" class="muted">{{ tr("No tickets.") }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}

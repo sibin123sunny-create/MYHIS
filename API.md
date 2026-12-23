@@ -993,6 +993,70 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/dialysis/session/<int:sid>/items` | `dialysis.issue` | dialysis (edit) | Issue the kit or one item from the dialysis sub-store onto the session bill (consumables section). |
 | GET | `/dialysis/session/<int:sid>/bill-print` | `dialysis.bill_print` | dialysis (print) | Bilingual session bill by section (session, consumables, medicines, laboratory; audited). |
 
+#### Biomedical, IT & Assets (BIT-1 … BIT-7)
+
+| Method | Path | Endpoint | Auth | Notes |
+|---|---|---|---|---|
+| GET | `/assets/` | `assets.index` | assets (view) | Asset register: search/filter by class, status, department, warranty-expiring (60 days), life-support-without-backup. |
+| GET | `/assets/export.csv` | `assets.export_csv` | assets (view) | Formula-safe CSV export of the asset register (audited). |
+| GET, POST | `/assets/new` | `assets.new` | assets (create) | Register an asset (medical equipment / IT hardware / facility / furniture). New asset starts Awaiting acceptance; validates tag/serial/hostname uniqueness, ownership/return-date, risk inputs and sensitive-IT custodian. |
+| GET | `/assets/<int:aid>` | `assets.view` | assets (view) | Asset detail: register, risk/IT classification, acceptance history, move history; flags life-support without backup. |
+| GET, POST | `/assets/<int:aid>/edit` | `assets.edit` | assets (edit) | Edit asset master data (same validation as registration). |
+| POST | `/assets/<int:aid>/accept` | `assets.accept` | assets (approve) | Record acceptance/commissioning: only for an asset Awaiting acceptance or after a failed acceptance; Pass needs every checklist line, and for medical equipment electrical-safety Pass and user training; a failure needs a note; no future time; Fail sets Out of service. Audited. |
+| POST | `/assets/<int:aid>/move` | `assets.move` | assets (edit) | Move/transfer asset to a department/location; records move history and updates current location. |
+| GET | `/assets/<int:aid>/tag` | `assets.tag` | assets (print) | Printable asset tag (Code 128) showing inventory no., department/location, serial, PM due, last electrical safety; marks OUT OF SERVICE when not in service. Audited. |
+| GET | `/assets/contracts` | `assets.contracts` | asset_contracts (view) | BIT-2 contracts list: kind, status (Expired computed), ending in 30 / 60 / 90 days. |
+| GET,POST | `/assets/contracts/new` | `assets.contract_new` | asset_contracts (create) | New warranty / AMC / CMC / lease / software-support contract (Draft); end after start. |
+| GET | `/assets/contracts/<int:cid>` | `assets.contract_view` | asset_contracts (view) | Contract, covered assets, vendor visits done / PM visits committed; expired life-support cover flagged. |
+| GET,POST | `/assets/contracts/<int:cid>/edit` | `assets.contract_edit` | asset_contracts (edit) | Edit a Draft contract. |
+| POST | `/assets/contracts/<int:cid>/approve` | `assets.contract_approve` | asset_contracts (approve) | Draft → Active by a user other than the creator. |
+| POST | `/assets/contracts/<int:cid>/terminate` | `assets.contract_terminate` | asset_contracts (approve) | Terminate with a reason. |
+| POST | `/assets/contracts/<int:cid>/add-asset` | `assets.contract_add_asset` | asset_contracts (edit) | Cover an asset; an overlapping contract of the same kind is refused. |
+| POST | `/assets/contracts/<int:cid>/remove-asset/<int:item_id>` | `assets.contract_remove_asset` | asset_contracts (edit) | Remove an asset from the contract. |
+| POST | `/assets/contracts/<int:cid>/visit` | `assets.contract_visit` | asset_contracts (edit) | Vendor service visit on an Active contract; report upload checked by content (uploads.check). |
+| GET | `/assets/contracts/visit/<int:vid>/file` | `assets.visit_file` | asset_contracts (view) | Vendor visit report file (uploads.send). |
+| GET | `/assets/pm-plans` | `assets.pm_plans` | asset_pm (view) | BIT-3 PM / calibration / electrical-safety plans with computed due state (Overdue / Due ≤ 14 days / OK). |
+| GET,POST | `/assets/pm-plans/new` | `assets.pm_plan_new` | asset_pm (create) | New plan: interval, checks each with acceptance criteria, optional copy to the same model. |
+| POST | `/assets/pm-plans/<int:pid>/toggle` | `assets.pm_plan_toggle` | asset_pm (edit) | Stop / restart a plan (tag PM due date refreshed). |
+| GET | `/assets/work-orders` | `assets.work_orders` | asset_pm (view) | Work orders (open by default), overdue highlighted. |
+| POST | `/assets/work-orders/generate-due` | `assets.generate_due_wos` | asset_pm (create) | Open a work order (with the plan's checks) for every due plan without an open one. |
+| GET,POST | `/assets/work-orders/new` | `assets.work_order_new` | asset_pm (create) | Corrective or recall work order for an asset. |
+| GET | `/assets/work-orders/<int:wid>` | `assets.work_order_view` | asset_pm (view) | Work order: checks, parts, cost, contract cover; patient-safety quarantine shown. |
+| GET | `/assets/work-orders/<int:wid>/certificate` | `assets.wo_certificate` | asset_pm (view) | Calibration certificate file. |
+| POST | `/assets/work-orders/<int:wid>/start` | `assets.work_order_start` | asset_pm (edit) | Open → In progress with the engineer (asset_pm edit holder); corrective → asset Under repair. |
+| POST | `/assets/work-orders/<int:wid>/issue-part` | `assets.work_order_issue_part` | asset_pm (edit) | Spare part from a Biomedical / IT sub-store, first expiry first (inventory.issue_fefo, kind Asset repair) at batch cost. |
+| POST | `/assets/work-orders/<int:wid>/complete` | `assets.work_order_complete` | asset_pm (edit) | Every check Pass / Fail / N/A; any Fail → asset Out of service + corrective work order; calibration needs calibrated test equipment and a certificate; a quarantined device can't pass before its incident closes. |
+| POST | `/assets/work-orders/<int:wid>/close` | `assets.work_order_close` | asset_pm (edit) | Close a completed work order, or cancel an open one with a reason. |
+| GET | `/assets/recalls` | `assets.recalls` | asset_recalls (view) | BIT-6 recalls and condemnation / disposal requests. |
+| GET,POST | `/assets/recalls/new` | `assets.recall_new` | asset_recalls (create) | SFDA safety alert / FSCA: matching assets found by manufacturer, model and serial list / range. |
+| GET | `/assets/recalls/<int:rid>` | `assets.recall_view` | asset_recalls (view) | Recall with an action per matching asset. |
+| POST | `/assets/recalls/<int:rid>/action/<int:aid>` | `assets.recall_action` | asset_recalls (edit) | Inspected / Updated / Removed (asset out of service) / Not affected, with a note. |
+| POST | `/assets/recalls/<int:rid>/review` | `assets.recall_review` | asset_recalls (edit) | Close only when every matching asset has an action; records the SFDA reply Affected / Not affected. |
+| POST | `/assets/<int:aid>/disposal` | `assets.disposal_request` | asset_recalls (create) | Condemnation request with repair history; beyond economic repair needs repairs > half the replacement cost. |
+| POST | `/assets/disposals/<int:did>/decide` | `assets.disposal_decide` | asset_recalls (approve) | Committee (not the requester) condemns (asset Condemned, plans stopped) or rejects with a reason. |
+| POST | `/assets/disposals/<int:did>/complete` | `assets.disposal_complete` | asset_recalls (edit) | Dispose of a condemned asset; data-holding / IT assets need the wipe method and certificate upload. |
+| GET | `/assets/disposals/<int:did>/certificate` | `assets.disposal_file` | asset_recalls (view) | Data-wipe certificate file. |
+| GET,POST | `/assets/depreciation` | `assets.depreciation` | asset_recalls (view; POST approve) | Straight-line monthly depreciation preview; run once per ended month (posted by gl_post source asset_depreciation). |
+| GET | `/assets/dashboard` | `assets.dashboard` | asset_reports (view) | BIT-7 dashboard: status / class, PM due / overdue (high risk), tickets and SLA breaches, expiring contracts / licences, recalls, life-support without back-up. |
+| GET | `/assets/reports` | `assets.reports` | asset_reports (view; print for format=print) | Date range: PM compliance, MTTR, MTBF, uptime, ticket SLA %, cost of ownership, replacement candidates; format=csv (formula-safe, audited) / print (audited). |
+| GET,POST | `/helpdesk/new` | `helpdesk.new` | signed in | BIT-4 raise a ticket to Biomedical or IT (asset optional; life-support not working → Critical; patient-safety flag → incident + quarantine; Biomedical asset ticket → corrective work order). |
+| GET | `/helpdesk/mine` | `helpdesk.mine` | signed in | The user's own tickets (resolved tickets auto-close after 3 days). |
+| GET | `/helpdesk/biomedical` | `helpdesk.biomed` | helpdesk_biomed (view) | Biomedical queue with SLA due / breached. |
+| GET | `/helpdesk/it` | `helpdesk.it` | helpdesk_it (view) | IT queue with SLA due / breached. |
+| GET | `/helpdesk/<int:tid>` | `helpdesk.view` | self-checked: requester or the team's view | Ticket, SLA, comments (internal notes only for the team). |
+| GET | `/helpdesk/<int:tid>/attachment` | `helpdesk.attachment` | self-checked: requester or the team's view | Ticket attachment (uploads.send). |
+| POST | `/helpdesk/<int:tid>/comment` | `helpdesk.comment` | self-checked | Add a comment; internal only with the team's edit. |
+| POST | `/helpdesk/<int:tid>/assign` | `helpdesk.assign` | self-checked: the team's edit | Assign to an engineer of the team (first response). |
+| POST | `/helpdesk/<int:tid>/status` | `helpdesk.status_change` | self-checked: the team's edit | Start / hold (Vendor / Parts pause the SLA) / resolve (root cause; linked work order completed first) / NCMDR reference. |
+| POST | `/helpdesk/<int:tid>/confirm` | `helpdesk.confirm` | self-checked: requester or the team's edit | Close (patient-safety needs the NCMDR reference) or reopen within 7 days of the resolution. |
+| POST | `/helpdesk/<int:tid>/cancel` | `helpdesk.cancel` | self-checked: requester or the team's edit | Cancel before work starts (open corrective work order cancelled). |
+| GET | `/sw-licences/` | `sw_licences.index` | sw_licences (view) | BIT-5 licence register: used seats, seats to release, expiring in 30 / 60 / 90 days. |
+| GET,POST | `/sw-licences/new` | `sw_licences.new` | sw_licences (create) | New licence; a full licence key is refused (reference + last 4 only). |
+| GET | `/sw-licences/<int:lid>` | `sw_licences.view` | sw_licences (view) | Licence, assignments, usage %, seats to release. |
+| GET,POST | `/sw-licences/<int:lid>/edit` | `sw_licences.edit` | sw_licences (edit) | Edit the licence (same checks). |
+| POST | `/sw-licences/<int:lid>/assign` | `sw_licences.assign` | sw_licences (edit) | Assign to a user (per user) or an IT asset (per device); above the seats only with sw_licences approve + true-up reason. |
+| POST | `/sw-licences/<int:lid>/unassign/<int:aid>` | `sw_licences.unassign` | sw_licences (edit) | End an assignment (frees the seat). |
+
 #### Ambulance & Fleet (AMB-1)
 
 | Method | Path | Endpoint | Menu (view needed) | Purpose |

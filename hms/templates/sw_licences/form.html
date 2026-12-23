@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Edit licence") if edit else tr("New licence") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Edit licence") if edit else tr("New licence") }}</h1></div><div class="actions"><a class="btn ghost" href="{{ url_for('sw_licences.index') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("Product") }}<b class="star">*</b></label><input name="product" maxlength="160" value="{{ current.product or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Publisher") }}</label><input name="publisher" maxlength="120" value="{{ current.publisher or '' }}"></div>
+  <div class="fld"><label>{{ tr("Version") }}</label><input name="version" maxlength="60" value="{{ current.version or '' }}"></div>
+  <div class="fld"><label>{{ tr("Licence type") }}<b class="star">*</b></label><select name="licence_type">{% for t in types %}<option value="{{ t }}" {% if current.licence_type==t %}selected{% endif %}>{{ tr(t) }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Seats") }}</label><input type="number" min="0" name="seats" value="{{ current.seats if current.seats is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Cost") }}</label><input type="number" step="0.01" min="0" name="cost" value="{{ current.cost if current.cost is not none else '' }}"></div>
+  <div class="fld"><label>{{ tr("Start date") }}</label><input type="date" name="start_date" value="{{ current.start_date or '' }}"></div>
+  <div class="fld"><label>{{ tr("Expiry date") }}</label><input type="date" name="expiry_date" value="{{ current.expiry_date or '' }}"></div>
+  <div class="fld"><label>{{ tr("Contract") }}</label><select name="contract_id"><option value="">{{ tr("None") }}</option>{% for c in contracts %}<option value="{{ c.id }}" {% if current.contract_id==c.id %}selected{% endif %}>{{ c.contract_no }} ({{ tr(c.kind) }})</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Owner") }}</label><select name="owner_user_id"><option value="">{{ tr("None") }}</option>{% for u in owners %}<option value="{{ u.id }}" {% if current.owner_user_id==u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Key reference/location") }}</label><input name="key_reference" maxlength="200" value="{{ current.key_reference or '' }}"></div>
+  <div class="fld"><label>{{ tr("Key last 4") }}</label><input name="key_last4" maxlength="8" value="{{ current.key_last4 or '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Note") }}</label><textarea name="note" rows="2">{{ current.note or '' }}</textarea></div>
+  <div class="fld"><label class="small"><input type="checkbox" name="approved_software" value="1" {% if current.approved_software %}checked{% endif %}> {{ tr("Approved software") }}</label></div>
+  <div class="fld"><label class="small"><input type="checkbox" name="active" value="1" {% if current.active %}checked{% endif %}> {{ tr("Active") }}</label></div>
+</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div></form></section>
+{% endblock %}

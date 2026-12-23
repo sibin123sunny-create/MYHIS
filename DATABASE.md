@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 452 tables, 34 domains |
+| Size today | 472 tables, 36 domains |
 | Growth path | PostgreSQL when write contention is measured (`ARCHITECTURE.md` §14.3). The model below ports unchanged; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -5954,6 +5954,47 @@ meal, allergens and exclusions copied, status, intake %). `meal_requests` (extra
 exclusions copied – or companion meals with name and chargeable flag; requested by a doctor or nurse; Requested →
 Prepared → Delivered / Cancelled). `nutrition_consults` (outpatient referral → counselling: measurements, assessment,
 diet advice, goals, follow-up). `admission_requests.diet_*` = the admission-orders diet started by ADT.
+
+#### Biomedical, IT & Assets – asset register (BIT-1), 23 Dec
+
+`assets` (AST…, class Medical equipment / IT hardware / Facility / Furniture & fittings, unique tag, name,
+manufacturer / model / serial – unique together when all given –, department, location, custodian, purchase date,
+cost, vendor, PO / GRN / supplier invoice, warranty end, status In store / Awaiting acceptance / In service / Out of
+service / Under repair / Condemned / Disposed, capitalised + useful life, ownership Owned / Demo / Loan / Leased +
+return date; medical: SFDA MDMA, UDI / GTIN, device type, risk scores function 1–5 / physical 1–5 / maintenance 1–3 →
+`risk_level` High ≥ 9 / Medium 6–8 / Low, life support, back-up asset; IT: kind, hostname – unique –, IP, MAC, OS,
+assigned user, data class Public / Restricted / Secret / Top Secret, holds patient data; last acceptance date /
+result, last electrical safety, PM due date). `asset_acceptances` (inspection time, by, four checklist ticks,
+electrical safety Pass / Fail / N/A, training done, result, note). `asset_moves` (from / to department and location,
+reason, by, at).
+
+#### Biomedical, IT & Assets – BIT-2 … BIT-7 (23 Dec, OpenCode draft rebuilt by Claude Code)
+
+`asset_contracts` (CTR…, vendor, kind Warranty / AMC / CMC / Lease / Software support, start / end, annual cost, payment
+terms, coverage, PM visits per year, response / resolution hours, uptime %, status Draft / Active / Terminated – Expired
+is computed –, approved by / at, termination reason), `asset_contract_items` (contract × asset), `asset_vendor_visits`
+(contract, asset, work order, date, engineer, note, report file). `asset_pm_plans` (asset, kind Preventive maintenance /
+Calibration / Electrical safety / IT patching / IT backup check, interval days, checklist JSON of {text, criteria},
+method, active, last done – due computed). `asset_work_orders` (WO…, asset, plan, kind Preventive / Calibration / Safety /
+Corrective / Recall, status Open / In progress / Completed / Closed / Cancelled, engineer, due, started / completed,
+result Pass / Fail, test equipment, certificate file, labour hours × rate, vendor cost, parts cost, downtime start / end,
+failure note, root cause, note), `asset_wo_lines` (check, criteria, Pass / Fail / N/A, reading), `asset_wo_parts` (item
+from `drug_items`, batch, qty, cost – issued with `inventory.issue_fefo`, kind *Asset repair*). `helpdesk_tickets` (HD…,
+team Biomedical / IT, asset, category – lists `helpdesk_category_biomed` / `helpdesk_category_it` –, description,
+location, contact phone, attachment, priority, status New / Assigned / In progress / On hold / Resolved / Closed /
+Cancelled, hold reason, requester, engineer, patient – `merge.MOVE` –, patient-safety flag, incident, work order,
+responded / resolved / closed / cancelled, resolution, root cause, NCMDR reference, paused seconds, last hold),
+`helpdesk_comments` (internal flag), `helpdesk_sla` (priority → response / resolution hours, seeded).
+`sw_licences` (LIC…, product, publisher, version, type, seats, start / expiry, cost, contract, owner, approved software,
+key reference + last 4 only, active), `sw_licence_assignments` (user or asset, assigned / ended, true-up reason).
+`asset_recalls` (RCL…, SFDA reference, date, manufacturer, model, serial range / list, hazard, action, Open / Closed,
+SFDA reply Affected / Not affected), `asset_recall_actions` (recall × asset, action, note, who / when). `asset_disposals`
+(reason, repair cost, replacement cost, age, failures in 12 months, status Requested → Approved (= condemned) / Rejected →
+Disposed, committee decision by / at, method, value, date, data-wipe method / by / at / certificate file / number,
+disposed by). `asset_depreciation_runs` (month, total, count, run by) + `asset_depreciation_lines` (run × asset, amount).
+New columns: `assets.test_equipment`, `last_pm_at`, `last_calibration_at`, `last_calibration_result`, `residual_value`,
+`disposed_at`; `inv_stores.is_biomed`, `is_it`. Ledger: `gl_post` sources `asset_depreciation`, `asset_disposal`
+(rules `depreciation` 5400, `accum_depreciation` 1590, `fixed_assets` 1500, `asset_disposal` 5700 – new account).
 
 #### Remote monitoring (TM-3) and home-care routing (HHC-4), 23 Dec
 

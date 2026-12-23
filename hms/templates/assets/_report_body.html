@@ -1,0 +1,19 @@
+<section class="card"><h2>{{ tr("Maintenance and service") }}</h2><div class="kv">
+  <div>{{ tr("PM compliance (all)") }}</div><div>{{ f.pm.all.on_time }} / {{ f.pm.all.due }}{% if f.pm.all.pct is not none %} = {{ f.pm.all.pct }} %{% endif %}</div>
+  <div>{{ tr("PM compliance (high risk)") }}</div><div>{{ f.pm.high.on_time }} / {{ f.pm.high.due }}{% if f.pm.high.pct is not none %} = {{ f.pm.high.pct }} %{% endif %}</div>
+  <div>{{ tr("Failures") }}</div><div>{{ f.failures }}</div>
+  <div>{{ tr("MTTR (hours)") }}</div><div>{{ f.mttr if f.mttr is not none else '—' }}</div>
+  <div>{{ tr("MTBF (hours)") }}</div><div>{{ f.mtbf if f.mtbf is not none else '—' }}</div>
+  <div>{{ tr("Tickets resolved within SLA") }}</div><div>{{ f.sla.met }} / {{ f.sla.resolved }}{% if f.sla.pct is not none %} = {{ f.sla.pct }} %{% endif %}</div>
+</div></section>
+<section class="card"><h2>{{ tr("Uptime of assets that failed") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Failures") }}</th><th>{{ tr("Down (hours)") }}</th><th>{{ tr("Uptime %") }}</th></tr></thead>
+<tbody>{% for r in f.uptime %}<tr><td>{{ r.tag }} – {{ r.name }}</td><td>{{ r.failures }}</td><td>{{ r.down_h }}</td><td>{{ r.uptime }}</td></tr>{% else %}<tr><td colspan="4" class="muted">{{ tr("No failures in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Replacement candidates") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Age (years)") }}</th><th>{{ tr("Total cost of ownership") }}</th><th>{{ tr("Why") }}</th></tr></thead>
+<tbody>{% for r in f.candidates %}<tr><td>{{ r.tag }} – {{ r.name }}</td><td>{{ r.age if r.age is not none else '—' }}</td><td>{{ '%.2f'|format(r.total) }}</td><td>{% for w in r.replace %}{{ tr(w) }}{% if not loop.last %}; {% endif %}{% endfor %}</td></tr>
+{% else %}<tr><td colspan="4" class="muted">{{ tr("None.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2>{{ tr("Cost of ownership") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Asset") }}</th><th>{{ tr("Purchase") }}</th><th>{{ tr("Contracts") }}</th><th>{{ tr("Parts") }}</th><th>{{ tr("Labour") }}</th><th>{{ tr("Vendor") }}</th><th>{{ tr("Total") }}</th></tr></thead>
+<tbody>{% for r in f.cost %}<tr><td>{{ r.tag }} – {{ r.name }}</td><td>{{ '%.2f'|format(r.purchase) }}</td><td>{{ '%.2f'|format(r.contracts) }}</td><td>{{ '%.2f'|format(r.parts) }}</td><td>{{ '%.2f'|format(r.labour) }}</td><td>{{ '%.2f'|format(r.vendor) }}</td><td>{{ '%.2f'|format(r.total) }}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No assets.") }}</td></tr>{% endfor %}</tbody></table></div></section>

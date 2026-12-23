@@ -126,7 +126,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~48 min, 406 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~48 min, 421 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -264,14 +264,26 @@ The module list further down is the full target roadmap; this section records wh
   URLs through `nphies.endpoint_problem`; Arabic, `API.md`, `DATABASE.md`, `merge.MOVE`; tests compute their own
   dates; temp files on D:; Jinja: an inner `{% for %}` hides the outer `loop` (copy `loop.first` first); don't commit
   – write the handover section and stop for Claude Code's review.
-- **Next for OpenCode (23 Dec, user: "Biomedical, IT & Asset Management … plan them for OpenCode"):** build the
-  *BIT* module one part at a time – BIT-1 asset register / acceptance / tags → BIT-2 warranty / AMC / CMC contracts →
-  BIT-3 PM, calibration, electrical safety work orders → BIT-4 service desk (any signed-in user raises a ticket to
-  Biomedical or IT; SLA; patient-safety flag opens a Quality incident) → BIT-5 software licence register (no keys in
-  clear, seats ≤ licences) → BIT-6 SFDA recalls, condemnation, data-wiped disposal, depreciation through `gl_post` →
-  BIT-7 dashboard / reports. Rules and fields: `IMPLEMENTATION_PLAN.md` → *BIT – Biomedical, IT & Asset Management*
-  (CBAHI FMS.25 / 26, SFDA MDS-REQ 11, NCA ECC 2-1). Reuse `vendors`, `inventory.issue_fefo`, `incidents`,
-  `gl_post`, `barcode`, `uploads`; follow the *Rules for OpenCode* above; stop after each part for Claude Code's review.
+- **Biomedical, IT & Assets (BIT-1 … BIT-7, 23 Dec – OpenCode draft, reviewed and largely rebuilt by Claude Code):**
+  module *Biomedical, IT & Assets* (`assets.py` register / acceptance / tags / contracts, `assets_pm.py` PM / work orders /
+  recalls / disposal / depreciation / reports on the same `assets` blueprint – menus by `endpoints` lists –,
+  `sw_licences.py`) and *Service Desk* (`helpdesk.py`). Menus granted by hand: `assets`, `asset_contracts`, `asset_pm`,
+  `asset_recalls`, `sw_licences`, `asset_reports`, `helpdesk_biomed`, `helpdesk_it`. Rules (plan → *BIT*): acceptance gate
+  (`assets.acceptable` / `acceptance_result`: every check, medical = electrical safety Pass + training); contracts approved
+  by another user, one per kind per asset; PM due computed (`assets_pm.plan_due`), any failed check → asset Out of service +
+  corrective work order, calibration needs calibrated test equipment (`calibration_valid`) + certificate, parts via
+  `inventory.issue_fefo` from an `is_biomed` / `is_it` store; **any signed-in user** raises tickets (`helpdesk.new` /
+  `mine` SIGNED_IN, ticket pages SELF_CHECKED by `may_see` / `may_work`), life-support *not working* = Critical, SLA
+  computed (`sla_state`, Vendor / Parts hold pauses), Biomedical asset ticket → corrective work order, patient-safety flag →
+  Quality incident (*Equipment / device*) + quarantine (repair can't pass until the incident closes) + NCMDR reference
+  before closing, auto-close 3 days after resolution, header badge `helpdesk_header()`; licences never store full keys,
+  seats ≤ licences unless `sw_licences:approve` + true-up; recalls match by manufacturer / model / serials and close only
+  with every action; condemnation by a committee member other than the requester, disposal of a data-holding asset needs
+  the wipe certificate; depreciation runs (ended months, once) reach the ledger only through `gl_post`. Uploads through
+  `assets._save_upload` / `uploads.check` and `uploads.send`. Tests `test_bit1_*`, `test_bit2_*` … `test_bit7_*`,
+  `test_bit_pages_in_arabic`. **OpenCode lesson (23 Dec):** it built BIT-2 … BIT-7 in one go without tests; pages called
+  missing tables / functions (`inv_items`, `post_movement`, `uploads.save`) – always run the module's tests before the
+  handover.
 - **Ambulance review fixes (22 Dec, Claude Code, after OpenCode's AMB-2 to AMB-7):** an outbound transfer (ER / ICU /
   NICU / IP) is dispatched only with the receiving physician, acceptance time and consent (`request_problems`,
   `ambulance.request_update`); a level below the RSTP suggestion needs `level_reason`; isolation comes from

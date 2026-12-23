@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Asset reports") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Asset reports") }}</h1></div>
+<div class="actions"><a class="btn" href="{{ url_for('assets.reports', start=start, end=end, format='csv') }}">{{ tr("CSV") }}</a>
+{% if can('asset_reports','print') %}<a class="btn" href="{{ url_for('assets.reports', start=start, end=end, format='print') }}" target="_blank" rel="opener">{{ tr("Print") }}</a>{% endif %}</div></div>
+{% include "assets/_nav.html" %}
+<form method="get" class="toolbar"><label>{{ tr("From") }}</label><input type="date" name="start" value="{{ start }}"><label>{{ tr("To") }}</label><input type="date" name="end" value="{{ end }}"><button class="btn">{{ tr("Show") }}</button></form>
+{% include "assets/_report_body.html" %}
+{% endblock %}

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Record a safety alert / recall") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Record a safety alert / recall") }}</h1><p class="muted">{{ tr("Matching assets are found by manufacturer, model and serial numbers.") }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.recalls') }}">{{ tr("Back") }}</a></div></div>
+<section class="card"><form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("SFDA alert / FSCA reference") }}<b class="star">*</b></label><input name="sfda_ref" maxlength="120" value="{{ current.get('sfda_ref') or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Alert date") }}<b class="star">*</b></label><input type="date" name="recall_date" value="{{ current.get('recall_date') or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Manufacturer") }}<b class="star">*</b></label><input name="manufacturer" maxlength="160" value="{{ current.get('manufacturer') or '' }}" required></div>
+  <div class="fld"><label>{{ tr("Model") }}</label><input name="model" maxlength="120" value="{{ current.get('model') or '' }}"></div>
+  <div class="fld"><label>{{ tr("Serial from") }}</label><input name="serial_range_start" maxlength="120" value="{{ current.get('serial_range_start') or '' }}"></div>
+  <div class="fld"><label>{{ tr("Serial to") }}</label><input name="serial_range_end" maxlength="120" value="{{ current.get('serial_range_end') or '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Or a list of serial numbers (comma or one per line)") }}</label><textarea name="serial_list" rows="2">{{ current.get('serial_list') or '' }}</textarea></div>
+  <div class="fld span2"><label>{{ tr("Hazard") }}</label><input name="hazard" maxlength="1000" value="{{ current.get('hazard') or '' }}"></div>
+  <div class="fld span2"><label>{{ tr("Action required") }}<b class="star">*</b></label><input name="action_required" maxlength="1000" value="{{ current.get('action_required') or '' }}" required></div>
+</div>
+<div class="form-actions"><button class="btn primary">{{ tr("Save and find matching assets") }}</button></div>
+</form></section>
+{% endblock %}

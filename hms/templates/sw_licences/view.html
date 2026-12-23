@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ lic.licence_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ lic.licence_no }}</h1><p class="muted">{{ lic.product }}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('sw_licences.index') }}">{{ tr("Back") }}</a>{% if can('sw_licences','edit') %}<a class="btn" href="{{ url_for('sw_licences.edit', lid=lic.id) }}">{{ tr("Edit") }}</a>{% endif %}</div></div>
+<div class="grid">
+<section class="card"><h2>{{ tr("Licence") }}</h2><div class="kv">
+<div>{{ tr("Type") }}</div><div>{{ tr(lic.licence_type) }}</div>
+<div>{{ tr("Publisher") }}</div><div>{{ lic.publisher or '—' }}</div>
+<div>{{ tr("Seats") }}</div><div>{{ used }} / {{ seats if seats is not none else '—' }} {% if pct is not none %}({{ pct }}%){% endif %}</div>
+<div>{{ tr("Expiry") }}</div><div>{{ lic.expiry_date|nice_date if lic.expiry_date else '—' }}</div>
+<div>{{ tr("Contract") }}</div><div>{{ lic.contract_no or '—' }}</div>
+<div>{{ tr("Owner") }}</div><div>{{ lic.owner_name or '—' }}</div>
+<div>{{ tr("Approved software") }}</div><div>{{ tr('Yes') if lic.approved_software else tr('No') }}</div>
+</div></section>
+<section class="card"><h2>{{ tr("Assign") }}</h2>
+{% if can('sw_licences','edit') %}
+<form method="post" action="{{ url_for('sw_licences.assign', lid=lic.id) }}" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<div class="fgrid">
+  <div class="fld"><label>{{ tr("User") }}</label><select name="user_id"><option value="">{{ tr("None") }}</option>{% for u in users %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}</select></div>
+  <div class="fld"><label>{{ tr("Asset") }}</label><select name="asset_id"><option value="">{{ tr("None") }}</option>{% for a in assets %}<option value="{{ a.id }}">{{ a.asset_tag }} — {{ a.name }}</option>{% endfor %}</select></div>
+  <div class="fld span2"><label>{{ tr("True-up reason (only if over seats)") }}</label><input name="trueup_reason" maxlength="300"></div>
+</div><button class="btn primary">{{ tr("Assign") }}</button></form>
+{% endif %}
+</section>
+</div>
+<section class="card"><h2>{{ tr("Assignments") }}</h2>
+<div class="table-wrap"><table><thead><tr><th>{{ tr("User") }}</th><th>{{ tr("Asset") }}</th><th>{{ tr("Assigned") }}</th><th>{{ tr("Ended") }}</th><th></th></tr></thead>
+<tbody>{% for a in assignments %}<tr><td>{{ a.user_name or '—' }}</td><td>{{ a.asset_tag or '—' }}</td><td>{{ a.assigned_at[:16] if a.assigned_at else '' }}</td><td>{{ a.ended_at[:16] if a.ended_at else '—' }}{% if not a.ended_at and (a.user_id and not a.user_active or a.asset_status == 'Disposed') %} <span class="badge red">{{ tr("Seat to release") }}</span>{% endif %}</td>
+<td>{% if not a.ended_at and can('sw_licences','edit') %}<form method="post" action="{{ url_for('sw_licences.unassign', lid=lic.id, aid=a.id) }}"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn small ghost">{{ tr("End") }}</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("No assignments.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

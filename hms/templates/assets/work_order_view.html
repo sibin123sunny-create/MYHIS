@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge %}
+{% block title %}{{ w.wo_no }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Work order") }} {{ w.wo_no }}</h1>
+<p class="muted">{{ tr(w.kind) }} · {{ w.asset_tag }} – {{ w.asset_name }} ({{ tr(w.asset_status) }}) · {{ tr(w.status) }}{% if w.result %} · {{ status_badge(w.result) }}{% endif %}</p></div>
+<div class="actions"><a class="btn ghost" href="{{ url_for('assets.work_orders') }}">{{ tr("Back") }}</a><a class="btn" href="{{ url_for('assets.view', aid=w.asset_id) }}">{{ tr("Asset") }}</a></div></div>
+{% if quarantine %}<div class="flash error">{{ tr("Quarantined: patient-safety ticket %(t)s / incident %(i)s is open – the device can't go back into service until the incident is closed.", t=quarantine.ticket_no, i=quarantine.incident_no) }}</div>{% endif %}
+<section class="card"><div class="kv">
+  <div>{{ tr("Opened") }}</div><div>{{ w.opened_at[:16] }}</div>
+  <div>{{ tr("Due") }}</div><div>{{ w.due_date|nice_date if w.due_date else '—' }}</div>
+  <div>{{ tr("Engineer") }}</div><div>{{ w.assigned_name or '—' }}</div>
+  <div>{{ tr("Cover today") }}</div><div>{% for c in cover %}{{ tr(c.kind) }} – {{ c.vendor_name }}{% if c.response_hours %} ({{ tr("response %(h)s h", h=c.response_hours) }}){% endif %}{% if not loop.last %}; {% endif %}{% else %}—{% endfor %}</div>
+  <div>{{ tr("Note") }}</div><div>{{ w.note or '—' }}</div>
+  {% if w.test_tag %}<div>{{ tr("Test equipment") }}</div><div>{{ w.test_tag }}</div>{% endif %}
+  {% if w.certificate_file %}<div>{{ tr("Certificate") }}</div><div><a href="{{ url_for('assets.wo_certificate', wid=w.id) }}" target="_blank" rel="opener">{{ tr("Open") }}</a></div>{% endif %}
+  <div>{{ tr("Cost") }}</div><div>{{ tr("Parts") }} {{ '%.2f'|format(w.parts_cost or 0) }} · {{ tr("Total") }} {{ '%.2f'|format(total) }}</div>
+</div></section>
+
+{% if w.status == 'Open' and can('asset_pm','edit') %}
+<section class="card"><form method="post" action="{{ url_for('assets.work_order_start', wid=w.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <select name="assigned_to"><option value="">{{ tr("Engineer") }}</option>{% for u in engineers %}<option value="{{ u.id }}" {% if w.assigned_to == u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select>
+  <button class="btn primary">{{ tr("Start work") }}</button>
+</form>
+<form method="post" action="{{ url_for('assets.work_order_close', wid=w.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="cancel" value="1">
+  <input name="reason" maxlength="300" placeholder="{{ tr('Reason') }}"><button class="btn danger">{{ tr("Cancel work order") }}</button>
+</form></section>
+{% endif %}
+
+{% if w.status == 'In progress' and can('asset_pm','edit') %}
+<section class="card"><h2>{{ tr("Spare parts") }}</h2>
+<form method="post" action="{{ url_for('assets.work_order_issue_part', wid=w.id) }}" class="toolbar">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <select name="store_id">{% for s in stores %}<option value="{{ s.id }}">{{ s.name }}</option>{% else %}<option value="">{{ tr("No Biomedical / IT sub-store") }}</option>{% endfor %}</select>
+  <input name="item_code" maxlength="40" placeholder="{{ tr('Item code') }}"><input name="qty" type="number" step="any" min="0" placeholder="{{ tr('Qty') }}">
+  <button class="btn">{{ tr("Issue part") }}</button>
+</form>
+</section>
+<section class="card"><h2>{{ tr("Complete") }}</h2>
+<form method="post" action="{{ url_for('assets.work_order_complete', wid=w.id) }}" enctype="multipart/form-data" class="form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if lines %}<div class="table-wrap"><table><thead><tr><th>{{ tr("Check") }}</th><th>{{ tr("Acceptance criteria") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Reading") }}</th></tr></thead><tbody>
+  {% for ln in lines %}<tr><td>{{ ln.item_text }}</td><td>{{ ln.criteria or '' }}</td>
+  <td><select name="line_result_{{ ln.id }}"><option value="">{{ tr("Select") }}</option>{% for r in ['Pass','Fail','N/A'] %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select></td>
+  <td><input name="line_reading_{{ ln.id }}" maxlength="120"></td></tr>{% endfor %}</tbody></table></div>{% endif %}
+  <div class="fgrid">
+    {% if w.kind in ('Corrective','Recall') %}<div class="fld"><label>{{ tr("Result") }}</label><select name="result"><option value="Pass">{{ tr("Repaired / done") }}</option><option value="Fail">{{ tr("Not repaired") }}</option></select></div>
+    <div class="fld"><label>{{ tr("Root cause") }}</label><input name="root_cause" maxlength="300"></div>{% endif %}
+    {% if w.kind == 'Calibration' %}
+    <div class="fld"><label>{{ tr("Test equipment used") }}<b class="star">*</b></label><select name="test_equipment_asset_id"><option value="">{{ tr("Select") }}</option>{% for t in test_equipment %}<option value="{{ t.id }}">{{ t.asset_tag }} – {{ t.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Calibration certificate") }}<b class="star">*</b></label><input type="file" name="certificate" accept=".pdf,.jpg,.jpeg,.png,.webp"></div>{% endif %}
+    <div class="fld"><label>{{ tr("Labour hours") }}</label><input name="labour_hours" type="number" step="any" min="0"></div>
+    <div class="fld"><label>{{ tr("Labour rate") }}</label><input name="labour_rate" type="number" step="any" min="0"></div>
+    <div class="fld"><label>{{ tr("Vendor cost") }}</label><input name="vendor_cost" type="number" step="any" min="0"></div>
+    <div class="fld span2"><label>{{ tr("Work done") }}<b class="star">*</b></label><input name="note" maxlength="1000" required></div>
+  </div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Complete work order") }}</button></div>
+</form></section>
+{% endif %}
+
+{% if w.status == 'Completed' and can('asset_pm','edit') %}
+<form method="post" action="{{ url_for('assets.work_order_close', wid=w.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><button class="btn">{{ tr("Close work order") }}</button></form>
+{% endif %}
+
+{% if lines and w.status in ('Completed','Closed') %}
+<section class="card"><h2>{{ tr("Checks") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Check") }}</th><th>{{ tr("Acceptance criteria") }}</th><th>{{ tr("Result") }}</th><th>{{ tr("Reading") }}</th></tr></thead><tbody>
+{% for ln in lines %}<tr><td>{{ ln.item_text }}</td><td>{{ ln.criteria or '' }}</td><td>{{ tr(ln.result) if ln.result else '—' }}</td><td>{{ ln.reading or '' }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% if parts %}
+<section class="card"><h2>{{ tr("Parts issued") }}</h2><div class="table-wrap"><table><thead><tr><th>{{ tr("Item") }}</th><th>{{ tr("Batch") }}</th><th>{{ tr("Qty") }}</th><th>{{ tr("Cost") }}</th></tr></thead><tbody>
+{% for p in parts %}<tr><td>{{ p.item_code }} – {{ p.item_name }}</td><td>{{ p.batch_no or '—' }}</td><td>{{ p.qty }}</td><td>{{ '%.2f'|format(p.cost) }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endif %}
+{% endblock %}

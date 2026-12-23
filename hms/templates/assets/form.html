@@ -1,0 +1,71 @@
+﻿{% extends "base.html" %}
+{% block title %}{{ tr("Edit asset") if edit else tr("Register asset") }}{% endblock %}
+{% block content %}
+<div class="head">
+  <div>
+    <h1>{{ tr("Edit asset") if edit else tr("Register asset") }}</h1>
+    <p class="muted">{{ tr("A new asset starts Awaiting acceptance (FMS.26.1).") }}</p>
+  </div>
+  <div class="actions"><a class="btn ghost" href="{{ url_for('assets.index') }}">{{ tr("Back") }}</a></div>
+</div>
+
+<section class="card">
+<form method="post" class="form">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("Asset class") }}<b class="star">*</b></label>
+      <select name="asset_class" required>{% for c in classes %}<option value="{{ c }}" {% if c==current.asset_class %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Asset tag") }}<b class="star">*</b></label><input name="asset_tag" maxlength="40" value="{{ current.asset_tag or '' }}" required></div>
+    <div class="fld span2"><label>{{ tr("Name") }}<b class="star">*</b></label><input name="name" maxlength="160" value="{{ current.name or '' }}" required></div>
+    <div class="fld"><label>{{ tr("Manufacturer") }}</label><input name="manufacturer" maxlength="120" value="{{ current.manufacturer or '' }}"></div>
+    <div class="fld"><label>{{ tr("Model") }}</label><input name="model" maxlength="120" value="{{ current.model or '' }}"></div>
+    <div class="fld"><label>{{ tr("Serial number") }}</label><input name="serial_no" maxlength="120" value="{{ current.serial_no or '' }}"></div>
+    <div class="fld"><label>{{ tr("Department") }}</label>
+      <select name="department_id"><option value="">{{ tr("Select") }}</option>{% for d in departments %}<option value="{{ d.id }}" {% if current.department_id==d.id %}selected{% endif %}>{{ d.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Location") }}</label><input name="location" maxlength="160" value="{{ current.location or '' }}"></div>
+    <div class="fld"><label>{{ tr("Custodian") }}</label>
+      <select name="custodian_id"><option value="">{{ tr("Select") }}</option>{% for u in users %}<option value="{{ u.id }}" {% if current.custodian_id==u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Purchase date") }}</label><input type="date" name="purchase_date" value="{{ current.purchase_date or '' }}"></div>
+    <div class="fld"><label>{{ tr("Cost") }}</label><input type="number" step="0.01" min="0" name="cost" value="{{ current.cost if current.cost is not none else '' }}"></div>
+    <div class="fld"><label>{{ tr("Vendor") }}</label>
+      <select name="vendor_id"><option value="">{{ tr("Select") }}</option>{% for v in vendors %}<option value="{{ v.id }}" {% if current.vendor_id==v.id %}selected{% endif %}>{{ v.code }} — {{ v.name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Warranty end") }}</label><input type="date" name="warranty_end" value="{{ current.warranty_end or '' }}"></div>
+    <div class="fld"><label>{{ tr("Ownership") }}</label>
+      <select name="ownership">{% for o in ownerships %}<option value="{{ o }}" {% if o==current.ownership %}selected{% endif %}>{{ tr(o) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Return date") }}</label><input type="date" name="return_date" value="{{ current.return_date or '' }}"></div>
+    <div class="fld"><label class="small"><input type="checkbox" name="capitalised" value="1" {% if current.capitalised %}checked{% endif %}> {{ tr("Capitalised") }}</label></div>
+    <div class="fld"><label>{{ tr("Useful life (years)") }}</label><input type="number" min="1" max="60" name="useful_life_years" value="{{ current.useful_life_years or '' }}"></div>
+  </div>
+
+  <h3>{{ tr("Medical equipment (FMS.25)") }}</h3>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("SFDA MDMA number") }}</label><input name="mdma_number" maxlength="80" value="{{ current.mdma_number or '' }}"></div>
+    <div class="fld"><label>{{ tr("UDI / GTIN") }}</label><input name="udi_gtin" maxlength="120" value="{{ current.udi_gtin or '' }}"></div>
+    <div class="fld"><label>{{ tr("Device type") }}</label><input name="device_type" maxlength="120" value="{{ current.device_type or '' }}"></div>
+    <div class="fld"><label>{{ tr("Function score (1-5)") }}</label><input type="number" min="1" max="5" name="risk_function" value="{{ current.risk_function or '' }}"></div>
+    <div class="fld"><label>{{ tr("Physical risk score (1-5)") }}</label><input type="number" min="1" max="5" name="risk_physical" value="{{ current.risk_physical or '' }}"></div>
+    <div class="fld"><label>{{ tr("Maintenance score (1-3)") }}</label><input type="number" min="1" max="3" name="risk_maintenance" value="{{ current.risk_maintenance or '' }}"></div>
+    <div class="fld"><label>{{ tr("Computed risk") }}</label><input disabled value="{% if risk_score %}{{ risk_score }} ({{ tr(current.risk_level) }}){% else %}—{% endif %}"></div>
+    <div class="fld"><label class="small"><input type="checkbox" name="life_support" value="1" {% if current.life_support %}checked{% endif %}> {{ tr("Life support") }}</label></div>
+    <div class="fld"><label>{{ tr("Backup asset") }}</label>
+      <select name="backup_asset_id"><option value="">{{ tr("None") }}</option>{% for b in assets %}{% if not current.id or b.id != current.id %}<option value="{{ b.id }}" {% if current.backup_asset_id==b.id %}selected{% endif %}>{{ b.asset_tag }} — {{ b.name }}</option>{% endif %}{% endfor %}</select></div>
+  </div>
+
+  <h3>{{ tr("IT hardware (NCA ECC 2-1)") }}</h3>
+  <div class="fgrid">
+    <div class="fld"><label>{{ tr("IT kind") }}</label><select name="it_kind"><option value="">{{ tr("Select") }}</option>{% for k in it_kinds %}<option value="{{ k }}" {% if k==current.it_kind %}selected{% endif %}>{{ tr(k) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Hostname") }}</label><input name="hostname" maxlength="63" value="{{ current.hostname or '' }}"></div>
+    <div class="fld"><label>{{ tr("IP address") }}</label><input name="ip_address" maxlength="64" value="{{ current.ip_address or '' }}"></div>
+    <div class="fld"><label>{{ tr("MAC address") }}</label><input name="mac_address" maxlength="32" value="{{ current.mac_address or '' }}"></div>
+    <div class="fld"><label>{{ tr("OS / version") }}</label><input name="os_version" maxlength="120" value="{{ current.os_version or '' }}"></div>
+    <div class="fld"><label>{{ tr("Assigned user") }}</label>
+      <select name="assigned_user_id"><option value="">{{ tr("Select") }}</option>{% for u in users %}<option value="{{ u.id }}" {% if current.assigned_user_id==u.id %}selected{% endif %}>{{ u.full_name }}</option>{% endfor %}</select></div>
+    <div class="fld"><label>{{ tr("Data classification") }}</label><select name="data_class"><option value="">{{ tr("Select") }}</option>{% for c in data_classes %}<option value="{{ c }}" {% if c==current.data_class %}selected{% endif %}>{{ tr(c) }}</option>{% endfor %}</select></div>
+    <div class="fld"><label class="small"><input type="checkbox" name="holds_patient_data" value="1" {% if current.holds_patient_data %}checked{% endif %}> {{ tr("Holds patient data") }}</label></div>
+  </div>
+
+  <div class="fld"><label>{{ tr("Notes") }}</label><textarea name="notes" rows="2" maxlength="1000">{{ current.notes or '' }}</textarea></div>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+</section>
+{% endblock %}

@@ -3210,6 +3210,14 @@ dated `handoff.md` section listing files changed, tests run and anything left op
 
 ## BIT – Biomedical, IT & Asset Management: plan (23 Dec 2026, Claude Code; for OpenCode to build)
 
+**Built 23 Dec** – OpenCode drafted all seven parts at once without tests; Claude Code reviewed and rebuilt BIT-2 … BIT-7
+(user: "Fix BIT-1 to BIT-7, then run the full suite, commit & push"). Every numbered rule has a test. Changes from the
+text: menus `helpdesk_biomed` / `helpdesk_it` (one per team) in a *Service Desk* module and `asset_recalls` (recalls,
+condemnation, disposal, depreciation); the incident category is the existing *Equipment / device*; a corrective work
+order linked to a patient-safety ticket can't pass until the Quality incident is closed (quarantine); the gain / loss on
+disposal posts to a new account 5700; PM compliance counts planned work orders due in the period that passed on time.
+Not built: SLA editing page (seeded `helpdesk_sla` rows), scanning a tag with a camera (the asset is picked from a list).
+
 User (23 Dec): "Biomedical, IT & Asset Management – for IT also equipment details, AMC details, asset management,
 software licence register, and other users can create tickets to Biomedical and IT for issues. Check how other
 systems are handling it based on the Saudi market and plan them for OpenCode."

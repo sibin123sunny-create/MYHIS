@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Software Licences") }}{% endblock %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Software Licences") }}</h1><p class="muted">{{ tr("Licence register and assignments.") }}</p></div>
+<div class="actions">{% if can('sw_licences','create') %}<a class="btn primary" href="{{ url_for('sw_licences.new') }}">{{ tr("New licence") }}</a>{% endif %}</div></div>
+<form class="toolbar" method="get"><input class="grow" name="q" value="{{ q }}" placeholder="{{ tr('Search') }}">
+<select name="expiring"><option value="">{{ tr("Any expiry") }}</option>{% for d in [30,60,90] %}<option value="{{ d }}" {% if expiring==d %}selected{% endif %}>{{ tr("Expiring in %(n)s days", n=d) }}</option>{% endfor %}</select>
+<button class="btn">{{ tr("Show") }}</button></form>
+<section class="card"><div class="table-wrap"><table><thead><tr><th>{{ tr("Licence") }}</th><th>{{ tr("Product") }}</th><th>{{ tr("Type") }}</th><th>{{ tr("Seats") }}</th><th>{{ tr("Used") }}</th><th>{{ tr("Expiry") }}</th><th></th></tr></thead>
+<tbody>{% for l in rows %}<tr><td class="mono"><a href="{{ url_for('sw_licences.view', lid=l.id) }}">{{ l.licence_no }}</a></td><td>{{ l.product }}</td><td>{{ tr(l.licence_type) }}</td><td>{{ l.seats if l.seats is not none else '—' }}</td><td>{{ l.used_seats }}{% if l.to_release %} <span class="badge red">{{ tr("Seats to release: %(n)s", n=l.to_release) }}</span>{% endif %}</td><td>{{ l.expiry_date|nice_date if l.expiry_date else '—' }}</td><td><a class="btn small" href="{{ url_for('sw_licences.view', lid=l.id) }}">{{ tr("Open") }}</a></td></tr>
+{% else %}<tr><td colspan="7" class="muted">{{ tr("No licences found.") }}</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}
