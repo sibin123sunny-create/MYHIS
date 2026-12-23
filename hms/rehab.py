@@ -464,7 +464,7 @@ def _clash_problems(db, room, therapist_id, start, minutes, ignore=None):
     problems = []
     end = (datetime.strptime(start, "%Y-%m-%d %H:%M") + timedelta(minutes=minutes)).strftime("%Y-%m-%d %H:%M")
     overlap = """status IN ('Booked', 'Arrived') AND start_at < ? AND
-                 strftime('%Y-%m-%d %H:%M', start_at, '+' || minutes || ' minutes') > ?"""
+                 substr(datetime(start_at, '+' || minutes || ' minutes'), 1, 16) > ?"""
     if room:
         n = db.execute(f"SELECT COUNT(*) FROM rehab_appointments WHERE room_id = ? AND {overlap} AND id IS DISTINCT FROM ?",
                        (room["id"], end, start, ignore)).fetchone()[0]

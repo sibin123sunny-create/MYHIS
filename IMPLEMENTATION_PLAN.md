@@ -2579,7 +2579,7 @@ and may have counted fewer files):
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
    57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
 2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
-3. **57d-3 SQL port:** module by module, with the existing tests run on both engines.
+3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates) is built.**
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests.
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
@@ -2715,6 +2715,35 @@ also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole
 
 **Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
 (stage E2).
+
+### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec 2026)
+
+**Approach (changed from "rewrite each statement"):** where a construct follows a few fixed forms, the translator learns the form and
+the application's SQL stays as it is. A statement is rewritten only when no form fits. SQLite therefore keeps running the same text.
+
+**57d-3a – date and time calculations (built)**
+
+1. `date(x)`, `datetime(x)`, `julianday(x)` become `day_of(x)`, `time_of(x)`, `julian_day(x)`; each shift (`'-7 days'`, `?`, or a
+   joined text) becomes `time_shift(x, shift)`, applied left to right. `'now', 'localtime'` becomes `now_local()` / `today_local()`.
+2. Refused, not guessed: `'now'` without `'localtime'` (UTC), and any fixed modifier other than a number of seconds, minutes, hours,
+   days, months or years (`'localtime'` on a column, `'start of month'`). A modifier given as `?` can't be checked before it runs.
+3. `CAST(a calculation AS INTEGER)` gets `trunc()`: SQLite cuts decimals off, PostgreSQL rounds (an alert age of 29.6 minutes would show
+   30). A cast of a plain column or function is refused, except digits taken from a text with `replace` / `substr`.
+4. The four functions answer exactly as SQLite does for every form in `sql_report.DATE_CASES` (`tests/sql_report.py`): month ends,
+   leap years, 30 February, blank, NULL and unreadable values. **57d-2 writes them in PostgreSQL and must pass the same cases.**
+   Not covered by the cases: `julianday('now', 'localtime')` carries fractions of a second, `now_local()` whole seconds, so an alert age
+   or a sign-in lockout can differ by one minute at an exact minute boundary. 57d-2 decides whether `now_local()` needs a finer form.
+5. One statement was rewritten: `rehab.py` end time, `strftime('%Y-%m-%d %H:%M', …)` → `substr(datetime(…), 1, 16)`.
+6. `pytest --sql-translated` runs the whole application on the translated text, executed by SQLite with stand-ins for the PostgreSQL
+   functions. It finds translation mistakes; it can't show how PostgreSQL itself behaves (types, NULL order, collation, locks).
+   Statements that can't be translated yet run as they are.
+
+Tests: `test_dbapi_translator_to_postgres`, `test_dbapi_translated_dates_answer_like_sqlite`, `test_dbapi_rehab_end_time_compares_like_before`.
+Result 23 Dec: full suite with `--sql-translated` 485 passed in 1 h 12 min. SQL report: 5,799 texts, 4,763 translated, 827 for
+57d-2 (upgrade code in `db.py` now counts there), **209 left for 57d-3**.
+
+**Left:** `LIKE` 122 (keep searches blind to letter case) · `COLLATE` 38 · `group_concat` 17 · sum of a comparison 13 · `round` with two
+values 11 · `max` / `min` with two values 5 · `IS` between columns 2 · numbered placeholder 1.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

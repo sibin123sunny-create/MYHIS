@@ -71,6 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
+- **23 Dec, newest (sections 95–98):** all on `main`, 485 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+  mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
+  57d-3a (98). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -274,6 +277,9 @@ instance/             dev database, uploads, logs (never committed)
   - Integration plumbing (phase 12) before a real LIS / PACS integration is confirmed.
 
 ## 06 · Next step
+
+> **Newest (23 Dec, section 98):** 57d-3 continues with the 209 statements left, `LIKE` first (122). 57d-1b needs a PostgreSQL test
+> server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
 
 > **Newest (23 Dec, section 94):** ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety
 > screening / dose / actionable-finding calls, oncology radiotherapy / tumour boards / survival, PDPL breach register,
@@ -3982,3 +3988,20 @@ Don't start these until the user says so.
   application code changed after the full run. Speed unchanged (58.4 s → 58.0 s on a fixed set).
 - **Next:** 57d-1b needs a PostgreSQL test server and `psycopg` (user / IT). Work that needs neither: rewriting the 422 statements of the
   SQL report (57d-3) so that they run on both engines. Rules for stage E2 are not written yet.
+
+---
+
+## 98 · Date calculations for PostgreSQL (57d-3a) – 23 Dec 2026 (Claude Code)
+
+- **Asked:** start rewriting the 422 statements, beginning with date calculations; commit, push, merge into `main` and delete the branch
+  once the full suite is complete. Branch `feat/57d-3a-date-calculations` from `818a969`.
+- **Decision:** the translator learned the date forms instead of rewriting each statement; rules 1–6 in `IMPLEMENTATION_PLAN.md` →
+  *Phase 57d-3*. Only `rehab.py` (one end-time check) changed in the application.
+- **Changed:** `hms/dbapi.py` (`_DATES`, `_SHIFT`, `dates()`, `trunc` for casts of a calculation), `tests/sql_report.py` (stand-in functions,
+  `DATE_CASES`, `run_translated`), `tests/conftest.py` (`--sql-translated`).
+- **Gap closed:** 57d-1a let `CAST(… AS INTEGER)` through; PostgreSQL would have rounded alert ages where SQLite cuts them.
+- **Tests:** 2 new (485 in all). The full suite passed on the **translated** SQL (485 passed, 1 h 12 min). In normal mode only the adapter,
+  rehabilitation and app-wide checks were run (80 passed).
+- **Not proven:** nothing has run on PostgreSQL. `now_local`, `today_local`, `day_of`, `time_of`, `time_shift` and `julian_day` must
+  still be written there (57d-2) and pass `DATE_CASES`.
+- **Next:** 209 statements left, `LIKE` first (122). 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).

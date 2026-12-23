@@ -5147,3 +5147,4 @@ No development commits on 12 and 13 Dec.
 - Wrote the 25 rules for the database adapter (phase 57d-1): part a on SQLite needs no server, part b adds PostgreSQL.
 - Full suite: 466 of 467 passed; the one failure (Windows briefly refusing the rename of a finished backup) fixed with a retry for backups, recovery bundles and off-site copies, with a new test.
 - Built the database adapter on SQLite (57d-1a, `hms/dbapi.py`): one door to the database, savepoints, a PostgreSQL translator with a work list (422 statements to rewrite), and a fix for critical alerts audited under the wrong number. 483 tests.
+- Date calculations ready for PostgreSQL (57d-3a): the adapter translates them, one statement rewritten; the full suite passes on the translated SQL (485 tests); 209 of the 422 statements are left.

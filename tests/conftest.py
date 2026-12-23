@@ -4,7 +4,15 @@ def pytest_addoption(parser):
                           ".pytest_cache/sql_report.txt (phase 57d; texts only, never values)")
 
 
+    parser.addoption("--sql-translated", action="store_true",
+                     help="run the application on its PostgreSQL translation, executed by SQLite with stand-ins for the "
+                          "PostgreSQL functions; statements that can't be translated yet run as they are")
+
+
 def pytest_configure(config):
+    if config.getoption("--sql-translated"):
+        import sql_report
+        sql_report.run_translated()
     if config.getoption("--sql-report"):
         import sql_report
         config._sql_report = sql_report.start()

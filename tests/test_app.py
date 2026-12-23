@@ -23765,10 +23765,19 @@ def test_dbapi_translator_to_postgres():
         "SELECT MAX(COALESCE(a, 0)) FROM t WHERE b IS NOT NULL AND c IS NOT DISTINCT FROM ?":
             "SELECT MAX(COALESCE(a, 0)) FROM t WHERE b IS NOT NULL AND c IS NOT DISTINCT FROM %s",
         "SELECT t.date, t.time FROM t ORDER BY date": "SELECT t.date, t.time FROM t ORDER BY date",
+        "SELECT date(a), datetime(b), julianday(c) FROM t": "SELECT day_of(a), time_of(b), julian_day(c) FROM t",
+        "SELECT date(p || '-01', '+1 month', '-1 day')": "SELECT day_of(time_shift(time_shift(p || '-01', '+1 month'), '-1 day'))",
+        "SELECT date('now', 'localtime', '-7 days'), datetime(a, ?)": "SELECT day_of(time_shift(now_local(), '-7 days')), (time_shift(a, %s))",
+        "SELECT julianday(COALESCE(a, datetime('now', 'localtime')))": "SELECT julian_day(COALESCE(a, now_local()))",
+        "SELECT CAST((julianday('now', 'localtime') - julianday(a)) * 1440 AS INTEGER)":
+            "SELECT CAST(trunc((julian_day(now_local()) - julian_day(a)) * 1440) AS INTEGER)",
+        "SELECT CAST(replace(a, '-', '') AS INTEGER)": "SELECT CAST(replace(a, '-', '') AS INTEGER)",
     }.items():
         assert pg(sql) == want
     for sql, what in {
-        "SELECT date(a) FROM t": "date()", "SELECT datetime('now') ": "datetime()", "SELECT date('now', 'localtime', '-1 day')": "date()",
+        "SELECT date('now')": "date() in UTC", "SELECT datetime('now') ": "datetime() in UTC", "SELECT julianday('now')": "in UTC",
+        "SELECT datetime(a, 'localtime') FROM t": "datetime() with", "SELECT date(a, 'start of month') FROM t": "date() with",
+        "SELECT CAST(a AS INTEGER) FROM t": "CAST AS INTEGER", "SELECT CAST(AVG(a) AS INTEGER) FROM t": "CAST AS INTEGER",
         "SELECT * FROM t WHERE a LIKE ?": "LIKE", "SELECT a FROM t ORDER BY a COLLATE NOCASE": "COLLATE",
         "SELECT group_concat(a) FROM t": "group_concat", "SELECT strftime('%Y', a) FROM t": "strftime", "SELECT max(a, b) FROM t": "max",
         "SELECT round(a, 2) FROM t": "round", "SELECT * FROM t WHERE a IS ?": "IS with", "SELECT * FROM t WHERE a IS NOT b": "IS with",
@@ -23781,6 +23790,31 @@ def test_dbapi_translator_to_postgres():
         with pytest.raises(UntranslatedSQL) as e:
             pg(sql)
         assert what in str(e.value), (sql, str(e.value))
+
+
+def test_dbapi_translated_dates_answer_like_sqlite():
+    """57d-3a: every stored form of a date, shifted every way the HIS shifts it, gives the same answer translated."""
+    import sqlite3
+    import sql_report
+    db = sqlite3.connect(":memory:")
+    sql_report.add_functions(db)
+    assert db.execute(sql_report.back("SELECT CAST(x * 1.0 AS INTEGER) FROM (SELECT 29.9 AS x UNION ALL SELECT -29.9)")).fetchall() == [(29,), (-29,)]
+    for text, shift in sql_report.DATE_CASES:
+        args = [text] if shift is None else [text, shift]
+        for f in ("date", "datetime", "julianday"):
+            sql = f"SELECT {f}({', '.join('?' * len(args))})"
+            old, new = (db.execute(q, args).fetchone()[0] for q in (sql, sql_report.back(sql)))
+            assert old == new or abs(old - new) < 1e-8, (f, args, old, new)
+
+
+def test_dbapi_rehab_end_time_compares_like_before(app):
+    """57d-3a: the one rewritten statement (strftime → substr of datetime) gives the same end time."""
+    with app.app_context():
+        for start in ("2026-12-23 10:00", "2026-12-31 23:45", "2026-12-23 10:00:30"):
+            for minutes in (15, 30, 90):
+                row = get_db().execute("""SELECT strftime('%Y-%m-%d %H:%M', s, '+' || m || ' minutes'), substr(datetime(s, '+' || m || ' minutes'), 1, 16)
+                                          FROM (SELECT ? AS s, ? AS m)""", (start, minutes)).fetchone()
+                assert row[0] == row[1] and len(row[0]) == 16
 
 
 def test_dbapi_statement_report_has_texts_but_no_values(app, tmp_path, monkeypatch):
@@ -23799,7 +23833,7 @@ def test_dbapi_statement_report_has_texts_but_no_values(app, tmp_path, monkeypat
     path = tmp_path / "r.txt"
     head = sql_report.write(path, {**seen, "SELECT a FROM t WHERE a LIKE ?": "hms/x.py:1"})
     body = path.read_text(encoding="utf-8")
-    assert "to rewrite in 57d-3" in head and "LIKE (letter case)" in body and "hms/x.py:1" in body
+    assert "1 to rewrite in 57d-3" in head and "LIKE (letter case)" in body and "hms/x.py:1" in body
     assert "Secret Name" not in body and "from a test" not in body
 
 

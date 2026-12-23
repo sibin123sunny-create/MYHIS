@@ -128,7 +128,11 @@ _TOKEN = re.compile(r"""(?P<space>\s+)
     |(?P<number>\d+(?:\.\d+)?|\.\d+)
     |(?P<op>\|\||==|<>|!=|<=|>=|<<|>>|[-+*/%<>=(),.;?~&|])""", re.X | re.S)
 
-_FUNCTIONS = {"STRFTIME", "JULIANDAY", "UNIXEPOCH", "TIME", "GROUP_CONCAT", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
+# Dates are text in both databases, so date() / datetime() / julianday() become functions of ours with SQLite's answers
+# (created in 57d-2; `tests/sql_report.py` holds the reference versions and DATE_CASES the values they must give).
+_DATES = {"DATE": "day_of", "DATETIME": "time_of", "JULIANDAY": "julian_day"}
+_SHIFT = re.compile(r"'[+-]?\d+(\.\d+)? (second|minute|hour|day|month|year)s?'", re.I)
+_FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "GROUP_CONCAT", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
               "LAST_INSERT_ROWID", "CHAR", "HEX", "QUOTE", "ZEROBLOB", "IIF", "UNICODE", "CHANGES"}
 _WORDS = {"LIKE": "LIKE (letter case)", "GLOB": "GLOB", "COLLATE": "COLLATE", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
           "ROWID": "rowid", "REGEXP": "REGEXP", "INDEXED": "INDEXED BY", "ATTACH": "ATTACH"}
@@ -156,14 +160,15 @@ def to_postgres(sql):
     words = [toks[i][1].upper() if toks[i][0] == "word" else toks[i][1] for i in sig]
     kinds = [toks[i][0] for i in sig]
     out = [t.replace("%", "%%") for _k, t in toks]
+    pre, post = [""] * len(toks), [""] * len(toks)  # brackets added around a token (calls inside calls)
     ignore = False
 
     def at(n):
         return words[n] if 0 <= n < len(words) else ""
 
     def arguments(n):
-        """For the '(' at n: (closing index, commas at its own level, words at its own level)."""
-        depth, commas, own = 0, 0, []
+        """For the '(' at n: (closing index, positions of the commas at its own level, words at its own level)."""
+        depth, commas, own = 0, [], []
         for j in range(n, len(words)):
             if kinds[j] == "op" and words[j] == "(":
                 depth += 1
@@ -173,13 +178,41 @@ def to_postgres(sql):
                     return j, commas, own
             elif depth == 1:
                 own.append(words[j])
-                commas += kinds[j] == "op" and words[j] == ","
+                if kinds[j] == "op" and words[j] == ",":
+                    commas.append(j)
         raise UntranslatedSQL("a bracket is not closed")
 
     def replace(first, last, text):
         for i in range(sig[first], sig[last] + 1):
             out[i] = ""
         out[sig[first]] = text
+
+    def dates(n, w):
+        """date(x, shift, …) → day_of(time_shift(x, shift)); 'now', 'localtime' → now_local()."""
+        close, commas, _own = arguments(n + 1)
+        starts, ends = [n + 2] + [c + 1 for c in commas], [c - 1 for c in commas] + [close - 1]
+        args = [words[a:b + 1] for a, b in zip(starts, ends)]
+        shifts = list(range(1, len(args)))
+        if args[0] == ["'now'"]:
+            if len(args) < 2 or args[1] != ["'localtime'"]:
+                raise UntranslatedSQL(f"{w.lower()}() in UTC")
+            shifts = shifts[1:]
+            if not shifts and w != "JULIANDAY":
+                replace(n, close, "now_local()" if w == "DATETIME" else "today_local()")
+                return
+            replace(n + 2, ends[1], "now_local()")
+            ends[0] = n + 2
+        for s in shifts:
+            text = args[s][0] if len(args[s]) == 1 and args[s][0].startswith("'") else None
+            if not args[s] or text is not None and not _SHIFT.fullmatch(text):
+                raise UntranslatedSQL(f"{w.lower()}() with {text}")
+        name = _DATES[w]
+        if w == "DATETIME" and shifts:  # time_shift() already answers with date and time
+            name = ""
+        out[sig[n]] = name
+        pre[sig[starts[0]]] += "time_shift(" * len(shifts)
+        for s in shifts:
+            post[sig[ends[s]]] = ")" + post[sig[ends[s]]]
 
     if at(0) in ("CREATE", "ALTER", "DROP"):
         raise UntranslatedSQL("schema statement (57d-2)")
@@ -212,11 +245,16 @@ def to_postgres(sql):
                 raise UntranslatedSQL("IS with a value (use IS [NOT] DISTINCT FROM)")
         elif w == "AS" and at(n + 1) == "REAL":
             raise UntranslatedSQL("CAST AS REAL (half the precision)")
-        elif call and w in ("DATE", "DATETIME"):
-            close, _commas, _own = arguments(n + 1)
-            if words[n + 2:close] != ["'now'", ",", "'localtime'"]:
-                raise UntranslatedSQL(w.lower() + "() with other arguments")
-            replace(n, close, "now_local()" if w == "DATETIME" else "today_local()")
+        elif call and w in _DATES:
+            dates(n, w)
+        elif call and w == "CAST":  # SQLite cuts the decimals off, PostgreSQL rounds
+            close, _commas, own = arguments(n + 1)
+            if words[close - 2:close] == ["AS", "INTEGER"]:
+                if set(own) & {"+", "-", "*", "/"}:
+                    pre[sig[n + 2]] += "trunc("
+                    post[sig[close - 3]] = ")" + post[sig[close - 3]]
+                elif at(n + 2) not in ("REPLACE", "SUBSTR"):  # digits taken from a text are read alike
+                    raise UntranslatedSQL("CAST AS INTEGER (cut off or rounded)")
         elif call and w in ("MAX", "MIN", "ROUND"):
             if arguments(n + 1)[1]:
                 raise UntranslatedSQL(w.lower() + "() with two values")
@@ -232,5 +270,5 @@ def to_postgres(sql):
         last = len(sig) - 1
         if words[last] == ";":
             last -= 1
-        out[sig[last]] += " ON CONFLICT DO NOTHING"
-    return "".join(out)
+        post[sig[last]] += " ON CONFLICT DO NOTHING"
+    return "".join(a + b + c for a, b, c in zip(pre, out, post))
