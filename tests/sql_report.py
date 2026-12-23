@@ -110,7 +110,15 @@ def ilike(pattern, text):
     return int(re.fullmatch(rule, text.lower(), re.S) is not None)
 
 
+def lower(text):
+    """PostgreSQL's lower(): text only, every alphabet (SQLite's own changes A–Z only and takes numbers)."""
+    if text is not None and not isinstance(text, str):
+        raise TypeError("lower() needs text")
+    return None if text is None else text.lower()
+
+
 def add_functions(db):
+    db.create_function("lower", 1, lower, deterministic=True)
     db.create_function("like", 2, ilike, deterministic=True)  # SQLite calls it for its LIKE operator
     now = lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.create_function("now_local", 0, now)

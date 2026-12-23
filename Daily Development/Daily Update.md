@@ -5152,3 +5152,4 @@ No development commits on 12 and 13 Dec.
 ## 24 Dec 2026
 
 - Text searches ready for PostgreSQL (57d-3b): the adapter translates all 122, no screen's SQL changed; full suite on the translated SQL 486 of 487, the one failure an ICU test that broke just after midnight (corrected and re-run); 87 of the 422 statements are left.
+- Matching without regard to capitals ready for PostgreSQL (57d-3c): 36 of 38 statements translated, 2 rewritten; full suite on the translated SQL 489 of 490, the one failure an old rounding error in the sign-in lock message (16 instead of 15 minutes, corrected with a test); 49 of the 422 statements are left.

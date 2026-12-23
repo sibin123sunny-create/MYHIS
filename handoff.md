@@ -71,9 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- **24 Dec, newest (sections 95–99):** all on `main`, 487 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+- **24 Dec, newest (sections 95–100):** all on `main`, 491 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,7 +278,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 99):** 57d-3 continues, when the user agrees, with the 87 statements left, `COLLATE` first (38). 57d-1b needs a PostgreSQL test
+> **Newest (24 Dec, section 100):** 57d-3 continues, when the user agrees, with the 49 statements left, `group_concat` first (17). 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
 
 > **Newest (23 Dec, section 94):** ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety
@@ -4021,3 +4021,22 @@ Don't start these until the user says so.
 - **Not proven:** nothing has run on PostgreSQL. Its locale decides É / é and the sort order, and searches need trigram indexes (57d-2).
 - **Next:** 87 statements left: `COLLATE` 38, `group_concat` 17, sum of a comparison 13, `round` 11, `max` / `min` 5, `IS` 2, numbered
   placeholder 1. 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).
+
+## 100 · Matching without regard to capitals for PostgreSQL (57d-3c) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** start on the 38 `COLLATE` statements; commit, push, merge into `main` and delete the branch. Branch
+  `feat/57d-3c-collate` from `3961522`.
+- **Changed:** `hms/dbapi.py` translates `column = ? COLLATE NOCASE` to `lower(column) = lower(?)` and refuses any other `COLLATE`. Two
+  application statements were rewritten: the drug class list (`hms/allergies.py`) and a `COLLATE` without effect (`hms/microbiology.py`).
+  `lower` stand-in in `tests/sql_report.py`. Rules 12–15 in `IMPLEMENTATION_PLAN.md` → *Phase 57d-3*.
+- **Risk found for 57d-2 (rule 14):** 32 columns are declared `COLLATE NOCASE` and about 190 statements rely on it silently; plain `text`
+  columns on PostgreSQL would accept duplicates in other capitals. Proposal `citext`, to be proven on the test server.
+- **Tests:** 4 new (491 in all). Full suite on the **translated** SQL: 489 passed, 1 failed (1 h 12 min). In normal mode only the affected
+  and app-wide tests were run (91 passed).
+- **The failure:** `test_login_lockout_after_repeated_failures` expected "Try again in 15 minutes". When the locked sign-in falls in the
+  same second as the last failure, the day arithmetic gives 15.0000004 for a third of all times, shown as 16. An older display error (the
+  lock itself was right); corrected with `auth.whole_minutes` and a test. Sign-in and adapter tests re-run in both modes; the full suite was
+  not repeated.
+- **Not proven:** nothing has run on PostgreSQL.
+- **Next:** 49 statements left: `group_concat` 17, sum of a comparison 13, `round` 11, `max` / `min` 5, `IS` 2, numbered placeholder 1.
+  57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).

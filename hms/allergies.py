@@ -97,8 +97,8 @@ def add_reactions(db, aid, pairs):
 
 
 def class_options(db):
-    return [r[0] for r in db.execute("SELECT DISTINCT drug_class FROM drug_generics WHERE drug_class IS NOT NULL "
-                                     "AND trim(drug_class) != '' ORDER BY drug_class COLLATE NOCASE")]
+    return [r[0] for r in db.execute("SELECT drug_class FROM drug_generics WHERE drug_class IS NOT NULL "
+                                     "AND trim(drug_class) != '' GROUP BY drug_class ORDER BY lower(drug_class), drug_class")]
 
 
 def generic_of_item(db, item_id):

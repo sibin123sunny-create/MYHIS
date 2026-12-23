@@ -153,6 +153,12 @@ def _cfg(key, default):
     return current_app.config.get(key, default)
 
 
+def whole_minutes(left):
+    """Minutes left, rounded up, at least 1. Julian day arithmetic gives 15.0000004 for exactly 15 minutes,
+    which must not become 16."""
+    return max(1, math.ceil(round(left, 3)))
+
+
 def locked_minutes(db, username, ip):
     """Minutes left of a sign-in lockout, or 0. A username is locked after LOGIN_MAX_FAILURES failures
     (since its last successful sign-in) within LOGIN_LOCK_MINUTES; an address after LOGIN_MAX_IP_FAILURES.
@@ -176,7 +182,7 @@ def locked_minutes(db, username, ip):
         if row["n"] >= limit:
             left = db.execute("SELECT (julianday(?, ?) - julianday('now', 'localtime')) * 1440",
                               (row["last"], f"+{window} minutes")).fetchone()[0]
-            wait = max(wait, max(1, math.ceil(left)))
+            wait = max(wait, whole_minutes(left))
     return wait
 
 

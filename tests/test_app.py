@@ -4066,6 +4066,12 @@ def test_login_lockout_after_repeated_failures(app, client):
     assert client.get("/patients/").status_code == 200
 
 
+def test_login_lockout_minutes_are_not_rounded_past_the_lock():
+    from hms.auth import whole_minutes
+    assert whole_minutes(15.000000447034836) == 15  # locked in the same second as the last failure
+    assert [whole_minutes(m) for m in (14.98, 14.2, 1.01, 0.4, 0, -0.1)] == [15, 15, 2, 1, 1, 1]
+
+
 def test_login_success_resets_failure_count(client):
     for _ in range(4):
         login(client, pw="wrong")
@@ -23775,6 +23781,8 @@ def test_dbapi_translator_to_postgres():
         "SELECT CAST(replace(a, '-', '') AS INTEGER)": "SELECT CAST(replace(a, '-', '') AS INTEGER)",
         "SELECT a FROM t WHERE (a LIKE ? OR lower(b) NOT LIKE '%x_') ORDER BY a LIKE ? DESC":
             "SELECT a FROM t WHERE (a ILIKE %s ESCAPE '' OR lower(b) NOT ILIKE '%%x_' ESCAPE '') ORDER BY a ILIKE %s ESCAPE '' DESC",
+        "SELECT 1 FROM t x WHERE (a_b = ? COLLATE NOCASE OR x.c != ? COLLATE NOCASE) AND d = ?":
+            "SELECT 1 FROM t x WHERE (lower(a_b) = lower(%s)  OR lower(x.c) != lower(%s) ) AND d = %s",
     }.items():
         assert pg(sql) == want
     for sql, what in {
@@ -23783,6 +23791,9 @@ def test_dbapi_translator_to_postgres():
         "SELECT CAST(a AS INTEGER) FROM t": "CAST AS INTEGER", "SELECT CAST(AVG(a) AS INTEGER) FROM t": "CAST AS INTEGER",
         "SELECT * FROM t WHERE a LIKE 'x' || b": "LIKE", "SELECT * FROM t WHERE a LIKE ? ESCAPE '!'": "LIKE", "SELECT * FROM t WHERE a LIKE b": "LIKE",
         "SELECT * FROM t WHERE a LIKE ? COLLATE NOCASE": "COLLATE", "SELECT a FROM t ORDER BY a COLLATE NOCASE": "COLLATE",
+        "SELECT * FROM t WHERE a = b COLLATE NOCASE": "COLLATE", "SELECT * FROM t WHERE a = ? COLLATE BINARY": "COLLATE",
+        "SELECT * FROM t WHERE a || b = ? COLLATE NOCASE": "COLLATE", "SELECT * FROM t WHERE a < ? COLLATE NOCASE": "COLLATE",
+        "SELECT * FROM t WHERE a COLLATE NOCASE = ?": "COLLATE",
         "SELECT group_concat(a) FROM t": "group_concat", "SELECT strftime('%Y', a) FROM t": "strftime", "SELECT max(a, b) FROM t": "max",
         "SELECT round(a, 2) FROM t": "round", "SELECT * FROM t WHERE a IS ?": "IS with", "SELECT * FROM t WHERE a IS NOT b": "IS with",
         "SELECT SUM(a = 1) FROM t": "sum", "INSERT OR REPLACE INTO t (a) VALUES (1)": "REPLACE", "PRAGMA foreign_keys": "PRAGMA",
@@ -23830,6 +23841,58 @@ def test_dbapi_translated_searches_find_the_same():
     assert old.execute("SELECT 'É' LIKE 'é'").fetchone()[0] == 0 and new.execute("SELECT 'É' LIKE 'é'").fetchone()[0] == 1
     with pytest.raises(sqlite3.OperationalError):
         new.execute("SELECT 5 LIKE '5%'").fetchone()  # PostgreSQL refuses ILIKE on a number
+
+
+def test_dbapi_translated_case_blind_matches():
+    """57d-3c: x = ? COLLATE NOCASE finds the same translated, blank and NULL included."""
+    import sqlite3
+    import sql_report
+    old, new = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
+    sql_report.add_functions(new)
+    texts = ["Paracetamol", "PARACETAMOL", "paracetamol ", "MRN2026000123", "mrn2026000123", "محمد", "a_b", "A%", "50 mg", "", None, "0501234567"]
+    for t in texts:
+        for p in texts:
+            for op in ("=", "!="):
+                sql = f"SELECT 1 FROM (SELECT ? AS x) t WHERE t.x {op} ? COLLATE NOCASE"
+                assert old.execute(sql, (t, p)).fetchall() == new.execute(sql_report.back(sql), (t, p)).fetchall(), (op, t, p)
+    with pytest.raises(sqlite3.OperationalError):
+        new.execute(sql_report.back("SELECT 1 FROM (SELECT 5 AS x) t WHERE x = ? COLLATE NOCASE"), ("5",)).fetchall()
+
+
+def test_dbapi_every_collate_is_translated(app):
+    """57d-3c: each COLLATE in the code, also where no test runs the statement, has the one allowed form on a text column."""
+    from hms import dbapi
+    kinds = {}
+    with app.app_context():
+        db = get_db()
+        for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+            for col, kind in dbapi.columns(db, t).items():
+                kinds.setdefault(col.lower(), set()).add(kind.upper())
+    root, found = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hms"), 0
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.endswith(".py") or name in ("dbapi.py", "db.py"):  # the translator itself; upgrades and indexes (57d-2)
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                source = f.read()
+            good = re.findall(r"[ (](?:\w+\.)?(\w+) (?:=|!=) \? COLLATE NOCASE", source)
+            assert len(good) == source.count("COLLATE"), name
+            for col in good:
+                assert kinds.get(col.lower()) == {"TEXT"}, (name, col, kinds.get(col.lower()))
+            found += len(good)
+    assert found > 50
+
+
+def test_dbapi_drug_class_list_keeps_its_order(client, app):
+    """57d-3c: DISTINCT + ORDER BY lower() is refused by PostgreSQL, so the list is grouped instead."""
+    from hms.allergies import class_options
+    with app.app_context():
+        db = get_db()
+        for i, c in enumerate(("zeta class", "Beta class", "alpha class", "alpha class", " ")):
+            db.execute("INSERT INTO drug_generics (name, drug_class) VALUES (?, ?)", (f"Order test {i}", c))
+        got = class_options(db)
+        old = [r[0] for r in db.execute("SELECT DISTINCT drug_class FROM drug_generics WHERE trim(drug_class) != '' ORDER BY drug_class COLLATE NOCASE")]
+        assert got == old and got.index("alpha class") < got.index("Beta class") < got.index("zeta class") and " " not in got
 
 
 def test_dbapi_searched_columns_hold_text(app):

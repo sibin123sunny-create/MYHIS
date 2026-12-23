@@ -142,7 +142,7 @@ def seed_rules(db):
                        [(g_, abx[a], abx[t]) for g_, a, t in SEED_CASCADE if a in abx and t in abx])
     for a in db.execute("SELECT id, name FROM micro_antibiotics WHERE generic_id IS NULL").fetchall():
         first = a["name"].split(" ")[0].split("-")[0].split("/")[0].strip()
-        gen = db.execute("SELECT id FROM drug_generics WHERE name = ? COLLATE NOCASE OR name LIKE ? COLLATE NOCASE ORDER BY length(name) LIMIT 1",
+        gen = db.execute("SELECT id FROM drug_generics WHERE name = ? COLLATE NOCASE OR name LIKE ? ORDER BY length(name) LIMIT 1",
                          (a["name"], first + "%")).fetchone()
         if gen:
             db.execute("UPDATE micro_antibiotics SET generic_id = ? WHERE id = ?", (gen["id"], a["id"]))

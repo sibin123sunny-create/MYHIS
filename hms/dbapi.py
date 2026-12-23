@@ -134,7 +134,7 @@ _DATES = {"DATE": "day_of", "DATETIME": "time_of", "JULIANDAY": "julian_day"}
 _SHIFT = re.compile(r"'[+-]?\d+(\.\d+)? (second|minute|hour|day|month|year)s?'", re.I)
 _FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "GROUP_CONCAT", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
               "LAST_INSERT_ROWID", "CHAR", "HEX", "QUOTE", "ZEROBLOB", "IIF", "UNICODE", "CHANGES"}
-_WORDS = {"GLOB": "GLOB", "COLLATE": "COLLATE", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
+_WORDS = {"GLOB": "GLOB", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
           "ROWID": "rowid", "REGEXP": "REGEXP", "INDEXED": "INDEXED BY", "ATTACH": "ATTACH"}
 _COMPARE = {"=", "<>", "!=", "<", ">", "<=", ">=", "IS", "IN", "AND", "OR", "NOT", "BETWEEN", "LIKE"}
 
@@ -230,7 +230,16 @@ def to_postgres(sql):
         call = at(n + 1) == "("
         if w in _WORDS:
             raise UntranslatedSQL(_WORDS[w])
-        if w == "LIKE":  # blind to letter case, as in SQLite; a backslash is an ordinary character there
+        if w == "COLLATE":  # x = ? COLLATE NOCASE → lower(x) = lower(?)
+            first = n - 5 if at(n - 4) == "." else n - 3
+            if (at(n + 1) != "NOCASE" or at(n - 1) != "?" or at(n - 2) not in ("=", "!=", "<>") or kinds[max(n - 3, 0)] != "word"
+                    or at(first - 1) not in ("WHERE", "AND", "OR", "ON", "NOT", "WHEN", "(") or at(n + 2) in ("||", "+", "-", "*", "/")):
+                raise UntranslatedSQL("COLLATE (only: column = ? COLLATE NOCASE)")
+            replace(n, n + 1, "")
+            for a, b in ((first, n - 3), (n - 1, n - 1)):
+                pre[sig[a]] += "lower("
+                post[sig[b]] = ")" + post[sig[b]]
+        elif w == "LIKE":  # blind to letter case, as in SQLite; a backslash is an ordinary character there
             end = at(n + 2)
             if not (at(n + 1) == "?" or kinds[n + 1:n + 2] == ["text"]) or end in ("||", "+", "-", "*", "/", "ESCAPE", "COLLATE"):
                 raise UntranslatedSQL("LIKE with a built pattern, ESCAPE or COLLATE")
