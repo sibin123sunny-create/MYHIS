@@ -71,9 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- **23 Dec, newest (sections 95–98):** all on `main`, 485 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+- **24 Dec, newest (sections 95–99):** all on `main`, 487 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,7 +278,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (23 Dec, section 98):** 57d-3 continues with the 209 statements left, `LIKE` first (122). 57d-1b needs a PostgreSQL test
+> **Newest (24 Dec, section 99):** 57d-3 continues, when the user agrees, with the 87 statements left, `COLLATE` first (38). 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
 
 > **Newest (23 Dec, section 94):** ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety
@@ -4005,3 +4005,19 @@ Don't start these until the user says so.
 - **Not proven:** nothing has run on PostgreSQL. `now_local`, `today_local`, `day_of`, `time_of`, `time_shift` and `julian_day` must
   still be written there (57d-2) and pass `DATE_CASES`.
 - **Next:** 209 statements left, `LIKE` first (122). 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).
+
+## 99 · Text searches for PostgreSQL (57d-3b) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** start on the 122 text searches; commit, push, merge into `main` and delete the branch once the suite is complete. Branch
+  `feat/57d-3b-text-searches` from `a29d31c`.
+- **Decision:** the translator learned the search forms (`LIKE` → `ILIKE … ESCAPE ''`); rules 7–11 in `IMPLEMENTATION_PLAN.md` →
+  *Phase 57d-3*. No application SQL changed.
+- **Changed:** `hms/dbapi.py` (`LIKE` in `to_postgres`), `tests/sql_report.py` (`ilike` stand-in, fails on a number), `tests/test_app.py`.
+- **Tests:** 2 new (487 in all). Full suite on the **translated** SQL: 486 passed, 1 failed (1 h 11 min). In normal mode only the adapter,
+  search and app-wide checks were run (81 passed).
+- **The failure:** `test_icu_apache_sofa_and_summary` ran at 00:04 and recorded an observation 30 minutes earlier, so on the previous
+  day; the SOFA form of today rightly left it out. The test now uses the current time. Reproduced, corrected, and the ICU and adapter
+  tests re-run in both modes (25 passed each). The full suite was not repeated: only this test and documents changed after it.
+- **Not proven:** nothing has run on PostgreSQL. Its locale decides É / é and the sort order, and searches need trigram indexes (57d-2).
+- **Next:** 87 statements left: `COLLATE` 38, `group_concat` 17, sum of a comparison 13, `round` 11, `max` / `min` 5, `IS` 2, numbered
+  placeholder 1. 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).

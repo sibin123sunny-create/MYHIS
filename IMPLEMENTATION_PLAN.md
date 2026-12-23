@@ -2579,7 +2579,7 @@ and may have counted fewer files):
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
    57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
 2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
-3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates) is built.**
+3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates) and 57d-3b (text searches) are built.**
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests.
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
@@ -2659,7 +2659,7 @@ under *Needed before coding* exist.
     - `INSERT OR IGNORE INTO …` → `INSERT INTO … ON CONFLICT DO NOTHING`;
     - `datetime('now', 'localtime')` and `date('now', 'localtime')` without further modifiers → `now_local()` and `today_local()`
       (created in 57d-2, in the hospital's time zone, never the database server's);
-    - what would silently change its meaning is refused too: `LIKE`, `COLLATE`, `IS` with a value, `max` / `min` / `round` with two
+    - what would silently change its meaning is refused too: `LIKE` (translated since 57d-3b), `COLLATE`, `IS` with a value, `max` / `min` / `round` with two
       values, `CAST AS REAL`;
     - anything it knows it can't translate raises `UntranslatedSQL` naming the construct. It never passes such SQL on unchanged.
 13. **Statement list for 57d-3.** `pytest --sql-report` writes every distinct SQL text the application runs during the suite, with file
@@ -2716,7 +2716,7 @@ also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole
 **Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
 (stage E2).
 
-### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec 2026)
+### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec, 57d-3b text searches built 24 Dec 2026)
 
 **Approach (changed from "rewrite each statement"):** where a construct follows a few fixed forms, the translator learns the form and
 the application's SQL stays as it is. A statement is rewritten only when no form fits. SQLite therefore keeps running the same text.
@@ -2742,7 +2742,27 @@ Tests: `test_dbapi_translator_to_postgres`, `test_dbapi_translated_dates_answer_
 Result 23 Dec: full suite with `--sql-translated` 485 passed in 1 h 12 min. SQL report: 5,799 texts, 4,763 translated, 827 for
 57d-2 (upgrade code in `db.py` now counts there), **209 left for 57d-3**.
 
-**Left:** `LIKE` 122 (keep searches blind to letter case) · `COLLATE` 38 · `group_concat` 17 · sum of a comparison 13 · `round` with two
+**57d-3b – text searches (built)**
+
+7. `x LIKE ?` and `x LIKE 'fixed text'` (also `NOT LIKE`) become `x ILIKE … ESCAPE ''`. Searches stay blind to letter case, and
+   `ESCAPE ''` keeps a typed backslash an ordinary character (PostgreSQL would treat it as an escape). `%` and `_` typed by a user act as
+   wildcards, as today. No application SQL changed.
+8. Refused: a pattern joined with `||`, a column as the pattern, `LIKE … ESCAPE` and `LIKE … COLLATE`. Build the pattern in Python and
+   pass it as `?`.
+9. `LIKE` only on text columns; PostgreSQL has no `ILIKE` for numbers. Checked by `test_dbapi_searched_columns_hold_text`, and by
+   the stand-in in `--sql-translated`, which fails on a number.
+10. For 57d-2: the database's locale decides whether É and é match (SQLite: no), and also the order of `ORDER BY` and text comparisons.
+    Choose it once for both. `ILIKE '%…%'` can't use an ordinary index: plan trigram indexes for the patient, item and ICD-10 searches.
+11. For the `COLLATE` group: use `lower(x)`, not a non-deterministic collation on the column, unless the PostgreSQL version chosen is
+    shown to accept `ILIKE` on such columns.
+
+Tests: `test_dbapi_translated_searches_find_the_same` (texts × patterns, with Arabic, wildcards and backslashes),
+`test_dbapi_searched_columns_hold_text`, translator cases.
+Result 24 Dec: full suite with `--sql-translated` 486 of 487 passed in 1 h 11 min; the one failure was a test that booked an ICU
+observation "30 minutes ago" just after midnight (test corrected, re-run in both modes). SQL report: 5,797 texts, 4,886 translated,
+824 for 57d-2, **87 left for 57d-3**.
+
+**Left:** `COLLATE` 38 · `group_concat` 17 · sum of a comparison 13 · `round` with two
 values 11 · `max` / `min` with two values 5 · `IS` between columns 2 · numbered placeholder 1.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done

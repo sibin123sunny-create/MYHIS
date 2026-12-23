@@ -134,7 +134,7 @@ _DATES = {"DATE": "day_of", "DATETIME": "time_of", "JULIANDAY": "julian_day"}
 _SHIFT = re.compile(r"'[+-]?\d+(\.\d+)? (second|minute|hour|day|month|year)s?'", re.I)
 _FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "GROUP_CONCAT", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
               "LAST_INSERT_ROWID", "CHAR", "HEX", "QUOTE", "ZEROBLOB", "IIF", "UNICODE", "CHANGES"}
-_WORDS = {"LIKE": "LIKE (letter case)", "GLOB": "GLOB", "COLLATE": "COLLATE", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
+_WORDS = {"GLOB": "GLOB", "COLLATE": "COLLATE", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
           "ROWID": "rowid", "REGEXP": "REGEXP", "INDEXED": "INDEXED BY", "ATTACH": "ATTACH"}
 _COMPARE = {"=", "<>", "!=", "<", ">", "<=", ">=", "IS", "IN", "AND", "OR", "NOT", "BETWEEN", "LIKE"}
 
@@ -230,7 +230,13 @@ def to_postgres(sql):
         call = at(n + 1) == "("
         if w in _WORDS:
             raise UntranslatedSQL(_WORDS[w])
-        if call and (w in _FUNCTIONS or w.startswith("JSON_")):
+        if w == "LIKE":  # blind to letter case, as in SQLite; a backslash is an ordinary character there
+            end = at(n + 2)
+            if not (at(n + 1) == "?" or kinds[n + 1:n + 2] == ["text"]) or end in ("||", "+", "-", "*", "/", "ESCAPE", "COLLATE"):
+                raise UntranslatedSQL("LIKE with a built pattern, ESCAPE or COLLATE")
+            out[sig[n]] = "ILIKE"
+            post[sig[n + 1]] = " ESCAPE ''" + post[sig[n + 1]]
+        elif call and (w in _FUNCTIONS or w.startswith("JSON_")):
             raise UntranslatedSQL(w.lower() + "()")
         if w == "OR" and at(n - 1) in ("INSERT", "UPDATE") and n == 1:
             if at(0) != "INSERT" or at(2) != "IGNORE":

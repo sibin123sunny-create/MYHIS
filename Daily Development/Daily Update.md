@@ -5148,3 +5148,7 @@ No development commits on 12 and 13 Dec.
 - Full suite: 466 of 467 passed; the one failure (Windows briefly refusing the rename of a finished backup) fixed with a retry for backups, recovery bundles and off-site copies, with a new test.
 - Built the database adapter on SQLite (57d-1a, `hms/dbapi.py`): one door to the database, savepoints, a PostgreSQL translator with a work list (422 statements to rewrite), and a fix for critical alerts audited under the wrong number. 483 tests.
 - Date calculations ready for PostgreSQL (57d-3a): the adapter translates them, one statement rewritten; the full suite passes on the translated SQL (485 tests); 209 of the 422 statements are left.
+
+## 24 Dec 2026
+
+- Text searches ready for PostgreSQL (57d-3b): the adapter translates all 122, no screen's SQL changed; full suite on the translated SQL 486 of 487, the one failure an ICU test that broke just after midnight (corrected and re-run); 87 of the 422 statements are left.

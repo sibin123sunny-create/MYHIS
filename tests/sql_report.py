@@ -100,7 +100,18 @@ def julian_day(text):
     return None if t is None else (t - datetime(2000, 1, 1)).total_seconds() / 86400 + 2451544.5
 
 
+def ilike(pattern, text):
+    """`text ILIKE pattern ESCAPE ''` as PostgreSQL does it: text only, letter case of every alphabet ignored."""
+    if text is None or pattern is None:
+        return None
+    if not isinstance(text, str) or not isinstance(pattern, str):
+        raise TypeError("ILIKE needs text")
+    rule = "".join(".*" if c == "%" else "." if c == "_" else re.escape(c) for c in pattern.lower())
+    return int(re.fullmatch(rule, text.lower(), re.S) is not None)
+
+
 def add_functions(db):
+    db.create_function("like", 2, ilike, deterministic=True)  # SQLite calls it for its LIKE operator
     now = lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.create_function("now_local", 0, now)
     db.create_function("today_local", 0, lambda: now()[:10])
@@ -115,6 +126,7 @@ def back(sql):
     pg = dbapi.to_postgres(sql)
     if pg.count(" ON CONFLICT DO NOTHING") > sql.count(" ON CONFLICT DO NOTHING"):
         pg = re.sub(r"(?i)\b(insert)\s+into\b", r"\1 OR IGNORE INTO", pg.replace(" ON CONFLICT DO NOTHING", "", 1), count=1)
+    pg = re.sub(r"\bILIKE\b(.*?) ESCAPE ''", r"LIKE\1", pg, flags=re.S)  # answered by ilike() above
     return re.sub(r"%%|%s", lambda m: "%" if m.group() == "%%" else "?", pg)
 
 

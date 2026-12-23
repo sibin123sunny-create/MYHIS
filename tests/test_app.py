@@ -1,4 +1,5 @@
 import json
+import os
 import re
 from datetime import date, datetime, timedelta
 
@@ -15863,8 +15864,8 @@ def test_icu_apache_sofa_and_summary(client, app):
                                     "source": "Ward", "weight_kg": "70"})
     with app.app_context():
         iid = get_db().execute("SELECT id FROM icu_episodes WHERE patient_id = 1").fetchone()[0]
-    now = datetime.now()
-    client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M"),
+    now = datetime.now()  # not "30 minutes ago": just after midnight that is yesterday's flowsheet
+    client.post(f"/icu/{iid}/obs", data={"_csrf": t, "observed_at": now.strftime("%Y-%m-%dT%H:%M"),
                                          "map": "60", "heart_rate": "145", "resp_support": "Invasive ventilation",
                                          "fio2": "60", "pao2": "90", "paco2": "40", "gcs_e": "3", "gcs_v": "3", "gcs_m": "4",
                                          "vasopressor": "Noradrenaline", "vaso_dose": "0.2", "urine_ml": "400"})
@@ -23772,13 +23773,16 @@ def test_dbapi_translator_to_postgres():
         "SELECT CAST((julianday('now', 'localtime') - julianday(a)) * 1440 AS INTEGER)":
             "SELECT CAST(trunc((julian_day(now_local()) - julian_day(a)) * 1440) AS INTEGER)",
         "SELECT CAST(replace(a, '-', '') AS INTEGER)": "SELECT CAST(replace(a, '-', '') AS INTEGER)",
+        "SELECT a FROM t WHERE (a LIKE ? OR lower(b) NOT LIKE '%x_') ORDER BY a LIKE ? DESC":
+            "SELECT a FROM t WHERE (a ILIKE %s ESCAPE '' OR lower(b) NOT ILIKE '%%x_' ESCAPE '') ORDER BY a ILIKE %s ESCAPE '' DESC",
     }.items():
         assert pg(sql) == want
     for sql, what in {
         "SELECT date('now')": "date() in UTC", "SELECT datetime('now') ": "datetime() in UTC", "SELECT julianday('now')": "in UTC",
         "SELECT datetime(a, 'localtime') FROM t": "datetime() with", "SELECT date(a, 'start of month') FROM t": "date() with",
         "SELECT CAST(a AS INTEGER) FROM t": "CAST AS INTEGER", "SELECT CAST(AVG(a) AS INTEGER) FROM t": "CAST AS INTEGER",
-        "SELECT * FROM t WHERE a LIKE ?": "LIKE", "SELECT a FROM t ORDER BY a COLLATE NOCASE": "COLLATE",
+        "SELECT * FROM t WHERE a LIKE 'x' || b": "LIKE", "SELECT * FROM t WHERE a LIKE ? ESCAPE '!'": "LIKE", "SELECT * FROM t WHERE a LIKE b": "LIKE",
+        "SELECT * FROM t WHERE a LIKE ? COLLATE NOCASE": "COLLATE", "SELECT a FROM t ORDER BY a COLLATE NOCASE": "COLLATE",
         "SELECT group_concat(a) FROM t": "group_concat", "SELECT strftime('%Y', a) FROM t": "strftime", "SELECT max(a, b) FROM t": "max",
         "SELECT round(a, 2) FROM t": "round", "SELECT * FROM t WHERE a IS ?": "IS with", "SELECT * FROM t WHERE a IS NOT b": "IS with",
         "SELECT SUM(a = 1) FROM t": "sum", "INSERT OR REPLACE INTO t (a) VALUES (1)": "REPLACE", "PRAGMA foreign_keys": "PRAGMA",
@@ -23807,6 +23811,53 @@ def test_dbapi_translated_dates_answer_like_sqlite():
             assert old == new or abs(old - new) < 1e-8, (f, args, old, new)
 
 
+def test_dbapi_translated_searches_find_the_same():
+    """57d-3b: a search finds the same texts translated – any letter case, Arabic, %, _ and a backslash as typed."""
+    import sqlite3
+    import sql_report
+    old, new = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
+    sql_report.add_functions(new)
+    texts = ["Ahmed Al-Farsi", "AHMED", "ahmed ali", "محمد العتيبي", "MRN2026000123", "ADV2026-0001", "50% dextrose", "50 mg", "a_b", "axb",
+             "C:\\temp", "C:temp", "line one\nline two", "(x) [y] .*", "", None, "É. coli", "0501234567"]
+    patterns = ["%ahmed%", "AHMED%", "%AL-farsi", "%العتيبي%", "mrn2026%", "ADV2026-%", "%50%%", "%50\\%%", "a_b", "%\\%", "C:\\TEMP", "%one%two%",
+                "%.*%", "%[y]%", "%", "", "_", None, "%coli", "05%"]
+    for t in texts:
+        for p in patterns:
+            for sql in ("SELECT ? LIKE ?", "SELECT ? NOT LIKE ?"):
+                a, b = old.execute(sql, (t, p)).fetchone()[0], new.execute(sql_report.back(sql), (t, p)).fetchone()[0]
+                assert a == b, (sql, t, p, a, b)
+    # the one difference, in a Unicode-aware PostgreSQL locale: accented letters match in either case too (in "C" they don't, as in SQLite)
+    assert old.execute("SELECT 'É' LIKE 'é'").fetchone()[0] == 0 and new.execute("SELECT 'É' LIKE 'é'").fetchone()[0] == 1
+    with pytest.raises(sqlite3.OperationalError):
+        new.execute("SELECT 5 LIKE '5%'").fetchone()  # PostgreSQL refuses ILIKE on a number
+
+
+def test_dbapi_searched_columns_hold_text(app):
+    """57d-3b: LIKE only on text columns (PostgreSQL has no ILIKE for numbers)."""
+    from hms import dbapi
+    kinds = {}
+    with app.app_context():
+        db = get_db()
+        for (t,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").fetchall():
+            for col, kind in dbapi.columns(db, t).items():
+                kinds.setdefault(col.lower(), {})[t] = kind.upper()
+    root, found = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hms"), 0
+    # a number of the same name in another table, never searched
+    other = {"cycle_no": {"onc_cycles"}, "number": {"onc_rt_fractions"}}
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.endswith(".py"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                source = f.read()
+            for m in re.finditer(r"(?:(\w+)\(+(?:\w+\()?)?(?:\w+\.)?(\w+)(?:, '[^']*')*\)* (?:NOT )?LIKE (?:\?|')", source):
+                col = m.group(2).lower()
+                bad = {t for t, k in kinds.get(col, {"?": "unknown"}).items() if k != "TEXT"} - other.get(col, set())
+                assert not bad, (name, m.group(0), bad)
+                found += 1
+    assert found > 150
+
+
 def test_dbapi_rehab_end_time_compares_like_before(app):
     """57d-3a: the one rewritten statement (strftime → substr of datetime) gives the same end time."""
     with app.app_context():
@@ -23831,9 +23882,9 @@ def test_dbapi_statement_report_has_texts_but_no_values(app, tmp_path, monkeypat
         dbapi.columns(db, "patients")
     assert seen and all(re.fullmatch(r"hms/\S+\.py:\d+", w) for w in seen.values())
     path = tmp_path / "r.txt"
-    head = sql_report.write(path, {**seen, "SELECT a FROM t WHERE a LIKE ?": "hms/x.py:1"})
+    head = sql_report.write(path, {**seen, "SELECT a FROM t ORDER BY a COLLATE NOCASE": "hms/x.py:1"})
     body = path.read_text(encoding="utf-8")
-    assert "1 to rewrite in 57d-3" in head and "LIKE (letter case)" in body and "hms/x.py:1" in body
+    assert "1 to rewrite in 57d-3" in head and "COLLATE" in body and "hms/x.py:1" in body
     assert "Secret Name" not in body and "from a test" not in body
 
 
