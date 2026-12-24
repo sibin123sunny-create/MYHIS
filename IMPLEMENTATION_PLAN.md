@@ -2579,7 +2579,7 @@ and may have counted fewer files):
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
    57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
 2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
-3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`) and 57d-3d (the last 49) are built;** what the adapter can't see is listed at the end of the rules.
+3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`), 57d-3d (the last 49) and 57d-3e (what a real server refused) are built;** what the adapter can't see is listed at the end of the rules.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests.
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
@@ -2716,7 +2716,7 @@ also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole
 **Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
 (stage E2).
 
-### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec, 57d-3b text searches, 57d-3c `COLLATE` and 57d-3d the last 49 built 24 Dec 2026)
+### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec, 57d-3b text searches, 57d-3c `COLLATE`, 57d-3d the last 49 and 57d-3e the statements a real server refused built 24 Dec 2026)
 
 **Approach (changed from "rewrite each statement"):** where a construct follows a few fixed forms, the translator learns the form and
 the application's SQL stays as it is. A statement is rewritten only when no form fits. SQLite therefore keeps running the same text.
@@ -2807,7 +2807,7 @@ Tests: `test_dbapi_translated_totals_answer_like_sqlite`, `test_dbapi_every_stat
 Result (24 Dec): full suite on the translated SQL 494 passed; affected and app-wide tests in normal mode 150 passed. SQL report: 5,801
 statements, 4,977 translated, 824 for 57d-2, **0 the adapter refuses**. Not run on PostgreSQL.
 
-**Left in 57d-3 – listed 24 Dec 2026 with a real server (nothing changed yet):** PostgreSQL 19.0 *prepared* (read and type-checked, not ran)
+**What a real server refused – listed 24 Dec 2026, corrected in 57d-3e below:** PostgreSQL 19.0 *prepared* (read and type-checked, not ran)
 5,222 translated statements against empty tables: 5,187 accepted, 35 refused. Five of the 35 are not faults (pieces of statements, a generated
 column missing from the test tables). The other 30:
 - **Loose grouping, 16 statements in 12 places:** `pharmacy.py` (both panels), `lab.py` (reports), `lab_rejections.py`, `privacy.py`, `consignment.py`,
@@ -2825,6 +2825,30 @@ column missing from the test tables). The other 30:
 **Proven on the test server (57d-2 / rule 14):** `citext` refuses "PARACETAMOL" beside "Paracetamol", also with `ON CONFLICT`. A `citext` column
 compared with a plain `text` column **is** case-sensitive: those joins need care. The Windows server's time zone was Asia/Calcutta: the
 application must set the time zone itself (Asia/Riyadh).
+
+**57d-3e – the statements a real server refused, and the order of blank values (built)**
+
+22. A grouped list names in `GROUP BY` the `id` of every joined table it shows columns of. A value that may differ within the group is
+    chosen on purpose (`MIN` / `MAX`), never taken from any row.
+23. The adapter adds `NULLS FIRST` to every ascending and `NULLS LAST` to every descending `ORDER BY` item, so blank values stay where SQLite
+    puts them. Exception: an `id` whose table isn't `LEFT`-joined is never blank and stays plain, because with the addition PostgreSQL can't
+    use the primary key's index. Written by hand, `NULLS FIRST` / `NULLS LAST` is refused.
+24. `? IS NULL` becomes `CAST(%s AS TEXT) IS NULL`: PostgreSQL can't tell the type of a lone value.
+25. `DISTINCT` sorted by something not selected becomes `GROUP BY` with a sorted `MAX` / `MIN`; a whole number is compared (`= 1`) in a condition.
+26. The server check is permanent: with `HMS_TEST_DATABASE_URL` set, `pytest --sql-report` also has the server read every translated statement
+    against empty tables in a throwaway schema (`tests/pg_check.py`; only a database whose name ends in `_test`).
+
+What users can notice: a diagnosis recorded twice, once as primary, counts as primary on the claim and comes first; the duplicate search names
+the alphabetically first document type when one ID number was saved under two; blood stock lists a product once per name its units carry;
+privacy consents recorded in the same second with another method or giver are separate lines.
+
+Tests: `test_dbapi_blank_values_keep_their_place`, `test_dbapi_postgres_server_answers_like_sqlite` (skipped without a server),
+`test_dbapi_regrouped_lists_show_the_same`, translator cases.
+Result (24 Dec): full suite on the translated SQL 497 passed (1 h 13 min); affected and app-wide tests in normal mode 167 passed. SQL report: 5,801
+statements, 4,977 translated, 824 for 57d-2, **0 refused by the PostgreSQL 19 server**.
+
+**Still open after 57d-3:** the types of values given at run time (a number for a text column is refused) show only when screens run on
+PostgreSQL (57d-1b). For 57d-4: lists sorted by an indexed date may need indexes declared with the same `NULLS` order.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

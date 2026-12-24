@@ -71,9 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- **24 Dec, newest (sections 95–101):** all on `main`, 494 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+- **24 Dec, newest (sections 95–103):** all on `main`, 497 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102); those statements corrected, 57d-3e (103). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,7 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 102):** the list exists and a PostgreSQL test server runs; when the user agrees, fix the 30 refused statements and the NULL order.
+> **Newest (24 Dec, section 103):** the SQL rewrite (57d-3) is finished; when the user agrees, 57d-2 (PostgreSQL tables, triggers, functions,
+> `citext`), then 57d-1b (the real connection), both on the local test server.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
@@ -4073,3 +4074,16 @@ Don't start these until the user says so.
   `postgresql-test/` (see its `README.md`); the check should become a `pytest` option when the fixes are built.
 - **Not proven:** no screen has run on PostgreSQL; only reading and type checks.
 - **Next:** fix the 30, add the NULL order to the adapter, then 57d-2 / 57d-1b.
+
+## 103 · The statements PostgreSQL refused, corrected (57d-3e) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** fix the 30 statements and keep today's order for blank values, on a branch; then commit, push, merge and delete the branch.
+- **Changed:** `hms/dbapi.py` (adds the `NULLS` order, casts a lone `? IS NULL`); grouping, sorting or one value type in 15 modules, no change of
+  layout. Rules 22–26 and the small visible differences: `IMPLEMENTATION_PLAN.md` → *57d-3e*.
+- **New:** `tests/pg_check.py`; `pytest --sql-report` asks the PostgreSQL test server when `HMS_TEST_DATABASE_URL` is set. Three new tests (497).
+- **Tests:** full suite on the translated SQL 497 passed; affected and app-wide tests in normal mode 167 passed (not the full suite in normal
+  mode since these changes). The server refuses 0 of the translated statements.
+- **Errors met:** the new test first lacked its own visit and `purpose_id` (test data only).
+- **Not proven:** no screen has run on PostgreSQL; run-time value types and speed are open (57d-1b, 57d-4).
+- **Not in this commit:** `scripts/copy_to_c.py` (hourly copy of the project to `C:\My HIS`, Windows task *My HIS copy to C*) and the PostgreSQL installer.
+- **Next:** 57d-2, then 57d-1b.

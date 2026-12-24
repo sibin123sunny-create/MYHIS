@@ -37,7 +37,16 @@ also makes you choose a new one).
 - `blank-value-order.csv` – the 122 statements that would sort blank values differently (124 rows: two are used in two places).
 - Explanation and planned fixes: `IMPLEMENTATION_PLAN.md`, end of *Phase 57d-3*. History: `handoff.md` section 102.
 
+All 30 were corrected and the order of blank values kept the same day (57d-3e, `handoff.md` section 103); the two lists show the state before.
+
 ## Repeat the check (from `D:\My HIS`)
+
+The check is now part of the test suite. For the whole application (about 75 minutes):
+
+    $env:HMS_TEST_DATABASE_URL = "postgresql://hms_test_user@localhost:5432/hms_test"
+    .venv\Scripts\python -m pytest -q --sql-translated --sql-report
+
+The result is in `.pytest_cache\sql_report.txt`. The older scripts below read the statements recorded **before** the corrections:
 
     .venv\Scripts\python postgresql-test\scripts\schema.py
     .venv\Scripts\python postgresql-test\scripts\pgcheck.py

@@ -210,7 +210,7 @@ def index():
             FROM medications m JOIN encounters e ON e.id = m.encounter_id
             JOIN patients p ON p.id = e.patient_id JOIN doctors d ON d.id = e.doctor_id
             WHERE m.dispense_status IS NOT NULL AND {' AND '.join(where)}
-            GROUP BY e.id {having} ORDER BY e.encounter_at DESC LIMIT 200""", params).fetchall()
+            GROUP BY e.id, p.id, d.id {having} ORDER BY e.encounter_at DESC LIMIT 200""", params).fetchall()
     st, opts = current_store("OP")
     return render_template("pharmacy/index.html", rows=rows, day=day, q=q, show=show, store=st, stores=opts)
 
@@ -557,7 +557,7 @@ def index():
             LEFT JOIN ip_rooms rm ON rm.id = bd.room_id
             LEFT JOIN medications m ON m.encounter_id = e.id AND m.dispense_status IS NOT NULL
             WHERE a.status IN ({marks}) AND p.deleted = 0
-            GROUP BY a.id ORDER BY {PENDING_SQL} = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()
+            GROUP BY a.id, e.id, p.id, d.id, bd.id, w.id, rm.id ORDER BY {PENDING_SQL} = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()
     show = request.args.get("show", "pending")
     if show == "pending":
         orders = [o for o in orders if o["pending"]]

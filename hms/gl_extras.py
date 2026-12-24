@@ -177,7 +177,7 @@ def report(db, start, end):
     for b in db.execute("""SELECT b.account_id, b.cost_centre_id, a.code, a.name, a.type AS kind, c.code AS cc_code, c.name AS cc_name,
                                   SUM(b.amount) AS budget FROM gl_budgets b JOIN gl_accounts a ON a.id = b.account_id
                                   LEFT JOIN gl_cost_centres c ON c.id = b.cost_centre_id
-                           WHERE b.period BETWEEN ? AND ? GROUP BY b.account_id, b.cost_centre_id ORDER BY a.code, c.code""", (start, end)):
+                           WHERE b.period BETWEEN ? AND ? GROUP BY b.account_id, b.cost_centre_id, a.id, c.id ORDER BY a.code, c.code""", (start, end)):
         sign = "l.debit - l.credit" if b["kind"] == "Expense" else "l.credit - l.debit"
         actual = db.execute(f"""SELECT COALESCE(SUM({sign}), 0) FROM gl_lines l JOIN gl_journals j ON j.id = l.journal_id
                                 WHERE l.account_id = ? AND j.status IN ('Posted', 'Reversed') AND substr(j.entry_date, 1, 7) BETWEEN ? AND ?

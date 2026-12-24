@@ -81,9 +81,9 @@ def refresh_status(db, rid):
     if status == "Issued" and not waiting:
         status = "Received"
     if status != q["status"]:
-        db.execute("UPDATE cssd_requests SET status = ?, received_at = CASE WHEN ? = 'Received' THEN ? END,"
-                   " received_by = CASE WHEN ? = 'Received' THEN ? END WHERE id = ?",
-                   (status, status, now_str(), status, g.user["id"], rid))
+        received = status == "Received"
+        db.execute("UPDATE cssd_requests SET status = ?, received_at = ?, received_by = ? WHERE id = ?",
+                   (status, now_str() if received else None, g.user["id"] if received else None, rid))
 
 
 # ---------------------------------------------------------------- departments (menu cssd_requests)

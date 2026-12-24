@@ -23771,7 +23771,7 @@ def test_dbapi_translator_to_postgres():
             "SELECT MAX(a), MIN(b), ROUND(c), SUM(CASE WHEN a = 1 THEN 1 END), SUM(q * r) FROM t",
         "SELECT MAX(COALESCE(a, 0)) FROM t WHERE b IS NOT NULL AND c IS NOT DISTINCT FROM ?":
             "SELECT MAX(COALESCE(a, 0)) FROM t WHERE b IS NOT NULL AND c IS NOT DISTINCT FROM %s",
-        "SELECT t.date, t.time FROM t ORDER BY date": "SELECT t.date, t.time FROM t ORDER BY date",
+        "SELECT t.date, t.time FROM t ORDER BY date": "SELECT t.date, t.time FROM t ORDER BY date NULLS FIRST",
         "SELECT date(a), datetime(b), julianday(c) FROM t": "SELECT day_of(a), time_of(b), julian_day(c) FROM t",
         "SELECT date(p || '-01', '+1 month', '-1 day')": "SELECT day_of(time_shift(time_shift(p || '-01', '+1 month'), '-1 day'))",
         "SELECT date('now', 'localtime', '-7 days'), datetime(a, ?)": "SELECT day_of(time_shift(now_local(), '-7 days')), (time_shift(a, %s))",
@@ -23780,7 +23780,7 @@ def test_dbapi_translator_to_postgres():
             "SELECT CAST(trunc((julian_day(now_local()) - julian_day(a)) * 1440) AS INTEGER)",
         "SELECT CAST(replace(a, '-', '') AS INTEGER)": "SELECT CAST(replace(a, '-', '') AS INTEGER)",
         "SELECT a FROM t WHERE (a LIKE ? OR lower(b) NOT LIKE '%x_') ORDER BY a LIKE ? DESC":
-            "SELECT a FROM t WHERE (a ILIKE %s ESCAPE '' OR lower(b) NOT ILIKE '%%x_' ESCAPE '') ORDER BY a ILIKE %s ESCAPE '' DESC",
+            "SELECT a FROM t WHERE (a ILIKE %s ESCAPE '' OR lower(b) NOT ILIKE '%%x_' ESCAPE '') ORDER BY a ILIKE %s ESCAPE '' DESC NULLS LAST",
         "SELECT 1 FROM t x WHERE (a_b = ? COLLATE NOCASE OR x.c != ? COLLATE NOCASE) AND d = ?":
             "SELECT 1 FROM t x WHERE (lower(a_b) = lower(%s)  OR lower(x.c) != lower(%s) ) AND d = %s",
         "SELECT a FROM (SELECT a FROM t) x JOIN (SELECT b FROM u) AS y ON a = b": "SELECT a FROM (SELECT a FROM t) x JOIN (SELECT b FROM u) AS y ON a = b",
@@ -23792,7 +23792,7 @@ def test_dbapi_translator_to_postgres():
         "SELECT group_concat(a || ' ' || b, '; '), GROUP_CONCAT(DISTINCT c), group_concat(lower(d)) FROM t":
             "SELECT string_agg(a || ' ' || b, '; '), string_agg(DISTINCT c, ','), string_agg(lower(d), ',') FROM t",
         "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING COUNT(*) > 1 AND t.n = 1 ORDER BY n":
-            "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING COUNT(*) > 1 AND t.n = 1 ORDER BY n",
+            "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING COUNT(*) > 1 AND t.n = 1 ORDER BY n NULLS FIRST",
     }.items():
         assert pg(sql) == want
     for sql, what in {
@@ -23936,6 +23936,70 @@ def test_dbapi_every_statement_in_the_code_translates():
     assert not bad and found > 4000, bad
 
 
+def test_dbapi_blank_values_keep_their_place():
+    """57d-3e: the adapter tells PostgreSQL where SQLite puts blank values; ids stay plain so that their index is used."""
+    from hms.dbapi import UntranslatedSQL, to_postgres
+    cases = {
+        "SELECT a FROM t ORDER BY a, b DESC LIMIT ?": "SELECT a FROM t ORDER BY a NULLS FIRST, b DESC NULLS LAST LIMIT %s",
+        "SELECT t.id FROM t JOIN u ON u.id = t.u ORDER BY t.id DESC, u.id": "SELECT t.id FROM t JOIN u ON u.id = t.u ORDER BY t.id DESC, u.id",
+        "SELECT 1 FROM t LEFT JOIN u x ON x.id = t.u ORDER BY x.id, t.id":
+            "SELECT 1 FROM t LEFT JOIN u x ON x.id = t.u ORDER BY x.id NULLS FIRST, t.id",
+        "SELECT 1 FROM t LEFT OUTER JOIN (SELECT id FROM u ORDER BY id) AS x ON 1 = 1 ORDER BY x.id DESC":
+            "SELECT 1 FROM t LEFT OUTER JOIN (SELECT id FROM u ORDER BY id NULLS FIRST) AS x ON 1 = 1 ORDER BY x.id DESC NULLS LAST",
+        "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC, id) FROM t":
+            "SELECT ROW_NUMBER() OVER (PARTITION BY a ORDER BY b DESC NULLS LAST, id) FROM t",
+        "SELECT 1 FROM t WHERE (? IS NULL OR a = ?) AND b IS NULL": "SELECT 1 FROM t WHERE (CAST(%s AS TEXT) IS NULL OR a = %s) AND b IS NULL",
+        "SELECT CASE WHEN ? IS NOT NULL THEN 1 END FROM t": "SELECT CASE WHEN CAST(%s AS TEXT) IS NOT NULL THEN 1 END FROM t",
+    }
+    for sql, pg in cases.items():
+        assert to_postgres(sql) == pg
+    with pytest.raises(UntranslatedSQL):
+        to_postgres("SELECT a FROM t ORDER BY a NULLS LAST")
+
+
+def test_dbapi_postgres_server_answers_like_sqlite(tmp_path, app):
+    """57d-3e: with a test server (HMS_TEST_DATABASE_URL) PostgreSQL accepts every whole statement written in the code, and blank
+    values and untyped values behave as in SQLite. Statements put together while the HIS runs: `pytest --sql-report`."""
+    import ast
+    import sqlite3
+    import pg_check
+    from hms.dbapi import to_postgres
+    if not pg_check.url():
+        pytest.skip("no PostgreSQL test server (HMS_TEST_DATABASE_URL)")
+    root, bad, found = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hms"), [], 0
+    server = pg_check.Server(app.config["DATABASE"])
+    try:
+        for folder, _dirs, files in os.walk(root):
+            for name in files:
+                if not name.endswith(".py") or name in ("dbapi.py", "db.py"):
+                    continue
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    tree = ast.parse(f.read())
+                pieces = {id(v) for x in ast.walk(tree) if isinstance(x, (ast.JoinedStr, ast.BinOp)) for v in ast.walk(x)}
+                for x in ast.walk(tree):
+                    if (isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in pieces and "{" not in x.value
+                            and re.match(r"\s*(SELECT|INSERT|UPDATE|DELETE|WITH)\b", x.value) and len(x.value.split()) > 3):
+                        found += 1
+                        problem = server.refuses(x.value)
+                        if problem:
+                            bad.append((name, x.lineno, problem))
+        assert not bad and found > 3000, (found, bad)
+        lite = sqlite3.connect(":memory:")
+        rows = [(1, "b", 2), (2, None, 1), (3, "a", None), (4, "", 3), (5, None, None)]
+        for run, mark in ((lite.execute, "?"), (server.db.execute, "%s")):
+            run("CREATE TABLE blanks (id INTEGER PRIMARY KEY, a TEXT, n INTEGER)")
+            for row in rows:
+                run(f"INSERT INTO blanks VALUES ({mark}, {mark}, {mark})", row)
+        for sql, args in [("SELECT id FROM blanks ORDER BY a, id", ()), ("SELECT id FROM blanks ORDER BY a DESC, n, id DESC", ()),
+                          ("SELECT id FROM blanks ORDER BY n DESC, id LIMIT 3", ()),
+                          ("SELECT x.id FROM blanks x LEFT JOIN blanks y ON y.id = x.n AND y.id < 3 ORDER BY y.id DESC, x.id", ()),
+                          *[("SELECT id FROM blanks WHERE (? IS NULL OR n = ?) ORDER BY id", (v, v)) for v in (None, 1)],
+                          *[("SELECT id FROM blanks WHERE (? IS NULL OR a = ?) ORDER BY id", (v, v)) for v in (None, "a", "")]]:
+            assert lite.execute(sql, args).fetchall() == server.db.execute(to_postgres(sql), args).fetchall(), (sql, args)
+    finally:
+        server.close()
+
+
 def test_dbapi_rewritten_lists_show_the_same(client, app):
     """57d-3d: the statements rewritten by hand – doctors' fees, results of a vital template, deleted vitals, duplicate IDs."""
     from hms.merge import candidates
@@ -23962,6 +24026,34 @@ def test_dbapi_rewritten_lists_show_the_same(client, app):
     assert f"{param['n']} 37.5" in client.get("/master/deleted/").get_data(as_text=True)
     page = client.get("/master/vital-templates").get_data(as_text=True)
     assert bands and any(b in page for b in bands)
+
+
+def test_dbapi_regrouped_lists_show_the_same(client, app):
+    """57d-3e: diagnoses for a claim (once each, primary first), duplicate IDs with two document types, recent privacy consents."""
+    from hms.merge import candidates
+    from hms.nphies import _encounter_diagnoses
+    login(client)
+    with app.app_context():
+        db = get_db()
+        pid, doctor = db.execute("SELECT MIN(id) FROM patients").fetchone()[0], db.execute("SELECT MIN(id) FROM doctors").fetchone()[0]
+        eid = db.execute("INSERT INTO encounters (encounter_no, patient_id, doctor_id) VALUES ('REGRP-E', ?, ?)", (pid, doctor)).lastrowid
+        for code, kind, place in (("Z1", "Secondary", 1), ("Z2", "Secondary", 2), ("Z2", "Primary", 3), ("Z3", "Secondary", 0), ("Z1", "Secondary", 4)):
+            db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description, dx_type, sort_order)
+                          VALUES (?, ?, ?, ?, ?, ?)""", (eid, pid, code, "Text " + code, kind, place))
+        assert [d["code"] for d in _encounter_diagnoses(db, [eid])] == ["Z2", "Z3", "Z1"]
+        pids = [db.execute("INSERT INTO patients (mrn, full_name) VALUES (?, ?)", (f"REGRP{i}", f"Regroup Test {i}")).lastrowid for i in range(2)]
+        for pid, kind in zip(pids, ("Passport", "Iqama")):
+            db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, ?, 'REGROUPID')", (pid, kind))
+        found = [g for g in candidates(db) if g["key"] == "REGROUPID"]
+        assert len(found) == 1 and len(found[0]["rows"]) == 2 and found[0]["kind"] == "Same ID (Iqama)"
+        n = db.execute("SELECT id, version FROM privacy_notices ORDER BY id LIMIT 1").fetchone()
+        for i, decision in enumerate(("Informed", "Declined", "Declined")):
+            db.execute("""INSERT INTO patient_privacy_consents (patient_id, notice_id, notice_version, purpose_id, purpose_name, decision, method,
+                              given_by, recorded_by, recorded_at) VALUES (?, ?, ?, (SELECT MIN(id) FROM privacy_purposes), ?, ?, 'Paper', 'Patient', 1, '2099-01-01 10:00:00')""",
+                       (pids[0], n["id"], n["version"], f"Purpose {i}", decision))
+        db.commit()
+    page = client.get("/privacy/").get_data(as_text=True)
+    assert page.count("REGRP0") == 1  # three purposes recorded together are one line
 
 
 def test_dbapi_every_collate_is_translated(app):

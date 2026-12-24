@@ -138,6 +138,7 @@ _FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "IFNULL", "INSTR", "PRINTF", "TYP
               "LAST_INSERT_ROWID", "CHAR", "HEX", "QUOTE", "ZEROBLOB", "IIF", "UNICODE", "CHANGES"}
 _WORDS = {"GLOB": "GLOB", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
           "ROWID": "rowid", "REGEXP": "REGEXP", "INDEXED": "INDEXED BY", "ATTACH": "ATTACH"}
+_AFTER_ORDER = {"LIMIT", "OFFSET", "UNION", "EXCEPT", "INTERSECT", "ROWS", "RANGE", "ON", "RETURNING"}
 _COMPARE = {"=", "<>", "!=", "<", ">", "<=", ">=", "IS", "IN", "AND", "OR", "NOT", "BETWEEN", "LIKE", "EXISTS"}
 
 
@@ -155,8 +156,8 @@ def _tokens(sql):
 @lru_cache(maxsize=8192)
 def to_postgres(sql):
     """The same statement for PostgreSQL (psycopg placeholders). Raises UntranslatedSQL for a construct it knows it
-    can't translate. It can't see everything: the order of NULLs in ORDER BY, a loose GROUP BY and a whole number used
-    as a condition need PostgreSQL itself (57d-3)."""
+    can't translate. It can't see everything: a loose GROUP BY, a whole number used as a condition and the types of
+    values need PostgreSQL itself (`pytest --sql-report` with HMS_TEST_DATABASE_URL asks it)."""
     toks = _tokens(sql)
     sig = [i for i, (kind, _t) in enumerate(toks) if kind not in ("space", "comment")]  # what counts
     words = [toks[i][1].upper() if toks[i][0] == "word" else toks[i][1] for i in sig]
@@ -216,6 +217,31 @@ def to_postgres(sql):
         for s in shifts:
             post[sig[ends[s]]] = ")" + post[sig[ends[s]]]
 
+    def blank_order(n):
+        """ORDER BY at n: SQLite puts NULL before every value, PostgreSQL after it. An id is left as it is: it is never
+        NULL (unless its table is joined with LEFT), and PostgreSQL uses its index only in the plain order."""
+        depth, last, j = 0, n + 1, n + 2
+        while True:
+            w = at(j)
+            if depth == 0 and (w in ("", ",", ")", ";") or kinds[j] == "word" and w in _AFTER_ORDER):
+                item = words[last + 1:j]
+                if item and item[-1] in ("ASC", "DESC"):
+                    item = item[:-1]
+                name = ".".join(item[::2]) if item[1::2] in ([], ["."]) else ""
+                if name != "ID" and not name.endswith(".ID") or name.rpartition(".")[0] in outer or (name == "ID" and outer):
+                    post[sig[j - 1]] += " NULLS LAST" if at(j - 1) == "DESC" else " NULLS FIRST"
+                last = j
+                if w != ",":
+                    return
+            depth += {"(": 1, ")": -1}.get(w, 0)
+            j += 1
+
+    outer = set()  # names of the tables joined with LEFT
+    for n, w in enumerate(words):
+        if w == "JOIN" and ("LEFT" in (at(n - 1), at(n - 2))):
+            end = arguments(n + 1)[0] if at(n + 1) == "(" else n + 1
+            outer.add(at(end))
+            outer.add(at(end + 2) if at(end + 1) == "AS" else at(end + 1))
     if at(0) in ("CREATE", "ALTER", "DROP"):
         raise UntranslatedSQL("schema statement (57d-2)")
     for n, w in enumerate(words):
@@ -260,6 +286,9 @@ def to_postgres(sql):
             nxt = at(n + 2) if at(n + 1) == "NOT" else at(n + 1)
             if nxt not in ("NULL", "DISTINCT", "TRUE", "FALSE"):
                 raise UntranslatedSQL("IS with a value (use IS [NOT] DISTINCT FROM)")
+            if nxt == "NULL" and at(n - 1) == "?":  # PostgreSQL asks for the type of the value
+                pre[sig[n - 1]] += "CAST("
+                post[sig[n - 1]] = " AS TEXT)" + post[sig[n - 1]]
         elif w == "AS" and at(n + 1) == "REAL":
             raise UntranslatedSQL("CAST AS REAL (half the precision)")
         elif call and w in _DATES:
@@ -299,6 +328,10 @@ def to_postgres(sql):
                     break
                 if kinds[j] == "word" and words[j] in names and at(j - 1) != "." and at(j + 1) not in ("(", "."):
                     raise UntranslatedSQL("HAVING with a column alias")
+        elif w == "ORDER" and at(n + 1) == "BY":
+            blank_order(n)
+        elif w == "NULLS" and at(n + 1) in ("FIRST", "LAST"):
+            raise UntranslatedSQL("NULLS FIRST / LAST (the adapter adds it)")
         elif w == "LIMIT" and at(n + 2) == ",":
             raise UntranslatedSQL("LIMIT with a comma")
     if ignore:

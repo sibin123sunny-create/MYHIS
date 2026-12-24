@@ -135,7 +135,7 @@ def index():
                                 (SELECT r.status FROM lab_qc_runs r WHERE r.parameter_id = p.id AND r.run_at >= ? ORDER BY r.run_at DESC, r.id DESC LIMIT 1) AS today,
                                 (SELECT MAX(run_at) FROM lab_qc_runs r WHERE r.parameter_id = p.id) AS last_run
                          FROM lab_parameters p JOIN services s ON s.id = p.service_id JOIN lab_qc_materials m ON m.parameter_id = p.id AND m.active = 1
-                         GROUP BY p.id ORDER BY s.name, p.name""", (since,)).fetchall()
+                         GROUP BY p.id, s.id ORDER BY s.name, p.name""", (since,)).fetchall()
     params = db.execute("""SELECT p.id, p.name, s.name AS test FROM lab_parameters p JOIN services s ON s.id = p.service_id
                            WHERE p.active = 1 AND p.value_type = 'Numeric' ORDER BY s.name, p.name""").fetchall()
     return render_template("lab/qc_index.html", rows=rows, params=params, st=st)

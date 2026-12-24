@@ -35,12 +35,16 @@ def start():
     return seen
 
 
-def write(path, seen):
-    problems, fine = defaultdict(list), 0
+def write(path, seen, server=None):
+    problems, fine, asked = defaultdict(list), 0, defaultdict(list)
     for sql, where in seen.items():
         try:
             dbapi.to_postgres(sql)
             fine += 1
+            if server and not where.startswith("hms/db.py:"):
+                answer = server.refuses(sql)
+                if answer:
+                    asked["PostgreSQL: " + answer].append((where, " ".join(sql.split())))
         except dbapi.UntranslatedSQL as e:
             # upgrades of old SQLite files never run on PostgreSQL
             what = "SQLite upgrade code in db.py (57d-2)" if where.startswith("hms/db.py:") else str(e)
@@ -48,6 +52,9 @@ def write(path, seen):
     later = sum(len(rows) for what, rows in problems.items() if "57d-2" in what or what in ("PRAGMA", "sqlite_master"))
     head = (f"SQL report: {len(seen)} statements, {fine} translated, {later} for 57d-2, "
             f"{len(seen) - fine - later} to rewrite in 57d-3")
+    if server:
+        head += f", {sum(map(len, asked.values()))} refused by the PostgreSQL server"
+        problems.update(asked)
     with open(path, "w", encoding="utf-8") as f:
         f.write(head + "\n\n")
         for what, rows in sorted(problems.items(), key=lambda x: -len(x[1])):

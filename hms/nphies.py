@@ -344,8 +344,9 @@ def _encounter_diagnoses(db, enc_ids):
         return []
     marks = ",".join("?" * len(enc_ids))
     return [dict(r) for r in db.execute(
-        f"""SELECT DISTINCT code, code_system, description FROM encounter_diagnoses
-            WHERE encounter_id IN ({marks}) ORDER BY dx_type = 'Primary' DESC, sort_order, id""",
+        f"""SELECT code, code_system, description FROM encounter_diagnoses
+            WHERE encounter_id IN ({marks}) GROUP BY code, code_system, description
+            ORDER BY MAX(CASE WHEN dx_type = 'Primary' THEN 1 ELSE 0 END) DESC, MIN(sort_order), MIN(id)""",
         enc_ids,
     ).fetchall()]
 

@@ -242,7 +242,7 @@ def candidates(db, limit=50):
     """Possible duplicate patients already on file: the same ID document number, or the same
     name + birth date + phone."""
     groups = []
-    for r in db.execute("""SELECT d.doc_value, d.doc_type, COUNT(DISTINCT d.patient_id) AS n
+    for r in db.execute("""SELECT d.doc_value, MIN(d.doc_type) AS doc_type, COUNT(DISTINCT d.patient_id) AS n
                            FROM patient_documents d JOIN patients p ON p.id = d.patient_id
                            WHERE d.deleted = 0 AND p.deleted = 0 AND p.merged_into_id IS NULL
                            GROUP BY d.doc_value HAVING COUNT(DISTINCT d.patient_id) > 1 ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():

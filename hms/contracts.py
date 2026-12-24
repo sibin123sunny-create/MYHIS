@@ -489,7 +489,7 @@ def desk():
                          FROM service_orders o JOIN encounters e ON e.id = o.encounter_id JOIN patients p ON p.id = o.patient_id
                          WHERE o.status = 'Ordered' AND ((e.encounter_type = 'IP' AND o.approval_status = 'Required')
                                                          OR o.approval_status = 'Notify')
-                         GROUP BY e.id, o.approval_status ORDER BY e.id""").fetchall()
+                         GROUP BY e.id, o.approval_status, p.id ORDER BY e.id""").fetchall()
     notify_adm = db.execute("""SELECT a.id, a.admitted_at, pa.id AS preauth_id, pa.preauth_no, pa.status, p.full_name AS patient_name, p.mrn
                                FROM admissions a JOIN insurance_preauths pa ON pa.id = a.preauth_id JOIN patients p ON p.id = a.patient_id
                                WHERE pa.status = 'Draft' ORDER BY a.admitted_at""").fetchall()

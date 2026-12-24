@@ -67,10 +67,10 @@ def statistics(db, f):
     where, params = _base(f)
     rej, rparams = _rej(f)
 
-    def grouped(key, label_sql, order="rejected DESC, collected DESC, label"):
+    def grouped(key, label_sql, order="rejected DESC, collected DESC, label", also=""):  # also: what the label comes from
         rows = db.execute(f"""SELECT {label_sql} AS label, {key} AS k, COUNT(*) AS collected,
                                      SUM(CASE WHEN {rej} THEN 1 ELSE 0 END) AS rejected
-                              {FROM} WHERE {where} GROUP BY {key} ORDER BY {order}""", [*rparams, *params]).fetchall()
+                              {FROM} WHERE {where} GROUP BY {key}{also} ORDER BY {order}""", [*rparams, *params]).fetchall()
         return [dict(r, rate=_rate(r["rejected"], r["collected"])) for r in rows]
 
     total = db.execute(f"""SELECT COUNT(*) AS collected, SUM(CASE WHEN {rej} THEN 1 ELSE 0 END) AS rejected
@@ -89,7 +89,7 @@ def statistics(db, f):
         "reasons": [dict(r, share=_rate(r["rejected"], rejected)) for r in reasons],
         "stages": [dict(r, share=_rate(r["rejected"], rejected)) for r in stages],
         "types": grouped("s.sample_type", "COALESCE(s.sample_type, 'Unspecified')"),
-        "collectors": grouped("s.collected_by", "COALESCE(cu.full_name, '—')"),
+        "collectors": grouped("s.collected_by", "COALESCE(cu.full_name, '—')", also=", cu.id"),
         "visits": grouped(VISIT, VISIT),
         "trend": trend, "monthly": days > 62,
         "list": db.execute(f"""{SAMPLE_SQL} WHERE {where} AND {rej}

@@ -63,7 +63,7 @@ def index():
     for r in db.execute("""SELECT isbt_product_id, product_code, product_name,
                                   abo_group || CASE rh_d WHEN 'Positive' THEN '+' ELSE '-' END AS grp, COUNT(*) AS n
                            FROM bb_units WHERE status = 'Available' AND expires_at >= ?
-                           GROUP BY isbt_product_id, grp ORDER BY product_code""", (now,)):
+                           GROUP BY isbt_product_id, product_code, product_name, grp ORDER BY product_code""", (now,)):
         grid.setdefault((r["isbt_product_id"], r["product_code"], r["product_name"]), {})[r["grp"]] = r["n"]
     counts = {k: db.execute(f"SELECT COUNT(*) FROM bb_units u WHERE {w}", p).fetchone()[0]
               for k, (w, p) in {"expiring": (

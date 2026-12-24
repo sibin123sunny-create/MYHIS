@@ -509,7 +509,7 @@ def missed():
                                  AND x.status IN ('Completed', 'Missed')) AS due
                          FROM dialysis_sessions s JOIN dialysis_patients d ON d.id = s.dp_id JOIN patients p ON p.id = s.patient_id
                          WHERE s.status = 'Missed' AND s.session_date >= ? AND p.deleted = 0
-                         GROUP BY d.id ORDER BY missed DESC, p.full_name""", (since, since)).fetchall()
+                         GROUP BY d.id, p.id ORDER BY missed DESC, p.full_name""", (since, since)).fetchall()
     recent = db.execute("""SELECT s.*, p.full_name AS patient_name, p.mrn FROM dialysis_sessions s JOIN patients p ON p.id = s.patient_id
                            WHERE s.status = 'Missed' AND s.session_date >= ? AND p.deleted = 0
                            ORDER BY s.session_date DESC LIMIT 200""", (since,)).fetchall()

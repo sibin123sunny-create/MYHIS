@@ -94,7 +94,7 @@ def held(db, vendor_id=None):
                          FROM stock_batches b JOIN drug_items i ON i.id = b.item_id JOIN inv_stores s ON s.id = b.store_id
                          LEFT JOIN vendors v ON v.id = b.vendor_id
                          WHERE b.consignment = 1 AND b.qty > 0 AND (? IS NULL OR b.vendor_id = ?)
-                         GROUP BY b.vendor_id, b.item_id, b.store_id ORDER BY v.name, i.brand_name, s.name""",
+                         GROUP BY b.vendor_id, b.item_id, b.store_id, v.id, i.id, s.id ORDER BY v.name, i.brand_name, s.name""",
                       (vendor_id, vendor_id)).fetchall()
 
 

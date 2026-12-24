@@ -319,7 +319,7 @@ def view(lid):
         if only:
             where.append("x.price IS NOT NULL")
         rows = db.execute(f"""SELECT i.id, p.cycle_type AS code, p.name || ' – ' || i.description AS name, i.amount AS master,
-                                     i.stage || CASE WHEN i.per_embryo THEN ' (per embryo)' ELSE '' END AS category, x.price
+                                     i.stage || CASE WHEN i.per_embryo = 1 THEN ' (per embryo)' ELSE '' END AS category, x.price
                               FROM ivf_package_items i JOIN ivf_packages p ON p.id = i.package_id
                               LEFT JOIN price_list_packages x ON x.package_item_id = i.id AND x.list_id = ?
                               WHERE {' AND '.join(where)} ORDER BY p.name, i.id""", params).fetchall()

@@ -147,7 +147,9 @@ def index():
                   u.full_name AS recorded_by_name,
                   SUM(c.decision = 'Declined') AS declined
            FROM patient_privacy_consents c JOIN patients p ON p.id = c.patient_id LEFT JOIN users u ON u.id = c.recorded_by
-           WHERE p.deleted = 0 GROUP BY c.patient_id, c.recorded_at ORDER BY c.recorded_at DESC, c.id DESC LIMIT 30""").fetchall()
+           WHERE p.deleted = 0
+           GROUP BY c.patient_id, c.recorded_at, p.id, c.notice_version, c.method, c.given_by, u.id
+           ORDER BY c.recorded_at DESC, MAX(c.id) DESC LIMIT 30""").fetchall()
     withdrawn = db.execute(
         """SELECT c.*, p.full_name, p.mrn, w.full_name AS withdrawn_by_name FROM patient_privacy_consents c
            JOIN patients p ON p.id = c.patient_id LEFT JOIN users w ON w.id = c.withdrawn_by

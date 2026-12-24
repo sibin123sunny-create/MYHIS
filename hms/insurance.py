@@ -673,9 +673,10 @@ def new():
     dx_list = []
     if enc_ids:
         dx_list = db.execute(
-            f"""SELECT DISTINCT code, description FROM encounter_diagnoses
+            f"""SELECT code, description FROM encounter_diagnoses
                 WHERE encounter_id IN ({','.join('?' * len(enc_ids))})
-                ORDER BY dx_type = 'Primary' DESC, id""", enc_ids).fetchall()
+                GROUP BY code, description
+                ORDER BY MAX(CASE WHEN dx_type = 'Primary' THEN 1 ELSE 0 END) DESC, MIN(id)""", enc_ids).fetchall()
     default_dx = (orig_claim["diagnosis_codes"] if orig_claim and orig_claim["diagnosis_codes"]
                   else "; ".join(f"{d['code']} {d['description']}" for d in dx_list)[:300])
 
