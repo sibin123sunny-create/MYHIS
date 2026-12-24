@@ -24,7 +24,7 @@
 <!-- doc-map:end -->
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (497 tests, about 60–90 minutes; keep it passing). `--sql-translated` runs them on
+Run everything with `.venv/Scripts/python -m pytest -q` (503 tests, about 60–90 minutes; keep it passing). `--sql-translated` runs them on
 the PostgreSQL translation of the SQL, `--sql-report` lists what can't be translated yet (57d-3)
 and, with `HMS_TEST_DATABASE_URL` set, what a PostgreSQL test server refuses (`tests/pg_check.py`). Since 20 Dec
 (user: "Use the faster option from next part") each part runs the changed module's tests plus the app-wide checks

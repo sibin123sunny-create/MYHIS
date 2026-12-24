@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **103**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **104**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -62,6 +62,9 @@ The module list further down is the full target roadmap; this section records wh
   an `AS` name; a subquery in `FROM` / `JOIN` always has a name; `IS NOT DISTINCT FROM` between columns; no `printf`, no `?1`.
   Text searches (57d-3b): only `x LIKE ?` or `x LIKE 'fixed text'`, on text columns; build the pattern in Python (no `||`, `ESCAPE`,
   `COLLATE`).
+- PostgreSQL schema (57d-2): `hms/pg/` (`schema.json` is generated, never edit it). **After any schema change run
+  `.venv/Scripts/python scripts/make_pg_schema.py`** (test `test_pg_schema_file_is_up_to_date`); a changed type, NOT NULL, default or data also needs a step
+  in `hms/pg` `STEPS`. Not used by the application until 57d-1b.
 - Schema: `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns go in `EXTRA_COLUMNS` in `hms/db.py`,
   indexes on child rows (`<child>(<parent>_id)`) or on added columns in `EXTRA_INDEXES`.
   `db.migrate()` runs on every start: seed functions only fill empty tables, and new menus are granted
@@ -144,7 +147,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 497 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 503 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1069,7 +1072,7 @@ The module list further down is the full target roadmap; this section records wh
   per channel from `HMS_HL7_CHANNELS` / config `HL7_CHANNELS`, fixture `[]`), called in patients create / update
   (A28 / A31), ER quick (A28), `create_encounter` non-IP (A04), ADT admit / transfer / discharge / cancel (A01 / A02 /
   A03 / A11), `orders.place_services` (ORM^O01); never raises. Worker job `hl7_send` → `send_pending` (MLLP, ACK,
-  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: decided 23 Dec, only the adapter (57d-1a), the date translation (57d-3a), the text searches (57d-3b), `COLLATE` (57d-3c), the last 49 statements (57d-3d) and the statements a real server refused (57d-3e) built
+  ordered per channel, backoff, Failed on AR). Test helper `MLLPStub`. 57d PostgreSQL: decided 23 Dec, only the adapter (57d-1a), the date translation (57d-3a), the text searches (57d-3b), `COLLATE` (57d-3c), the last 49 statements (57d-3d) and the statements a real server refused (57d-3e) and the schema (57d-2) built
   (`IMPLEMENTATION_PLAN.md`; taken up when scale, automatic switch-over or hosting policy needs it).
 - **Arabic / RTL** (phase 55, `i18n.py`, no library): catalogue `hms/translations/ar.json` keyed by the English text
   (a draft for the hospital to review); Jinja `tr("…", name=…)` (user's language, `%(name)s`), `bi("…")` (Arabic ·
@@ -1334,7 +1337,7 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
-  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built; next 57d-2 (schema) and 57d-1b (connection) on the local test server; go-live needs the hosting decision).
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built, 57d-2 (schema, functions, upgrades) built; next 57d-1b (connection) on the local test server; go-live needs the hosting decision).
   Next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis,
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.

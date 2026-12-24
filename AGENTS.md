@@ -197,6 +197,7 @@ The codebase is untyped Python; safety comes from explicit conversion at the bou
 - Schema changes: new tables in `hms/schema.sql` (`CREATE TABLE IF NOT EXISTS`); new columns in `EXTRA_COLUMNS`
   in `hms/db.py`; indexes on added columns and one-time data changes in `db.migrate()` behind a `had_<thing>`
   check taken before `schema.sql` runs. Migrations must be idempotent.
+- After any schema change run `scripts/make_pg_schema.py` (writes `hms/pg/schema.json` for PostgreSQL; never edit that file).
 - Never rename or drop columns in place; never edit `instance/hms.sqlite` by hand.
 - Write only the tables your module owns; for another module's data call its engine (`DATABASE.md` §3).
 - Clinical and financial rows copy names, codes and prices at save time; don't join back to masters for history.

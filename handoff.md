@@ -73,7 +73,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 - **24 Dec, newest (sections 95–103):** all on `main`, 497 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102); those statements corrected, 57d-3e (103). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102); those statements corrected, 57d-3e (103); PostgreSQL schema, 57d-2 (104, on branch `feat/57d-2-postgres-schema`). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,8 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 103):** the SQL rewrite (57d-3) is finished; when the user agrees, 57d-2 (PostgreSQL tables, triggers, functions,
-> `citext`), then 57d-1b (the real connection), both on the local test server.
+> **Newest (24 Dec, section 104):** 57d-2 is built; when the user agrees, 57d-1b (the real connection) on the local test server. Read its notes at the
+> end of *Phase 57d-2* in `IMPLEMENTATION_PLAN.md` first.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
@@ -4087,3 +4087,19 @@ Don't start these until the user says so.
 - **Not proven:** no screen has run on PostgreSQL; run-time value types and speed are open (57d-1b, 57d-4).
 - **Not in this commit:** `scripts/copy_to_c.py` (hourly copy of the project to `C:\My HIS`, Windows task *My HIS copy to C*) and the PostgreSQL installer.
 - **Next:** 57d-2, then 57d-1b.
+
+## 104 · PostgreSQL schema, functions and upgrades (57d-2) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** "Start 57d-2". Branch `feat/57d-2-postgres-schema`, merged into `main`. SQLite's `migrate()` and the running HIS are unchanged.
+- **New:** `hms/pg/` (`schema.json` generated; `functions.sql`, `triggers.sql`, `upgrade()`), `scripts/make_pg_schema.py`, six tests `test_pg_*`,
+  `postgresql-test/scripts/test_database.*`. `tests/pg_check.py` now uses the real tables.
+- **Decided:** database locale `C.UTF-8` (built in, PostgreSQL 17+): sorts as SQLite; the clock comes from the setting `hms.time_zone`; dates stay text,
+  amounts `double precision`; case-blind names `citext`.
+- **Errors met:** dropping a schema of 536 tables at once needs more locks than the server has → tests drop in small steps; creating takes 10,413 locks →
+  `upgrade()` checks first. SQLite accepts `JOIN` without `ON`, PostgreSQL doesn't (upgrade code only; 57d-1b).
+- **Tests:** PostgreSQL, adapter, recovery and app-wide tests in normal mode 101 passed; PostgreSQL + adapter tests again on port 5433, 34 passed; the full suite (503) was not run, because no code the running
+  HIS uses has changed.
+- **Test server (evening):** the user could not enter the `postgres` password, so the tests use a second server on port **5433** with the locale
+  `C.UTF-8` (`postgresql-test/scripts/local_server.py start | stop | status`, data in `.pytest_cache/pg`; start it after a PC restart). `hms_test` on
+  5432 keeps English_India. On the right locale one more test ran in full and failed: two `pg_check.Server` objects shared a schema name → each has its own.
+- **Next:** 57d-1b.
