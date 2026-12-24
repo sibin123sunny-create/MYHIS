@@ -2807,11 +2807,24 @@ Tests: `test_dbapi_translated_totals_answer_like_sqlite`, `test_dbapi_every_stat
 Result (24 Dec): full suite on the translated SQL 494 passed; affected and app-wide tests in normal mode 150 passed. SQL report: 5,801
 statements, 4,977 translated, 824 for 57d-2, **0 the adapter refuses**. Not run on PostgreSQL.
 
-**Left in 57d-3 (the adapter can't see these; they can be started without a server):**
-- `GROUP BY` that selects more than it groups by: PostgreSQL refuses it, for example `contracts.py` (approvals desk), `pharmacy.py` (both
-  panels), `lab.py` (lab reports), `merge.py` (`candidates`), `privacy.py` (recent consents). To be listed in full.
-- `ORDER BY` on columns that can be NULL: SQLite puts NULL first, PostgreSQL last.
-- A whole number used as a condition (`WHERE active`), and text beside a number in `COALESCE`.
+**Left in 57d-3 – listed 24 Dec 2026 with a real server (nothing changed yet):** PostgreSQL 19.0 *prepared* (read and type-checked, not ran)
+5,222 translated statements against empty tables: 5,187 accepted, 35 refused. Five of the 35 are not faults (pieces of statements, a generated
+column missing from the test tables). The other 30:
+- **Loose grouping, 16 statements in 12 places:** `pharmacy.py` (both panels), `lab.py` (reports), `lab_rejections.py`, `privacy.py`, `consignment.py`,
+  `contracts.py` (desk), `lab_qc.py`, `dialysis_orders.py` (missed), `gl_extras.py` (budget), `merge.py`, `blood_bank/units.py`. Most only need the
+  joined table's `id` in `GROUP BY`; `merge.py` and `privacy.py` pick a value from any row and need a decision which one.
+- **`DISTINCT` sorted by something not selected, 2 places:** `insurance.py`, `nphies.py` (diagnoses of a claim).
+- **A value whose type PostgreSQL can't tell, 10 places** (`? IS NULL OR …`, `CASE WHEN ? IS NULL`) and **1** wrong type (`cssd/requests.py`
+  `received_by`): build the condition in Python, or cast.
+- **A whole number as a condition, 1 place:** `price_lists.py` `CASE WHEN i.per_embryo`.
+
+**Accepted, but answered differently – not among the 30:** `ORDER BY` on a value that can be NULL, 122 statements in 86 places, 41 of them with
+`LIMIT` (another row could be picked). Proposal: the adapter adds `NULLS FIRST` (ascending) / `NULLS LAST` (descending); check index use in 57d-4.
+**Not visible to this check:** the types of values given at run time (a number for a text column is refused), and pieces no test assembles.
+
+**Proven on the test server (57d-2 / rule 14):** `citext` refuses "PARACETAMOL" beside "Paracetamol", also with `ON CONFLICT`. A `citext` column
+compared with a plain `text` column **is** case-sensitive: those joins need care. The Windows server's time zone was Asia/Calcutta: the
+application must set the time zone itself (Asia/Riyadh).
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

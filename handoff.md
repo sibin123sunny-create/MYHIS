@@ -73,7 +73,7 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 - **24 Dec, newest (sections 95–101):** all on `main`, 494 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,7 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 101):** when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
+> **Newest (24 Dec, section 102):** the list exists and a PostgreSQL test server runs; when the user agrees, fix the 30 refused statements and the NULL order.
+> Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
 
@@ -4058,3 +4059,17 @@ Don't start these until the user says so.
 - **Not proven:** nothing has run on PostgreSQL.
 - **Next:** 57d-3 is not finished: loose `GROUP BY`, NULL order and numbers used as conditions are invisible to the adapter (listed in the
   plan) and can be started without a server. 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).
+
+## 102 · PostgreSQL test server, and the list of what it refuses – 24 Dec 2026 (Claude Code)
+
+- **Asked:** full suite in normal mode, list the queries PostgreSQL would refuse, install PostgreSQL. No application code changed.
+- **Tests:** full suite in **normal mode** 494 passed (1 h 14 min). This closes the gap left by 57d-3b / c / d.
+- **Test server:** PostgreSQL 19.0 (EnterpriseDB installer, signature checked) in `D:\PostgreSQL\19`, service `postgresql-x64-19`, port 5432,
+  `listen_addresses = localhost`. Database `hms_test`, role `hms_test_user` (no administrator rights), password only in the user's `pgpass.conf`
+  (connect without giving one). `citext` 1.8 is installed in `hms_test`. Made-up data only. `psycopg` 3.3.11 is in `.venv`, not yet in
+  `requirements.txt` (57d-1b, rule 16). `HMS_DATABASE_URL` stays empty.
+- **List:** 30 statements refused, 122 with another order of blank values: `IMPLEMENTATION_PLAN.md` → end of *Phase 57d-3*. Method: all recorded
+  statements plus those written in the code were prepared on the server against empty tables. Setup details, scripts and both lists (CSV) are in
+  `postgresql-test/` (see its `README.md`); the check should become a `pytest` option when the fixes are built.
+- **Not proven:** no screen has run on PostgreSQL; only reading and type checks.
+- **Next:** fix the 30, add the NULL order to the adapter, then 57d-2 / 57d-1b.
