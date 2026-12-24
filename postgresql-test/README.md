@@ -24,7 +24,7 @@ For development and testing only, with made-up data. The HIS itself still runs o
 | Python library | `psycopg` 3.3.11 in `.venv` (not yet in `requirements.txt`) |
 | Installer SHA-256 | `2295D28CB6821E830DFD9593624E15DC178B3CE81A79FDC1E1DAEE5956F536EE` |
 
-**Don't set `HMS_DATABASE_URL`:** the HIS refuses to start with it until part 57d-1b is built.
+**Don't set `HMS_DATABASE_URL` for the real HIS:** until part 57d-6 it accepts only a database whose name ends in `_test`.
 
 ## Everyday commands (PowerShell)
 
@@ -54,6 +54,11 @@ The HIS needs a database with the built-in locale `C.UTF-8`, so that text sorts 
 data worth keeping; asks for the `postgres` password):
 
     powershell -NoProfile -ExecutionPolicy Bypass -File "D:\My HIS\postgresql-test\scripts\test_database.ps1"
+
+## Run the HIS tests on PostgreSQL (57d-1b, about 18 minutes)
+
+    $env:HMS_TEST_DATABASE_URL = "postgresql://hms_test_user@localhost:5433/hms_test"
+    .venv\Scripts\python -m pytest -q --postgres
 
 ## Repeat the check (from `D:\My HIS`)
 

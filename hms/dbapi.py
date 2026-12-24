@@ -1,8 +1,8 @@
 """The one door to the database (phase 57d-1a, rules in IMPLEMENTATION_PLAN.md).
 
 Only this file imports `sqlite3`. The SQL in the application stays as written, with `?` placeholders; `connect()` returns
-a normal SQLite connection with two additions, `begin_write()` and `savepoint()`. PostgreSQL comes with 57d-1b:
-`to_postgres()` already translates the SQL that has an exact equivalent and refuses the rest by name.
+a normal SQLite connection with two additions, `begin_write()` and `savepoint()`, or – when HMS_DATABASE_URL is set – a
+PostgreSQL connection that behaves alike (`hms/pg/connection.py`, 57d-1b); `to_postgres()` translates the SQL for it.
 
 `db.in_transaction` means "this connection holds an open write": False after a SELECT, True after an INSERT, False after
 commit and rollback. The audit trail relies on it (security.chain_insert / log_view).
@@ -25,13 +25,17 @@ MIN_SQLITE = (3, 39, 0)    # IS [NOT] DISTINCT FROM
 # ---------------------------------------------------------------- which engine
 
 def check_engine(url, version=None):
-    """'sqlite', or RuntimeError with a message that is safe to print: the URL holds a password, so no part of it is
+    """'sqlite' or 'postgresql', or RuntimeError with a message that is safe to print: the URL holds a password, so no part of it is
     repeated (a badly written URL can carry the password in any of its parts)."""
     url = (url or "").strip()
     if url:
         if re.match(r"postgres(ql)?://", url, re.I):
-            raise RuntimeError("HMS_DATABASE_URL names a PostgreSQL database, which is not available yet (phase 57d-1b). "
-                               "Remove HMS_DATABASE_URL to use SQLite.")
+            try:
+                from .pg import connection
+            except ImportError:
+                raise RuntimeError("PostgreSQL needs the Python library psycopg (pip install \"psycopg[binary]\").") from None
+            connection.settings(url)
+            return "postgresql"
         raise RuntimeError("HMS_DATABASE_URL is not recognised. Remove it to use SQLite.")
     if (version or sqlite3.sqlite_version_info) < MIN_SQLITE:
         raise RuntimeError(f"SQLite {'.'.join(map(str, MIN_SQLITE))} or later is required "
@@ -41,13 +45,9 @@ def check_engine(url, version=None):
 
 # ---------------------------------------------------------------- connections
 
-class Connection(sqlite3.Connection):
+class Savepoints:
+    """For both engines."""
     _savepoints = 0
-
-    def begin_write(self):
-        """Take the write lock now, before the first read (views read then write: document numbers, stock, the audit
-        chain). Fails when a transaction is already open."""
-        self.execute("BEGIN IMMEDIATE")
 
     @contextmanager
     def savepoint(self):
@@ -73,11 +73,23 @@ class Connection(sqlite3.Connection):
         self.execute(f"RELEASE {name}")
 
 
+class Connection(Savepoints, sqlite3.Connection):
+    engine = "sqlite"
+
+    def begin_write(self):
+        """Take the write lock now, before the first read (views read then write: document numbers, stock, the audit
+        chain). Fails when a transaction is already open."""
+        self.execute("BEGIN IMMEDIATE")
+
+
 connection_class = Connection  # the SQL report of the tests replaces it (tests/sql_report.py)
 
 
-def connect(path):
-    """The live database."""
+def connect(path, url=""):
+    """The live database: SQLite at `path`, or the PostgreSQL database `url` names."""
+    if (url or "").strip():
+        from .pg import connection
+        return connection.connect(url)
     db = sqlite3.connect(path, timeout=BUSY_SECONDS, factory=connection_class)
     db.row_factory = Row
     db.execute("PRAGMA foreign_keys = ON")
@@ -99,12 +111,30 @@ def _name(table):
     return table
 
 
+def table_names(db):
+    if db.engine == "postgresql":
+        return {r[0] for r in db.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")}
+    return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+
+
+def index_names(db):
+    if db.engine == "postgresql":
+        return {r[0] for r in db.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
+    return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+
+
 def table_exists(db, table):
+    if db.engine == "postgresql":
+        return db.execute("SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?", (_name(table),)).fetchone() is not None
     return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (_name(table),)).fetchone() is not None
 
 
 def columns(db, table):
     """{column: declared type} in table order; empty when the table doesn't exist."""
+    if db.engine == "postgresql":
+        return {r[0]: r[1] for r in db.execute("""SELECT column_name, data_type FROM information_schema.columns
+                                                  WHERE table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position""",
+                                               (_name(table),))}
     return {r[1]: r[2] for r in db.execute(f"PRAGMA table_info({_name(table)})")}
 
 
@@ -242,7 +272,7 @@ def to_postgres(sql):
             end = arguments(n + 1)[0] if at(n + 1) == "(" else n + 1
             outer.add(at(end))
             outer.add(at(end + 2) if at(end + 1) == "AS" else at(end + 1))
-    if at(0) in ("CREATE", "ALTER", "DROP"):
+    if at(0) in ("CREATE", "ALTER", "DROP") and words[1:6:2] != ["TABLE", "ENABLE", "USER"] and words[1:6:2] != ["TABLE", "DISABLE", "USER"]:
         raise UntranslatedSQL("schema statement (57d-2)")
     for n, w in enumerate(words):
         if kinds[n] == "op":

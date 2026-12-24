@@ -302,6 +302,16 @@ FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}
 
 def ensure_schema(db):
     """Create/extend patient tables so every registry field has a column."""
+    if db.engine != "postgresql":  # there hms/pg/schema.json already holds them
+        _extend_tables(db)
+    for cat, (_label, values) in LOOKUP_CATEGORIES.items():
+        db.executemany(
+            "INSERT OR IGNORE INTO lookups (category, value, sort) VALUES (?, ?, ?)",
+            [(cat, v, i) for i, v in enumerate(values)],
+        )
+
+
+def _extend_tables(db):
     def add_missing(table, fields):
         have = columns(db, table)
         for f in fields:
@@ -321,11 +331,6 @@ def ensure_schema(db):
         add_missing(table, list_fields(list_key))
     db.execute("CREATE INDEX IF NOT EXISTS idx_patients_phone ON patients(phone)")
     db.execute("CREATE INDEX IF NOT EXISTS idx_patients_name ON patients(full_name)")
-    for cat, (_label, values) in LOOKUP_CATEGORIES.items():
-        db.executemany(
-            "INSERT OR IGNORE INTO lookups (category, value, sort) VALUES (?, ?, ?)",
-            [(cat, v, i) for i, v in enumerate(values)],
-        )
 
 
 def full_names(d):

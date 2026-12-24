@@ -71,9 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- **24 Dec, newest (sections 95–103):** all on `main`, 497 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+- **24 Dec, newest (sections 95–105):** all on `main`, 510 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102); those statements corrected, 57d-3e (103); PostgreSQL schema, 57d-2 (104, on branch `feat/57d-2-postgres-schema`). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101); PostgreSQL test server and the list of what it refuses (102); those statements corrected, 57d-3e (103); PostgreSQL schema, 57d-2 (104); PostgreSQL connection, 57d-1b (105). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,8 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 104):** 57d-2 is built; when the user agrees, 57d-1b (the real connection) on the local test server. Read its notes at the
-> end of *Phase 57d-2* in `IMPLEMENTATION_PLAN.md` first.
+> **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
+> Its numbered rules still have to be written.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
@@ -4103,3 +4103,17 @@ Don't start these until the user says so.
   `C.UTF-8` (`postgresql-test/scripts/local_server.py start | stop | status`, data in `.pytest_cache/pg`; start it after a PC restart). `hms_test` on
   5432 keeps English_India. On the right locale one more test ran in full and failed: two `pg_check.Server` objects shared a schema name → each has its own.
 - **Next:** 57d-1b.
+
+## 105 · The HIS runs on PostgreSQL (57d-1b) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** "Commit and merge into main, then start 57d-1b". 57d-2 merged (`6ca1773`); 57d-1b merged into `main` too.
+  Production stays on SQLite; a PostgreSQL address is accepted only for a database whose name ends in `_test`.
+- **New:** `hms/pg/connection.py`, `requirements-postgres.txt`, `tests/pg_suite.py` (`pytest --postgres`, `--unsorted-reversed`), eight tests
+  `test_pg_connection_*`. **Changed:** `dbapi.py` (engine choice, `Savepoints`, `table_names`, `index_names`), `db.migrate()` split by engine,
+  `fields.ensure_schema`, `security.drop_triggers` / `ensure_chain`, `create_app`; 17 grants now say `CROSS JOIN`.
+- **Errors met:** the first suite run had 10 failures on PostgreSQL – 9 from SQLite wording in the tests (`last_insert_rowid()`, UTC time, dropped
+  tables), 1 from a test that took the first bed of an unsorted list. The first skip rule was too wide (audit, e-invoice, HL7 tests): narrowed.
+- **Decided:** see the *Built 24 Dec 2026* list under *Phase 57d-1* (values without type, failed commit raises, error texts without patient data, clock).
+- **Tests:** PostgreSQL 420 passed, 90 skipped; the same with unsorted answers reversed; full SQLite suite in normal mode 510 of 510 (1:12:32).
+- **Not proven:** many users at once and speed (57d-4), copying real data (57d-5), backup (57d-6); screens no test opens.
+- **Next:** 57d-4.

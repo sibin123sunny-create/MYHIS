@@ -2577,7 +2577,7 @@ and may have counted fewer files):
 **Proposed parts** (numbered rules are written before each part is built)
 
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
-   57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
+   57d-1b adds the PostgreSQL connection. Rules below. **Both are built.**
 2. **57d-2 Schema:** PostgreSQL schema, functions, triggers and migration runner. Rules below. **Built.**
 3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`), 57d-3d (the last 49) and 57d-3e (what a real server refused) are built;** what the adapter can't see is listed at the end of the rules.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
@@ -2590,7 +2590,7 @@ facility structure (stage E2) is planned separately and starts after this phase.
 
 **Until then:** SQLite with hourly bundles (57a / 57b) stays in production use, for one hospital per installation.
 
-### Phase 57d-1 — Database adapter: rules (57d-1a built 23 Dec 2026; 57d-1b not started)
+### Phase 57d-1 — Database adapter: rules (57d-1a built 23 Dec, 57d-1b built 24 Dec 2026)
 
 **Goal:** all database access goes through one module, `hms/dbapi.py`, so that the engine can change without touching the 177
 files that use the database. After 57d-1 the application still runs on SQLite exactly as before.
@@ -2709,6 +2709,29 @@ distinct texts, 4,573 translated, 1,226 refused – 624 schema statements and 18
 
 **Done when:** the adapter tests pass on both engines, including two simultaneous writers that must not interleave, and the SQLite
 suite still passes.
+
+**Built 24 Dec 2026** (`hms/pg/connection.py`; `requirements-postgres.txt`). How it differs from, or adds to, rules 16–25:
+
+- **Values travel without a type**, so the column decides, as in SQLite; 2.5 into a whole-number column is refused, not rounded.
+  `SUM` / `AVG` of whole numbers come back as `int` / `float`, true / false as 1 / 0.
+- **Commit after a failed statement** raises "nothing was saved": PostgreSQL itself would undo everything and report success.
+- **Errors** are raised as the `sqlite3` classes and name table, column and constraint only. PostgreSQL's text repeats the row
+  (patient data) and never reaches the log.
+- **Clock:** each connection gets this computer's current offset, so `now_local()` equals Python's `datetime.now()`; there is no
+  setting. The start stops when the two clocks differ by more than 10 seconds.
+- **Rule 24 is enforced:** the database name must end in `_test`; `copy_database()` refuses, so no recovery bundle can hold an old
+  SQLite file by mistake.
+- **`migrate()`** runs on both engines: the upgrades of old SQLite files are skipped on PostgreSQL, which uses `hms.pg.upgrade()`;
+  starter data and grants are shared. All 1,640 starter rows in 536 tables were compared: same rows, only internal numbers differ.
+- **Tests on PostgreSQL:** `pytest --postgres` runs the application's own tests there (`tests/pg_suite.py`): one database per run, the
+  tables a test wrote to are put back before the next. Result: 420 passed, 90 skipped (SQLite file, upgrades from old versions,
+  backups, and the tests that check the adapter itself on both engines). With `--unsorted-reversed` every answer without `ORDER BY`
+  is turned round: also 420 passed, so no tested screen relies on an order PostgreSQL doesn't promise.
+
+**Rule for new SQL:** no whole number divided by a `SUM` / `COUNT` in SQL (SQLite drops the decimals, PostgreSQL keeps them).
+
+**For 57d-4:** opening a connection takes about 125 ms on Windows and every request opens one → connection pool. **For 57d-6:** the
+application's user owns the tables and could switch the audit triggers off (as anyone with the SQLite file can) → a separate owner.
 
 **For 57d-3, not visible to the translator:** PostgreSQL sorts NULL last in `ORDER BY` where SQLite sorts it first; `INSERT OR IGNORE`
 also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole numbers used as a condition; a loose `GROUP BY`.

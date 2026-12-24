@@ -85,6 +85,9 @@ def chain_insert(db, action, entity, entity_id=None, detail=None, anonymous=Fals
 
 
 def drop_triggers(db):
+    if db.engine == "postgresql":
+        db.execute("ALTER TABLE audit_log DISABLE TRIGGER USER")
+        return
     db.execute("DROP TRIGGER IF EXISTS audit_log_no_update")
     db.execute("DROP TRIGGER IF EXISTS audit_log_no_delete")
 
@@ -104,8 +107,11 @@ def ensure_chain(db):
             prev = h
     if not db.execute("SELECT audit_key_fp FROM compliance_settings WHERE id = 1").fetchone()[0]:
         db.execute("UPDATE compliance_settings SET audit_key_fp = ? WHERE id = 1", (key_fingerprint(key),))
-    for t in TRIGGERS:
-        db.execute(t)
+    if db.engine == "postgresql":  # made by hms/pg/triggers.sql
+        db.execute("ALTER TABLE audit_log ENABLE TRIGGER USER")
+    else:
+        for t in TRIGGERS:
+            db.execute(t)
     db.commit()
 
 

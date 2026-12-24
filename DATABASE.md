@@ -40,7 +40,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
 | Size today | 534 tables, 40 domains |
-| Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter built, port not started). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
+| Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter, SQL port, schema and connection built; tests only until 57d-6). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
 
@@ -392,7 +392,7 @@ Rules: never rename or drop a column in place (add the new one, copy, stop using
 contract); every migration has a test that upgrades an old-shape database; take a backup before a release
 that changes the schema.
 
-**PostgreSQL (57d-2, not in use yet):** `hms/pg/schema.json` is generated from the migrated SQLite database by `scripts/make_pg_schema.py`;
+**PostgreSQL (57d-2, connection 57d-1b; tests only until 57d-6):** `hms/pg/schema.json` is generated from the migrated SQLite database by `scripts/make_pg_schema.py`;
 `hms.pg.upgrade()` creates or completes the tables, functions and triggers. Rules: `IMPLEMENTATION_PLAN.md` → *Phase 57d-2*.
 
 ### 10.2 Seeds
