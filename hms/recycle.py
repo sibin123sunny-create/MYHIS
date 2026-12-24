@@ -68,7 +68,7 @@ DELETABLE = {
         "table": "vitals", "label": "Vital signs",
         "title": "'Vitals ' || t.recorded_at",
         "detail": "COALESCE((SELECT group_concat(COALESCE(p.short_name, p.name) || ' ' || "
-                  "COALESCE(x.value_text, x.value_num), ' · ') FROM vital_values x "
+                  "COALESCE(x.value_text, CAST(x.value_num AS TEXT)), ' · ') FROM vital_values x "
                   "JOIN vital_params p ON p.id = x.param_id WHERE x.vitals_id = t.id), '')",
         "patient": "t.patient_id",
     },

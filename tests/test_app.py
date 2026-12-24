@@ -23783,6 +23783,16 @@ def test_dbapi_translator_to_postgres():
             "SELECT a FROM t WHERE (a ILIKE %s ESCAPE '' OR lower(b) NOT ILIKE '%%x_' ESCAPE '') ORDER BY a ILIKE %s ESCAPE '' DESC",
         "SELECT 1 FROM t x WHERE (a_b = ? COLLATE NOCASE OR x.c != ? COLLATE NOCASE) AND d = ?":
             "SELECT 1 FROM t x WHERE (lower(a_b) = lower(%s)  OR lower(x.c) != lower(%s) ) AND d = %s",
+        "SELECT a FROM (SELECT a FROM t) x JOIN (SELECT b FROM u) AS y ON a = b": "SELECT a FROM (SELECT a FROM t) x JOIN (SELECT b FROM u) AS y ON a = b",
+        "SELECT MAX(a, MIN(b, 0)), ROUND(SUM(c = 1) * 1.0, 2) FROM t":
+            "SELECT GREATEST(a, LEAST(b, 0)), round_to(SUM(CAST((c = 1) AS INTEGER)) * 1.0, 2) FROM t",
+        "SELECT SUM(a IN (?, ?)), SUM(NOT EXISTS (SELECT 1 FROM u)), SUM(EXISTS (SELECT 1)), SUM(date(a) = ?) FROM t":
+            "SELECT SUM(CAST((a IN (%s, %s)) AS INTEGER)), SUM(CAST((NOT EXISTS (SELECT 1 FROM u)) AS INTEGER)), "
+            "SUM(CAST((EXISTS (SELECT 1)) AS INTEGER)), SUM(CAST((day_of(a) = %s) AS INTEGER)) FROM t",
+        "SELECT group_concat(a || ' ' || b, '; '), GROUP_CONCAT(DISTINCT c), group_concat(lower(d)) FROM t":
+            "SELECT string_agg(a || ' ' || b, '; '), string_agg(DISTINCT c, ','), string_agg(lower(d), ',') FROM t",
+        "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING COUNT(*) > 1 AND t.n = 1 ORDER BY n":
+            "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING COUNT(*) > 1 AND t.n = 1 ORDER BY n",
     }.items():
         assert pg(sql) == want
     for sql, what in {
@@ -23794,9 +23804,10 @@ def test_dbapi_translator_to_postgres():
         "SELECT * FROM t WHERE a = b COLLATE NOCASE": "COLLATE", "SELECT * FROM t WHERE a = ? COLLATE BINARY": "COLLATE",
         "SELECT * FROM t WHERE a || b = ? COLLATE NOCASE": "COLLATE", "SELECT * FROM t WHERE a < ? COLLATE NOCASE": "COLLATE",
         "SELECT * FROM t WHERE a COLLATE NOCASE = ?": "COLLATE",
-        "SELECT group_concat(a) FROM t": "group_concat", "SELECT strftime('%Y', a) FROM t": "strftime", "SELECT max(a, b) FROM t": "max",
-        "SELECT round(a, 2) FROM t": "round", "SELECT * FROM t WHERE a IS ?": "IS with", "SELECT * FROM t WHERE a IS NOT b": "IS with",
-        "SELECT SUM(a = 1) FROM t": "sum", "INSERT OR REPLACE INTO t (a) VALUES (1)": "REPLACE", "PRAGMA foreign_keys": "PRAGMA",
+        "SELECT a, COUNT(*) AS n FROM t GROUP BY a HAVING n > 1": "HAVING", "SELECT a FROM (SELECT a FROM t) WHERE a = 1": "subquery",
+        "SELECT strftime('%Y', a) FROM t": "strftime",
+        "SELECT * FROM t WHERE a IS ?": "IS with", "SELECT * FROM t WHERE a IS NOT b": "IS with",
+        "INSERT OR REPLACE INTO t (a) VALUES (1)": "REPLACE", "PRAGMA foreign_keys": "PRAGMA",
         "SELECT CAST(a AS REAL) FROM t": "REAL", "SELECT a FROM t LIMIT 5, 10": "LIMIT", "SELECT 'open FROM t": "open quote",
         "SELECT a FROM t WHERE a = ?1": "numbered", "SELECT a FROM t WHERE a = :id": "unknown", "BEGIN IMMEDIATE": "BEGIN",
         "INSERT OR IGNORE INTO t (a) VALUES (1) ON CONFLICT DO NOTHING": "ON CONFLICT", "CREATE TABLE t (a TEXT)": "schema",
@@ -23813,7 +23824,7 @@ def test_dbapi_translated_dates_answer_like_sqlite():
     import sql_report
     db = sqlite3.connect(":memory:")
     sql_report.add_functions(db)
-    assert db.execute(sql_report.back("SELECT CAST(x * 1.0 AS INTEGER) FROM (SELECT 29.9 AS x UNION ALL SELECT -29.9)")).fetchall() == [(29,), (-29,)]
+    assert db.execute(sql_report.back("SELECT CAST(x * 1.0 AS INTEGER) FROM (SELECT 29.9 AS x UNION ALL SELECT -29.9) y")).fetchall() == [(29,), (-29,)]
     for text, shift in sql_report.DATE_CASES:
         args = [text] if shift is None else [text, shift]
         for f in ("date", "datetime", "julianday"):
@@ -23857,6 +23868,100 @@ def test_dbapi_translated_case_blind_matches():
                 assert old.execute(sql, (t, p)).fetchall() == new.execute(sql_report.back(sql), (t, p)).fetchall(), (op, t, p)
     with pytest.raises(sqlite3.OperationalError):
         new.execute(sql_report.back("SELECT 1 FROM (SELECT 5 AS x) t WHERE x = ? COLLATE NOCASE"), ("5",)).fetchall()
+
+
+def test_dbapi_translated_totals_answer_like_sqlite():
+    """57d-3d: rounding, highest / lowest, counted conditions and joined lists give the same translated."""
+    import random
+    import sqlite3
+    import sql_report
+    old, new = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
+    sql_report.add_functions(new)
+
+    def both(sql, *args):
+        a, b = old.execute(sql, args).fetchall(), new.execute(sql_report.back(sql), args).fetchall()
+        assert a == b, (sql, args, a, b)
+        return a
+    rnd = random.Random(57)
+    amounts = [n / 1000 for n in range(-3005, 3006, 5)] + [round(rnd.uniform(-99999, 99999), 3) for _ in range(3000)]
+    amounts += [rnd.uniform(-1e6, 1e6) for _ in range(3000)]
+    for x, n in sql_report.ROUND_CASES:
+        both(f"SELECT ROUND(?, {n})", x)
+    for x in amounts:
+        for n in (0, 1, 2):
+            both(f"SELECT ROUND(?, {n})", x)
+    assert both("SELECT MAX(?, ?), MIN(?, ?)", 3, 2.5, "2026-12-24", "") == [(3, "")]
+    with pytest.raises(sqlite3.OperationalError):
+        new.execute(sql_report.back("SELECT MAX(?, ?)"), (1, None)).fetchall()  # the two databases differ: COALESCE first
+    rows = " FROM (SELECT 'a' AS k, 1 AS v UNION ALL SELECT 'b', 2 UNION ALL SELECT 'a', 3 UNION ALL SELECT NULL, 4) x"
+    assert both("SELECT SUM(k = 'a'), SUM(k != 'a'), SUM(k IN ('a', 'b') AND v > 1), SUM(v > 9)" + rows) == [(2, 1, 2, 0)]
+    assert both("SELECT SUM(k = 'a')" + rows + " WHERE k IS NULL") == both("SELECT SUM(k = 'a')" + rows + " WHERE v > 9") == [(None,)]
+    assert both("SELECT GROUP_CONCAT(k), GROUP_CONCAT(k, ' · '), GROUP_CONCAT(DISTINCT k)" + rows) == [("a,b,a", "a · b · a", "a,b")]
+    assert both("SELECT GROUP_CONCAT(k, '-') FROM (SELECT k" + rows + " ORDER BY v DESC) y") == [("a-b-a",)]
+    assert both("SELECT GROUP_CONCAT(k, '-') FROM (SELECT k" + rows + " ORDER BY k DESC) y") == [("b-a-a",)]
+    assert both("SELECT GROUP_CONCAT(k)" + rows + " WHERE k IS NULL") == [(None,)]
+    with pytest.raises(sqlite3.OperationalError):
+        new.execute(sql_report.back("SELECT GROUP_CONCAT(v)" + rows)).fetchall()  # string_agg() takes text only
+
+
+def test_dbapi_every_statement_in_the_code_translates():
+    """57d-3d: no statement in the application, also where no test runs it, has a construct known to be untranslatable. Pieces that
+    don't start with SELECT … (HAVING, ORDER BY, WHERE conditions) are only checked when a test runs them; db.py belongs to 57d-2."""
+    import ast
+    from hms import dbapi
+    root, found, bad = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hms"), 0, []
+    start = re.compile(r"\s*\(*(SELECT|INSERT|UPDATE|DELETE|WITH|SUM|MAX|MIN|ROUND|COALESCE|COUNT|EXISTS)\b")
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
+            if not name.endswith(".py") or name in ("dbapi.py", "db.py"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                tree = ast.parse(f.read())
+            parts = {id(v) for x in ast.walk(tree) if isinstance(x, ast.JoinedStr) for v in x.values}
+            for x in ast.walk(tree):
+                if isinstance(x, ast.JoinedStr):  # an inserted piece is a text of its own, checked where it is written
+                    sql = ""
+                    for v in x.values:
+                        sql += v.value if isinstance(v, ast.Constant) else "1" if sql.endswith(("-", "+")) else " 1 "
+                elif isinstance(x, ast.Constant) and isinstance(x.value, str) and id(x) not in parts:
+                    sql = x.value.replace("{}", "")
+                else:
+                    continue
+                if start.match(sql):
+                    found += 1
+                    try:
+                        dbapi.to_postgres(sql)
+                    except dbapi.UntranslatedSQL as e:
+                        bad.append((name, x.lineno, str(e)))
+    assert not bad and found > 4000, bad
+
+
+def test_dbapi_rewritten_lists_show_the_same(client, app):
+    """57d-3d: the statements rewritten by hand – doctors' fees, results of a vital template, deleted vitals, duplicate IDs."""
+    from hms.merge import candidates
+    login(client)
+    with app.app_context():
+        db = get_db()
+        old = db.execute("""SELECT d.id, (SELECT group_concat(x.label, ' · ') FROM
+                              (SELECT t.name || ' ' || printf('%.2f', f.fee) AS label FROM doctor_fees f
+                               JOIN encounter_types t ON t.id = f.encounter_type_id
+                               WHERE f.doctor_id = d.id AND t.active = 1 ORDER BY t.sort_order, t.name) AS x) AS fee_list FROM doctors d""").fetchall()
+        bands = [r[0] for r in db.execute("SELECT group_concat(result, ' · ') FROM vital_template_bands GROUP BY template_id")]
+        pids = [db.execute("INSERT INTO patients (mrn, full_name) VALUES (?, ?)", (f"DUPID{i}", f"Dup Id {i}")).lastrowid for i in range(3)]
+        for pid, no in ((pids[0], "SAMEID1"), (pids[0], "SAMEID1"), (pids[1], "SAMEID2"), (pids[2], "SAMEID2")):
+            db.execute("INSERT INTO patient_documents (patient_id, doc_type, doc_value) VALUES (?, 'Passport', ?)", (pid, no))
+        vid = db.execute("INSERT INTO vitals (patient_id, deleted, deleted_at) VALUES (?, 1, '2099-01-01 10:00:00')", (pids[0],)).lastrowid
+        param = db.execute("SELECT id, COALESCE(short_name, name) AS n FROM vital_params ORDER BY id").fetchone()
+        db.execute("INSERT INTO vital_values (vitals_id, param_id, value_num) VALUES (?, ?, 37.5)", (vid, param["id"]))
+        db.commit()
+        keys = {g["key"] for g in candidates(db)}
+        assert "SAMEID2" in keys and "SAMEID1" not in keys  # the same ID twice on one patient is no duplicate
+    page = client.get("/doctors/").get_data(as_text=True)
+    fees = [r["fee_list"] for r in old if r["fee_list"]]
+    assert fees and all(f in page for f in fees)
+    assert f"{param['n']} 37.5" in client.get("/master/deleted/").get_data(as_text=True)
+    page = client.get("/master/vital-templates").get_data(as_text=True)
+    assert bands and any(b in page for b in bands)
 
 
 def test_dbapi_every_collate_is_translated(app):

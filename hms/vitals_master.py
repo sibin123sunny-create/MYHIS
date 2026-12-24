@@ -244,7 +244,8 @@ def templates(tid=None):
     if tid is None and request.method == "GET":
         rows = db.execute("""SELECT t.*,
                                 (SELECT COUNT(*) FROM vital_template_questions q WHERE q.template_id = t.id) AS questions,
-                                (SELECT group_concat(b.result, ' · ') FROM vital_template_bands b WHERE b.template_id = t.id) AS results,
+                                (SELECT group_concat(b.result, ' · ') FROM
+                                   (SELECT result FROM vital_template_bands WHERE template_id = t.id ORDER BY id) b) AS results,
                                 (SELECT COUNT(*) FROM assessments a WHERE a.template_id = t.id AND a.deleted = 0) AS used
                              FROM vital_templates t ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
         return render_template("master/vital_templates.html", rows=rows)

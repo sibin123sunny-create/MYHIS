@@ -6,6 +6,7 @@ import re
 import sys
 from collections import defaultdict
 from datetime import datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal, localcontext
 
 from hms import dbapi
 
@@ -117,7 +118,45 @@ def lower(text):
     return None if text is None else text.lower()
 
 
+def round_to(x, n):
+    """SQLite's round(): the exact value of the stored number, half away from zero. Not round(CAST(x AS numeric), n), which cuts
+    x to 15 digits first: 3627.225 is stored a little below and gives 3627.22, not .23. In PostgreSQL: from float8send(x)."""
+    if x is None:
+        return None
+    if isinstance(x, str):
+        raise TypeError("round_to() needs a number")
+    with localcontext() as c:
+        c.prec = 400
+        return float(Decimal(x).quantize(Decimal(1).scaleb(-n), ROUND_HALF_UP))
+
+
+def _pick(best):
+    def f(*values):
+        if None in values:  # SQLite answers NULL, PostgreSQL leaves the NULL out: neither is wanted
+            raise ValueError("GREATEST / LEAST with NULL")
+        return best(values)  # a TypeError for text beside a number, as PostgreSQL
+    return f
+
+
+class StringAgg:
+    def __init__(self):
+        self.parts = []
+
+    def step(self, text, separator):
+        if text is not None:
+            if not isinstance(text, str):
+                raise TypeError("string_agg() needs text")
+            self.parts += [separator, text] if self.parts else [text]
+
+    def finalize(self):
+        return "".join(self.parts) if self.parts else None
+
+
 def add_functions(db):
+    db.create_function("round_to", 2, round_to, deterministic=True)
+    db.create_function("greatest", -1, _pick(max), deterministic=True)
+    db.create_function("least", -1, _pick(min), deterministic=True)
+    db.create_aggregate("string_agg", 2, StringAgg)
     db.create_function("lower", 1, lower, deterministic=True)
     db.create_function("like", 2, ilike, deterministic=True)  # SQLite calls it for its LIKE operator
     now = lambda: datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -135,6 +174,7 @@ def back(sql):
     if pg.count(" ON CONFLICT DO NOTHING") > sql.count(" ON CONFLICT DO NOTHING"):
         pg = re.sub(r"(?i)\b(insert)\s+into\b", r"\1 OR IGNORE INTO", pg.replace(" ON CONFLICT DO NOTHING", "", 1), count=1)
     pg = re.sub(r"\bILIKE\b(.*?) ESCAPE ''", r"LIKE\1", pg, flags=re.S)  # answered by ilike() above
+    pg = re.sub(r"string_agg\(DISTINCT ([\w.]+), ','\)", r"group_concat(DISTINCT \1)", pg)  # SQLite: DISTINCT takes one value
     return re.sub(r"%%|%s", lambda m: "%" if m.group() == "%%" else "?", pg)
 
 
@@ -158,6 +198,10 @@ def run_translated():
 
     dbapi.connection_class = Translated
 
+
+# amounts and the decimals they are rounded to: the PostgreSQL round_to() must answer like SQLite here too
+ROUND_CASES = [(x, n) for x in (1.005, 2.675, 3627.225, -300.005, -299.95, 441.45, 58.535, 27869.995, 4015.95, 0.125, 0.5, 1.5, -0.5, 2.5,
+                                1e9 + 0.125, 1e13 + 0.25, 1e-9, 0.0, 7, None) for n in (0, 1, 2)]
 
 # (text, shift or None): every form the HIS stores and shifts by; the PostgreSQL functions must answer like SQLite
 DATE_CASES = [(t, s) for t in ("2026-12-23", "2026-12-23 10:15", "2026-12-23T10:15", "2026-12-23 10:15:59", "2026-01-31 23:50:00",

@@ -53,7 +53,7 @@ def totals(db, sid):
     rows = db.execute("""SELECT mode, COALESCE(SUM(CASE WHEN amount > 0 THEN amount END), 0) AS collected,
                                 COALESCE(-SUM(CASE WHEN amount < 0 THEN amount END), 0) AS refunded, COUNT(*) AS n
                          FROM (SELECT mode, amount FROM payments WHERE shift_id = ? AND mode != 'Advance'
-                               UNION ALL SELECT mode, amount FROM patient_advances WHERE shift_id = ? AND status = 'Done')
+                               UNION ALL SELECT mode, amount FROM patient_advances WHERE shift_id = ? AND status = 'Done') AS flow
                          GROUP BY mode ORDER BY mode""", (sid, sid)).fetchall()
     modes = [{"mode": r["mode"], "collected": round(r["collected"], 2), "refunded": round(r["refunded"], 2),
               "net": round(r["collected"] - r["refunded"], 2), "n": r["n"]} for r in rows]

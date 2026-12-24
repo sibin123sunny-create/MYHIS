@@ -132,11 +132,13 @@ _TOKEN = re.compile(r"""(?P<space>\s+)
 # (created in 57d-2; `tests/sql_report.py` holds the reference versions and DATE_CASES the values they must give).
 _DATES = {"DATE": "day_of", "DATETIME": "time_of", "JULIANDAY": "julian_day"}
 _SHIFT = re.compile(r"'[+-]?\d+(\.\d+)? (second|minute|hour|day|month|year)s?'", re.I)
-_FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "GROUP_CONCAT", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
+# round_to(x, n) is ours too (57d-2): PostgreSQL's round() with decimals takes no double precision
+_TWO_VALUES = {"MAX": "GREATEST", "MIN": "LEAST", "ROUND": "round_to"}
+_FUNCTIONS = {"STRFTIME", "UNIXEPOCH", "TIME", "IFNULL", "INSTR", "PRINTF", "TYPEOF", "TOTAL",
               "LAST_INSERT_ROWID", "CHAR", "HEX", "QUOTE", "ZEROBLOB", "IIF", "UNICODE", "CHANGES"}
 _WORDS = {"GLOB": "GLOB", "PRAGMA": "PRAGMA", "SQLITE_MASTER": "sqlite_master",
           "ROWID": "rowid", "REGEXP": "REGEXP", "INDEXED": "INDEXED BY", "ATTACH": "ATTACH"}
-_COMPARE = {"=", "<>", "!=", "<", ">", "<=", ">=", "IS", "IN", "AND", "OR", "NOT", "BETWEEN", "LIKE"}
+_COMPARE = {"=", "<>", "!=", "<", ">", "<=", ">=", "IS", "IN", "AND", "OR", "NOT", "BETWEEN", "LIKE", "EXISTS"}
 
 
 def _tokens(sql):
@@ -270,13 +272,33 @@ def to_postgres(sql):
                     post[sig[close - 3]] = ")" + post[sig[close - 3]]
                 elif at(n + 2) not in ("REPLACE", "SUBSTR"):  # digits taken from a text are read alike
                     raise UntranslatedSQL("CAST AS INTEGER (cut off or rounded)")
-        elif call and w in ("MAX", "MIN", "ROUND"):
+        elif call and w in _TWO_VALUES:  # max(a, b): not for NULL, which SQLite answers with NULL and PostgreSQL leaves out
             if arguments(n + 1)[1]:
-                raise UntranslatedSQL(w.lower() + "() with two values")
-        elif call and w == "SUM":
-            own = arguments(n + 1)[2]
+                out[sig[n]] = _TWO_VALUES[w]
+        elif call and w == "GROUP_CONCAT":  # text only; an order that matters comes from a sorted subquery
+            close, commas, _own = arguments(n + 1)
+            out[sig[n]] = "string_agg"
+            if not commas:
+                post[sig[close - 1]] += ", ','"
+        elif call and w == "SUM":  # SUM(a = b) counts: PostgreSQL has no sum of true / false
+            close, _commas, own = arguments(n + 1)
             if "CASE" not in own and _COMPARE & set(own):
-                raise UntranslatedSQL("sum() of a comparison")
+                pre[sig[n + 2]] += "CAST(("
+                post[sig[close - 1]] = ") AS INTEGER)" + post[sig[close - 1]]
+        elif w in ("FROM", "JOIN") and call and at(n + 2) == "SELECT":  # needed before PostgreSQL 16
+            after = arguments(n + 1)[0] + 1
+            if kinds[after:after + 1] != ["word"] or at(after) in ("WHERE", "GROUP", "ORDER", "LIMIT", "HAVING", "UNION", "ON", "JOIN",
+                                                                  "LEFT", "INNER", "CROSS"):
+                raise UntranslatedSQL("subquery without a name")
+        elif w == "HAVING":  # PostgreSQL doesn't know the names given with AS there
+            names = {words[j + 1] for j in range(len(words) - 1) if words[j] == "AS" and kinds[j + 1] == "word"}
+            depth = 0
+            for j in range(n + 1, len(words)):
+                depth += {"(": 1, ")": -1}.get(words[j], 0)
+                if depth < 0 or depth == 0 and words[j] in ("ORDER", "LIMIT", "UNION"):
+                    break
+                if kinds[j] == "word" and words[j] in names and at(j - 1) != "." and at(j + 1) not in ("(", "."):
+                    raise UntranslatedSQL("HAVING with a column alias")
         elif w == "LIMIT" and at(n + 2) == ",":
             raise UntranslatedSQL("LIMIT with a comma")
     if ignore:

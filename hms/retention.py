@@ -108,7 +108,7 @@ def patient_candidates(db, rule_row, limit=None):
     """[(row with last_activity, [reasons it is kept])] of patients past the period, not yet anonymised."""
     checks = ", ".join(f"({sql}) AS b{i}" for i, (_l, sql) in enumerate(BLOCKS))
     rows = db.execute(f"""SELECT * FROM (SELECT p.id, p.mrn, p.full_name, p.deleted, {LAST_ACTIVITY} AS last_activity, {checks}
-                                         FROM patients p WHERE p.anonymised_at IS NULL AND p.merged_into_id IS NULL)
+                                         FROM patients p WHERE p.anonymised_at IS NULL AND p.merged_into_id IS NULL) AS x
                           WHERE last_activity < ? ORDER BY last_activity, id {'LIMIT ' + str(int(limit)) if limit else ''}""",
                       (cutoff(rule_row),)).fetchall()
     return [(r, [label for i, (label, _s) in enumerate(BLOCKS) if r[f"b{i}"]]) for r in rows]

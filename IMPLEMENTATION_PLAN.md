@@ -2579,7 +2579,7 @@ and may have counted fewer files):
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
    57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
 2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
-3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches) and 57d-3c (`COLLATE`) are built.**
+3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`) and 57d-3d (the last 49) are built;** what the adapter can't see is listed at the end of the rules.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests.
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
@@ -2716,7 +2716,7 @@ also swallows NOT NULL and CHECK errors, `ON CONFLICT DO NOTHING` doesn't; whole
 **Not in 57d-1:** the PostgreSQL schema (57d-2), rewriting SQL (57d-3), finer locks and connection pooling (57d-4), and `facility_id`
 (stage E2).
 
-### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec, 57d-3b text searches and 57d-3c `COLLATE` built 24 Dec 2026)
+### Phase 57d-3 — SQL port: the 422 statements (57d-3a dates built 23 Dec, 57d-3b text searches, 57d-3c `COLLATE` and 57d-3d the last 49 built 24 Dec 2026)
 
 **Approach (changed from "rewrite each statement"):** where a construct follows a few fixed forms, the translator learns the form and
 the application's SQL stays as it is. A statement is rewritten only when no form fits. SQLite therefore keeps running the same text.
@@ -2786,8 +2786,32 @@ Result 24 Dec: full suite with `--sql-translated` 489 of 490 passed in 1 h 12 mi
 The one failure was an older rounding error of the sign-in lock message (16 instead of 15 minutes), not the translation; corrected and
 re-run in both modes. SQL report: 5,799 texts, 4,926 translated, 824 for 57d-2, **49 left for 57d-3**.
 
-**Left:** `group_concat` 17 · sum of a comparison 13 · `round` with two
-values 11 · `max` / `min` with two values 5 · `IS` between columns 2 · numbered placeholder 1.
+**57d-3d – the last 49 statements (built)**
+
+16. `GROUP_CONCAT(x, sep)` becomes `string_agg` (`','` when no separator is given). Text only: cast a number to text first. When the order
+    matters it comes from a sorted subquery (doctors' fees, results of a vital template).
+17. `SUM(condition)` becomes `SUM(CAST((condition) AS INTEGER))`; NULL stays NULL.
+18. `MAX(a, b)` / `MIN(a, b)` become `GREATEST` / `LEAST`. No argument may be NULL (SQLite answers NULL, PostgreSQL leaves it out): use
+    `COALESCE`. The stand-ins refuse NULL.
+19. `ROUND(x, n)` becomes our function `round_to(x, n)`, to be written in 57d-2: it rounds the **exact stored value**, half away from zero
+    (from the bits of `float8send(x)`). PostgreSQL's `round(CAST(x AS numeric), n)` must not be used: it cuts to 15 digits first and makes
+    3627.225 into 3627.23 where the HIS gives 3627.22, which would change price list and ledger amounts by a halala. Check it against
+    `ROUND_CASES` in `tests/sql_report.py`.
+20. `HAVING` never uses a name given with `AS`, and a subquery in `FROM` / `JOIN` always has a name; the adapter refuses both.
+21. Rewritten by hand: doctors' fees (`printf`, now joined in Python), `IS` between columns (`IS NOT DISTINCT FROM`), `?1`, deleted vitals
+    (text beside a number), five `HAVING`, three subqueries without a name.
+
+Tests: `test_dbapi_translated_totals_answer_like_sqlite`, `test_dbapi_every_statement_in_the_code_translates`,
+`test_dbapi_rewritten_lists_show_the_same`, translator cases.
+
+Result (24 Dec): full suite on the translated SQL 494 passed; affected and app-wide tests in normal mode 150 passed. SQL report: 5,801
+statements, 4,977 translated, 824 for 57d-2, **0 the adapter refuses**. Not run on PostgreSQL.
+
+**Left in 57d-3 (the adapter can't see these; they can be started without a server):**
+- `GROUP BY` that selects more than it groups by: PostgreSQL refuses it, for example `contracts.py` (approvals desk), `pharmacy.py` (both
+  panels), `lab.py` (lab reports), `merge.py` (`candidates`), `privacy.py` (recent consents). To be listed in full.
+- `ORDER BY` on columns that can be NULL: SQLite puts NULL first, PostgreSQL last.
+- A whole number used as a condition (`WHERE active`), and text beside a number in `COALESCE`.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

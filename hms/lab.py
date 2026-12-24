@@ -508,7 +508,7 @@ def reports():
                           JOIN doctors d ON d.id = e.doctor_id JOIN bills b ON b.id = o.bill_id
                           LEFT JOIN diag_results r ON r.order_id = o.id
                           WHERE c.section = ? AND o.status = 'Ordered' AND b.status != 'Cancelled' AND p.deleted = 0 {where}
-                          GROUP BY e.id HAVING ready > 0 ORDER BY last_at DESC LIMIT 200""", params).fetchall()
+                          GROUP BY e.id HAVING SUM(o.work_status = 'Authorised') > 0 ORDER BY last_at DESC LIMIT 200""", params).fetchall()
     return render_template("diag/lab_reports.html", rows=rows, q=q)
 
 

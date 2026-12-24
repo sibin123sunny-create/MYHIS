@@ -42,6 +42,7 @@ PANEL_EP = {"OP": "pharmacy", "IP": "ippharmacy"}
 
 MENU = "pharmacy_op"
 # the patient's active allergens, for the allergy badge in the panel lists (p = patients)
+PENDING_SQL = "SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0)"
 ALLERGY_LIST_SQL = """(SELECT GROUP_CONCAT(a.allergen, ', ') FROM patient_allergies a
                        WHERE a.patient_id = p.id AND a.status = 'Active')"""
 MAX_QTY = 9999
@@ -198,12 +199,12 @@ def index():
     else:
         where.append("date(e.encounter_at) = ?")
         params.append(day)
-    having = "HAVING pending > 0" if show == "pending" and not q else ""
+    having = f"HAVING {PENDING_SQL} > 0" if show == "pending" and not q else ""
     rows = get_db().execute(
         f"""SELECT e.id, e.encounter_no, e.encounter_at, e.token_no, e.status, e.payer_type,
                    p.full_name AS patient_name, p.mrn, p.gender, p.date_of_birth, d.full_name AS doctor_name,
                    p.id AS patient_id, p.allergies, p.allergy_status, {ALLERGY_LIST_SQL} AS allergy_list,
-                   SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
+                   {PENDING_SQL} AS pending,
                    SUM(m.dispense_status = 'Dispensed') AS dispensed,
                    SUM(m.dispense_status = 'Not dispensed') AS not_dispensed
             FROM medications m JOIN encounters e ON e.id = m.encounter_id
@@ -544,7 +545,7 @@ def index():
         f"""SELECT e.id AS encounter_id, e.encounter_no, p.id AS patient_id, p.full_name AS patient_name, p.mrn, p.gender,
                    p.date_of_birth, p.allergies, p.allergy_status, {ALLERGY_LIST_SQL} AS allergy_list,
                    d.full_name AS doctor_name, a.status AS adm_status, a.final_at, bd.bed_no, COALESCE(w.name, 'Room ' || rm.room_no) AS ward,
-                   SUM(m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0) AS pending,
+                   {PENDING_SQL} AS pending,
                    SUM(m.dispense_status = 'Dispensed') AS dispensed,
                    MAX(CASE WHEN m.dispense_status = 'Pending' AND m.status = 'Active' AND m.deleted = 0
                             THEN m.created_at END) AS last_order
@@ -556,7 +557,7 @@ def index():
             LEFT JOIN ip_rooms rm ON rm.id = bd.room_id
             LEFT JOIN medications m ON m.encounter_id = e.id AND m.dispense_status IS NOT NULL
             WHERE a.status IN ({marks}) AND p.deleted = 0
-            GROUP BY a.id ORDER BY pending = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()
+            GROUP BY a.id ORDER BY {PENDING_SQL} = 0, last_order, w.name, bd.bed_no""", CURRENT).fetchall()
     show = request.args.get("show", "pending")
     if show == "pending":
         orders = [o for o in orders if o["pending"]]

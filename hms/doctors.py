@@ -91,11 +91,7 @@ def index():
                    u.id AS user_id, u.username, u.can_login, u.full_name AS employee_name,
                    u.user_type, u.active AS user_active,
                    (SELECT COUNT(*) FROM appointments a WHERE a.doctor_id = d.id
-                      AND a.appt_date = date('now', 'localtime') AND a.status != 'Cancelled') AS today_count,
-                   (SELECT group_concat(x.label, ' · ') FROM
-                      (SELECT t.name || ' ' || printf('%.2f', f.fee) AS label FROM doctor_fees f
-                       JOIN encounter_types t ON t.id = f.encounter_type_id
-                       WHERE f.doctor_id = d.id AND t.active = 1 ORDER BY t.sort_order, t.name) AS x) AS fee_list
+                      AND a.appt_date = date('now', 'localtime') AND a.status != 'Cancelled') AS today_count
             FROM doctors d
             LEFT JOIN departments dep ON dep.id = d.department_id
             LEFT JOIN clinics c ON c.id = d.clinic_id
@@ -104,8 +100,12 @@ def index():
             ORDER BY d.active DESC, d.full_name""",
         [clinic_filter] if clinic_filter else [],
     ).fetchall()
+    fees = {}
+    for f in db.execute("""SELECT f.doctor_id, t.name, f.fee FROM doctor_fees f JOIN encounter_types t ON t.id = f.encounter_type_id
+                           WHERE t.active = 1 ORDER BY t.sort_order, t.name"""):
+        fees.setdefault(f["doctor_id"], []).append(f"{f['name']} {f['fee']:.2f}")
     clinics = db.execute("SELECT id, name FROM clinics ORDER BY name").fetchall()
-    return render_template("doctors/index.html", doctors=rows, clinics=clinics, clinic_filter=clinic_filter)
+    return render_template("doctors/index.html", doctors=rows, fees=fees, clinics=clinics, clinic_filter=clinic_filter)
 
 
 def clinician_employees():

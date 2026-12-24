@@ -176,7 +176,7 @@ def cancel(db, b, reason, refund_mode=None):
         db.execute("""INSERT INTO rsd_events (bill_item_id, item_id, gtin, batch_no, expiry_date, event, qty, status)
                       SELECT r.bill_item_id, r.item_id, r.gtin, r.batch_no, r.expiry_date, 'Return', ?, r.status
                       FROM rsd_events r JOIN stock_batches sb ON sb.id = ? WHERE r.bill_item_id = ? AND r.event = 'Dispense'
-                      AND r.batch_no IS sb.batch_no ORDER BY r.id LIMIT 1""", (d["qty"], d["batch_id"], d["bill_item_id"]))
+                      AND r.batch_no IS NOT DISTINCT FROM sb.batch_no ORDER BY r.id LIMIT 1""", (d["qty"], d["batch_id"], d["bill_item_id"]))
         db.execute("DELETE FROM dispense_batches WHERE id = ?", (d["id"],))
     # an operation charged on this bill goes back to "to charge" (OT Charges); its implants were returned above
     for ch in db.execute("SELECT id, request_id FROM ot_charges WHERE bill_id = ?", (b["id"],)).fetchall():

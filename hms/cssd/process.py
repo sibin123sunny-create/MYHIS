@@ -79,7 +79,7 @@ def index():
                           ORDER BY CASE l.status WHEN 'Running' THEN 0 WHEN 'Quarantine' THEN 1 ELSE 2 END, l.started_at DESC
                           LIMIT 100""").fetchall() if tab == "loads" else []
     inspected = {r["copy_id"]: r for r in db.execute(
-        """SELECT i.* FROM cssd_inspections i JOIN cssd_copies c ON c.id = i.copy_id AND i.wash_id IS c.last_wash_id
+        """SELECT i.* FROM cssd_inspections i JOIN cssd_copies c ON c.id = i.copy_id AND i.wash_id IS NOT DISTINCT FROM c.last_wash_id
            WHERE c.status = 'Washed' ORDER BY i.id""")} if tab == "washed" else {}
     counts = {r["status"]: r["n"] for r in db.execute("SELECT status, COUNT(*) AS n FROM cssd_copies GROUP BY status")}
     counts["loads"] = db.execute("SELECT COUNT(*) FROM cssd_loads WHERE status IN ('Running', 'Quarantine')").fetchone()[0]

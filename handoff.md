@@ -71,9 +71,9 @@ coding, telemedicine, portal, BI, integrations (HL7 / FHIR / DICOM) and complian
 
 ## 02 · Current state
 
-- **24 Dec, newest (sections 95–100):** all on `main`, 491 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
+- **24 Dec, newest (sections 95–101):** all on `main`, 494 tests, `main` is the only branch. Attendance, ICU 2, kiosk, finance and staff
   mobile (95); vision for a multi-facility group (96); database adapter on SQLite, 57d-1a (97); date calculations for PostgreSQL,
-  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100). The entries below are older.
+  57d-3a (98); text searches for PostgreSQL, 57d-3b (99); `COLLATE`, 57d-3c (100); the last 49 statements, 57d-3d (101). The entries below are older.
 - **23 Dec (sections 91–94):** FO-1 … FO-6, housekeeping & facilities, report builder / MOH return, patient portal
   (pushed `c4ead80`); then section 94's clinical / governance gaps – uncommitted, 452 tests, 523 tables.
 
@@ -278,7 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (24 Dec, section 100):** 57d-3 continues, when the user agrees, with the 49 statements left, `group_concat` first (17). 57d-1b needs a PostgreSQL test
+> **Newest (24 Dec, section 101):** when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
+> NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
 
 > **Newest (23 Dec, section 94):** ICU bundles / sedation holds / monitor feed, radiology machine schedule / safety
@@ -4040,3 +4041,20 @@ Don't start these until the user says so.
 - **Not proven:** nothing has run on PostgreSQL.
 - **Next:** 49 statements left: `group_concat` 17, sum of a comparison 13, `round` 11, `max` / `min` 5, `IS` 2, numbered placeholder 1.
   57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).
+
+## 101 · The last 49 statements for PostgreSQL (57d-3d) – 24 Dec 2026 (Claude Code)
+
+- **Asked:** start on the last 49 statements. Branch `feat/57d-3d-last-statements` from `0948fd9`.
+- **Changed:** `hms/dbapi.py` translates `GROUP_CONCAT`, `SUM(condition)`, two-value `MAX` / `MIN` and `ROUND(x, n)`, and refuses `HAVING` with an
+  alias and a subquery without a name. Rewritten by hand: `billing.py`, `cashier.py`, `clinpharm.py`, `cssd/process.py`, `doctors.py` (and its
+  list template), `lab.py`, `merge.py`, `pharmacy.py`, `recycle.py`, `retention.py`, `vitals_master.py`. Stand-ins in `tests/sql_report.py`.
+  Rules 16–21 in `IMPLEMENTATION_PLAN.md` → *Phase 57d-3*.
+- **Rounding (rule 19):** PostgreSQL's `round(x::numeric, 2)` gives 3627.23 for 3627.225, the HIS gives 3627.22. `round_to` (57d-2) must round the
+  exact stored value; that rule matched SQLite in about 1.1 million comparisons.
+- **Error made and corrected:** the duplicate-ID search in `merge.py` was first rewritten with `COUNT(*)`; it must count different patients
+  (`COUNT(DISTINCT d.patient_id)`). Covered by a test.
+- **Tests:** 3 new (494 in all). Full suite on the **translated** SQL: 494 passed (1 h 12 min). Normal mode: only the affected and app-wide tests
+  (150 passed). SQL report: 0 statements the adapter refuses, 824 for 57d-2.
+- **Not proven:** nothing has run on PostgreSQL.
+- **Next:** 57d-3 is not finished: loose `GROUP BY`, NULL order and numbers used as conditions are invisible to the adapter (listed in the
+  plan) and can be started without a server. 57d-1b still needs a PostgreSQL test server and `psycopg` (user / IT).

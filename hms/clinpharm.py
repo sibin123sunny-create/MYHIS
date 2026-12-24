@@ -118,7 +118,7 @@ def index():
              "Verified today": "m.verify_status = 'Verified' AND m.verified_at >= date('now', 'localtime')"}[tab]
     rows = db.execute(f"""{MED_SQL} AND {where}
                           ORDER BY e.encounter_type != 'IP', m.created_at LIMIT 300""").fetchall()
-    counts = {t: db.execute(f"SELECT COUNT(*) FROM ({MED_SQL} AND {w})".replace("SELECT m.*", "SELECT m.id", 1)).fetchone()[0]
+    counts = {t: db.execute(f"SELECT COUNT(*) FROM ({MED_SQL} AND {w}) AS x".replace("SELECT m.*", "SELECT m.id", 1)).fetchone()[0]
               for t, w in (("Waiting", "m.verify_status IS NULL AND m.status = 'Active' AND m.dispense_status = 'Pending' AND NOT EXISTS (SELECT 1 FROM onc_cycle_drugs ocd WHERE ocd.medication_id = m.id)"),
                            ("Clarification needed", "m.verify_status = 'Clarification needed' AND m.status = 'Active'"))}
     return render_template("clinpharm/index.html", rows=[{"m": m, "stat": is_stat(m), "wait": waiting_minutes(m),

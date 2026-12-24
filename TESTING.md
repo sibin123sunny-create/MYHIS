@@ -24,7 +24,7 @@
 <!-- doc-map:end -->
 
 How the system is tested, what each layer protects, and what to add with each feature.
-Run everything with `.venv/Scripts/python -m pytest -q` (491 tests, about 60–90 minutes; keep it passing). `--sql-translated` runs them on
+Run everything with `.venv/Scripts/python -m pytest -q` (494 tests, about 60–90 minutes; keep it passing). `--sql-translated` runs them on
 the PostgreSQL translation of the SQL, `--sql-report` lists what can't be translated yet (57d-3). Since 20 Dec
 (user: "Use the faster option from next part") each part runs the changed module's tests plus the app-wide checks
 (`-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`, about 3–4 minutes) before its push, and the full suite runs once before a group of parts is pushed or once a

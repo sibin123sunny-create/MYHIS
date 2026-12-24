@@ -160,7 +160,7 @@ def problems(db, keep, dup):
         out.append("Both records have a current admission: discharge or cancel one of them first.")
     if both("SELECT 1 FROM admission_requests WHERE patient_id = ? AND status = 'Requested'"):
         out.append("Both records have an admission request waiting: cancel one of them first.")
-    if both("SELECT 1 FROM ivf_couples WHERE (female_id = ?1 OR male_id = ?1) AND status = 'Active'"):
+    if both("SELECT 1 FROM ivf_couples WHERE ? IN (female_id, male_id) AND status = 'Active'"):
         out.append("Both records are in an active IVF couple: unlink one couple first.")
     return out
 
@@ -245,7 +245,7 @@ def candidates(db, limit=50):
     for r in db.execute("""SELECT d.doc_value, d.doc_type, COUNT(DISTINCT d.patient_id) AS n
                            FROM patient_documents d JOIN patients p ON p.id = d.patient_id
                            WHERE d.deleted = 0 AND p.deleted = 0 AND p.merged_into_id IS NULL
-                           GROUP BY d.doc_value HAVING n > 1 ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():
+                           GROUP BY d.doc_value HAVING COUNT(DISTINCT d.patient_id) > 1 ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():
         rows = db.execute("""SELECT DISTINCT p.id, p.mrn, p.full_name, p.date_of_birth, p.phone
                              FROM patient_documents d JOIN patients p ON p.id = d.patient_id
                              WHERE d.deleted = 0 AND d.doc_value = ? AND p.deleted = 0 AND p.merged_into_id IS NULL
@@ -253,7 +253,7 @@ def candidates(db, limit=50):
         groups.append({"kind": f"Same ID ({r['doc_type'] or 'document'})", "key": r["doc_value"], "rows": rows})
     for r in db.execute("""SELECT lower(full_name) AS k, date_of_birth, phone, COUNT(*) AS n FROM patients
                            WHERE deleted = 0 AND merged_into_id IS NULL AND phone IS NOT NULL AND phone != ''
-                           GROUP BY lower(full_name), date_of_birth, phone HAVING n > 1
+                           GROUP BY lower(full_name), date_of_birth, phone HAVING COUNT(*) > 1
                            ORDER BY n DESC LIMIT ?""", (limit,)).fetchall():
         rows = db.execute("""SELECT id, mrn, full_name, date_of_birth, phone FROM patients
                              WHERE deleted = 0 AND merged_into_id IS NULL AND lower(full_name) = ?

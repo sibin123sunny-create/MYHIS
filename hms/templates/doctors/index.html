@@ -25,7 +25,7 @@
       <td>{{ d.clinic or '—' }}<div class="muted small">{{ d.department or '' }}</div></td>
       <td class="nowrap">{{ d.work_start|time12 }} – {{ d.work_end|time12 }}</td>
       <td>{{ d.slot_minutes }} {{ tr("min") }}</td>
-      <td class="small">{{ d.fee_list or '—' }}</td>
+      <td class="small">{{ fees[d.id]|join(' · ') if d.id in fees else '—' }}</td>
       <td>{% if d.user_id %}{{ d.employee_name }}
             <div class="small muted">{{ d.user_type }}{% if d.can_login and d.username %} · <span class="mono">{{ d.username }}</span>{% endif %}{% if not d.user_active %} {{ tr("(inactive)") }}{% endif %}</div>
           {% else %}<span class="badge s-cancelled">{{ tr("Not linked") }}</span>
