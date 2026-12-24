@@ -20,6 +20,10 @@ SETTINGS = f"""
 listen_addresses = 'localhost'
 port = {PORT}
 max_locks_per_transaction = 256
+# Faster, and fine for data that can be made again. Never on a live server: a power cut could damage the database.
+fsync = off
+synchronous_commit = off
+full_page_writes = off
 """
 
 

@@ -26,6 +26,9 @@ def app(tmp_path):
         init_db(admin_password="admin-pass-123")
         seed_demo()
     app.test_client_class = HisClient  # every client in the tests behaves like the HIS screens
+    if os.environ.get("HMS_DATABASE_URL"):  # pytest --postgres
+        import pg_suite
+        pg_suite.after_setup()
     return app
 
 
@@ -3722,7 +3725,7 @@ def test_inpatient_round_notes_and_medicine_orders_on_the_ip_account(client, app
         db = get_db()
         assert db.execute("SELECT net FROM bills WHERE id = ?", (a["bill_id"],)).fetchone()[0] == 4
         # after the final bill nothing more is issued
-        db.execute("UPDATE admissions SET final_at = datetime('now') WHERE id = ?", (a["id"],))
+        db.execute("UPDATE admissions SET final_at = datetime('now', 'localtime') WHERE id = ?", (a["id"],))
         db.commit()
     r = client.post(disp, data={"_csrf": t, "med_id": m["id"], f"item_{m['id']}": dolo, f"qty_{m['id']}": "1"},
                     follow_redirects=True).get_data(as_text=True)
@@ -7958,11 +7961,12 @@ def test_ot_scheduling_and_preop_checklist(client, app):
     # the IVF Lab books OT 1 too
     with app.app_context():
         db = get_db()
-        db.execute("PRAGMA foreign_keys = OFF")
-        db.execute("INSERT INTO ivf_room_bookings (cycle_id, room, kind, start_at, end_at) VALUES (999, 'OT 1', 'Egg collection', ?, ?)",
-                   (f"{day} 11:00:00", f"{day} 11:30:00"))
+        couple = db.execute("INSERT INTO ivf_couples (couple_no, female_id, male_id) VALUES ('CPL-OT', 2, 1)").lastrowid
+        cycle = db.execute("""INSERT INTO ivf_cycles (cycle_no, couple_id, female_id, male_id, doctor_id, cycle_type)
+                              VALUES ('IVF-OT', ?, 2, 1, 1, 'IVF')""", (couple,)).lastrowid
+        db.execute("INSERT INTO ivf_room_bookings (cycle_id, room, kind, start_at, end_at) VALUES (?, 'OT 1', 'Egg collection', ?, ?)",
+                   (cycle, f"{day} 11:00:00", f"{day} 11:30:00"))
         db.commit()
-        db.execute("PRAGMA foreign_keys = ON")
     assert "booked by the IVF Lab 11:00–11:30" in book(rid2, start=f"{day}T11:15", anaesthetist_id="1")
     assert "booked in OT 1" in book(rid2, start=f"{day}T12:00", anaesthetist_id="1")
     sched = client.get(f"/ot/schedule/?date={day}").get_data(as_text=True)
@@ -9005,7 +9009,8 @@ def test_audit_chain_is_tamper_evident(client, app):
         # the triggers refuse changes and deletions
         for sql in ("UPDATE audit_log SET action = 'x' WHERE id = 1", "DELETE FROM audit_log WHERE id = 1"):
             try:
-                db.execute(sql)
+                with db.savepoint():
+                    db.execute(sql)
                 assert False, sql
             except sqlite3.IntegrityError as e:
                 assert "cannot be" in str(e)
@@ -9376,7 +9381,8 @@ def test_einvoice_issue_chain_qr_lock_and_credit_note(client, app):
         assert chain_ok(db) == (True, 2, None)
         for sql in ("UPDATE einvoices SET hash = 'x'", "DELETE FROM einvoices"):
             try:
-                db.execute(sql)
+                with db.savepoint():
+                    db.execute(sql)
                 assert False
             except sqlite3.IntegrityError as e:
                 assert "cannot be" in str(e)
@@ -15631,7 +15637,7 @@ def test_rooming_in_cradle_and_newborn_band(client, app):
     # a normal ADT admission of the baby (e.g. for NICU) ends the cradle; NICU then starts on that admission
     with app.app_context():
         db = get_db()
-        bed = next(b for b in db.execute(BED_SQL) if bed_state(b) == "Available" and not gender_problem(db, b, "Male"))
+        bed = min((b for b in db.execute(BED_SQL) if bed_state(b) == "Available" and not gender_problem(db, b, "Male")), key=lambda b: b["id"])
         doctor = db.execute("SELECT doctor_id FROM encounters WHERE id = ?", (madm["encounter_id"],)).fetchone()[0]
     at = token(client, f"/adt/admit?pid={baby['id']}")
     client.post("/adt/admit", data={"_csrf": at, "pid": baby["id"], "doctor_id": doctor, "admission_type": "Emergency",
@@ -19242,9 +19248,8 @@ def test_ambulance_request_prefill_from_er_transfer(client, app):
         db = get_db()
         pid = db.execute("SELECT id FROM patients WHERE deleted = 0 ORDER BY id LIMIT 1").fetchone()['id']
         did = db.execute("SELECT id FROM doctors ORDER BY id LIMIT 1").fetchone()[0]
-        db.execute("""INSERT INTO encounters (encounter_no, patient_id, encounter_type, status, encounter_at, doctor_id, er_bay)
-                      VALUES ('ER-AMB-1', ?, 'ER', 'Open', datetime('now','localtime'), ?, 'Bay 1')""", (pid, did))
-        eid = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        eid = db.execute("""INSERT INTO encounters (encounter_no, patient_id, encounter_type, status, encounter_at, doctor_id, er_bay)
+                      VALUES ('ER-AMB-1', ?, 'ER', 'Open', datetime('now','localtime'), ?, 'Bay 1')""", (pid, did)).lastrowid
         db.commit()
     t = token(client, f'/er/{eid}/disposition')
     r = client.post(f'/er/{eid}/disposition', data={
@@ -20955,14 +20960,12 @@ def _bit1_admin(app):
                        (uid, action))
         dep = db.execute("SELECT id FROM departments WHERE name = 'Biomedical'").fetchone()
         if not dep:
-            db.execute("INSERT INTO departments (name, active) VALUES ('Biomedical', 1)")
-            dep_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            dep_id = db.execute("INSERT INTO departments (name, active) VALUES ('Biomedical', 1)").lastrowid
         else:
             dep_id = dep[0]
         vend = db.execute("SELECT id FROM vendors LIMIT 1").fetchone()
         if not vend:
-            db.execute("INSERT INTO vendors (code, name, active) VALUES ('V-BIT', 'BIT Vendor', 1)")
-            vend_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            vend_id = db.execute("INSERT INTO vendors (code, name, active) VALUES ('V-BIT', 'BIT Vendor', 1)").lastrowid
         else:
             vend_id = vend[0]
         db.commit()
@@ -21076,8 +21079,7 @@ def test_bit1_rule3_location_move_transfer_history(client, app):
     uid, dep_id, vend_id = _bit1_admin(app)
     with app.app_context():
         db = get_db()
-        db.execute("INSERT INTO departments (name, active) VALUES ('ICU', 1)")
-        dep2 = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        dep2 = db.execute("INSERT INTO departments (name, active) VALUES ('ICU', 1)").lastrowid
         db.commit()
     t = token(client, "/assets/new")
     client.post("/assets/new", data={"_csrf": t, "asset_class": "Facility", "asset_tag": "FAC-PUMP-01", "name": "Water Pump", "department_id": dep_id, "location": "Basement", "ownership": "Owned"})
@@ -23512,6 +23514,8 @@ def test_dbapi_lastrowid_only_after_an_insert_that_always_inserts():
     import ast
     bad, seen = [], 0
     for name, tree in hms_sources():
+        if name == "pg/connection.py":
+            continue  # it provides `lastrowid`
         for fn in [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)]:
             nodes = list(ast.walk(fn))
             for n in nodes:
@@ -23559,8 +23563,8 @@ def test_dbapi_engine_choice_never_repeats_the_url(app, tmp_path, monkeypatch):
     from hms import dbapi
     assert dbapi.check_engine("") == dbapi.check_engine(None) == "sqlite"
     base = {"TESTING": True, "DATABASE": str(tmp_path / "none.sqlite"), "SECRET_KEY": "x"}
-    for url, words in (("postgresql://hms:S3cret/pw@db.example:5432/hms", "not available yet"),
-                       ("postgres://hms:S3cret@db.example/hms", "not available yet"),
+    for url, words in (("postgresql://hms:S3cret/pw@db.example:5432/hms", "not a valid PostgreSQL address|must end in _test"),
+                       ("postgres://hms:S3cret@db.example/hms", "must end in _test"),
                        ("mysql://hms:S3cret@db.example/hms", "not recognised"), ("S3cret", "not recognised"),
                        ("S3cret://x", "not recognised")):
         with pytest.raises(RuntimeError, match=words) as e:
@@ -23568,7 +23572,7 @@ def test_dbapi_engine_choice_never_repeats_the_url(app, tmp_path, monkeypatch):
         shown = "".join(traceback.format_exception_only(e.value)) + repr(e.value.__cause__)
         assert "S3cret" not in shown and "db.example" not in shown
     monkeypatch.setenv("HMS_DATABASE_URL", "postgresql://hms:S3cret@db.example/hms")
-    with pytest.raises(RuntimeError, match="not available yet"):
+    with pytest.raises(RuntimeError, match="must end in _test"):
         create_app(base)
     assert not (tmp_path / "none.sqlite").exists()                         # no silent fall-back to SQLite
     with pytest.raises(RuntimeError, match="3.39.0 or later"):
@@ -24399,3 +24403,174 @@ def test_pg_database_sorts_like_sqlite(pg_server):
         return
     assert db.execute("SELECT array_agg(x ORDER BY x) FROM unnest(%s::text[]) x", (words,)).fetchone()[0] == want
     assert pg.upgrade(db) == []
+
+
+# ---------------------------------------------------------------- PostgreSQL connection (57d-1b)
+
+@pytest.fixture
+def pg_two(pg_server):
+    """Two application connections to the tables `pg_server` made."""
+    import pg_check
+    from hms.pg import connection
+    made = []
+
+    def another():
+        db = connection.connect(pg_check.url())
+        db.raw.execute(f"SET search_path = {pg_server.schema}, public")
+        made.append(db)
+        return db
+    yield another
+    for db in made:
+        db.rollback()
+        db.close()
+
+
+def test_pg_connection_address_rules():
+    """57d-1b rules 23, 24: tests only until backups work; away from this computer always encrypted and checked."""
+    pytest.importorskip("psycopg")
+    from hms.pg.connection import settings
+    for url in ("postgresql://u:S3cret@localhost/hms", "postgresql://u:S3cret@localhost/hms_test2", "postgresql://u:S3cret@localhost"):
+        with pytest.raises(RuntimeError, match="must end in _test") as e:
+            settings(url)
+        assert "S3cret" not in str(e.value)
+    assert "sslmode" not in settings("postgresql://u@localhost/hms_test")
+    for url in ("postgresql://u@db.example/hms_test", "postgresql://u@db.example/hms_test?sslmode=disable",
+                "postgresql://u@localhost,db.example/hms_test?sslmode=require", "postgresql://u@localhost/hms_test?hostaddr=10.0.0.5"):
+        got = settings(url)
+        assert (got["sslmode"], got["sslrootcert"]) == ("verify-full", "system"), url
+
+
+def test_pg_connection_rows_and_values(pg_two, app):
+    """57d-1b rules 19-22: rows, values, new ids and percent signs are as on SQLite."""
+    import sqlite3
+    from hms import dbapi
+    lite, pg = dbapi.connect(app.config["DATABASE"]), pg_two()
+    for db in (lite, pg):
+        first = db.execute("INSERT INTO departments (name) VALUES (?)", ("100% Row A",))
+        second = db.execute("INSERT INTO departments (name, active) VALUES (?, ?)", ("Row B", False))
+        assert second.lastrowid == first.lastrowid + 1 and second.rowcount == 1 and second.fetchone() is None
+        again = db.execute("INSERT OR IGNORE INTO departments (name) VALUES (?)", ("Row B",))
+        assert again.rowcount == 0
+        row = db.execute("SELECT d.id, d.name, d.active, e.id, 7 AS id FROM departments d JOIN departments e ON e.id = d.id WHERE d.name = ?",
+                         ("Row B",)).fetchone()
+        assert row["ID"] == row["id"] == row[0] == second.lastrowid                       # of three columns "id" the first
+        assert row.keys() == ["id", "name", "active", "id", "id"] and len(row) == 5 and row[-1] == 7 and row[1:3] == ("Row B", 0)
+        assert dict(row) == {"id": second.lastrowid, "name": "Row B", "active": 0} and not hasattr(row, "get")
+        with pytest.raises(IndexError):
+            row["nothing"]
+        assert [r[0] for r in db.execute("SELECT name FROM departments WHERE name LIKE '100%'")] == ["100% Row A"]
+        assert db.execute("SELECT name FROM departments WHERE name LIKE '100%' AND id = ?", (first.lastrowid,)).fetchall()[0][0] == "100% Row A"
+        db.execute("INSERT INTO lab_parameters (service_id, name, crit_low) SELECT NULL, 'x', 1 WHERE 1 = 0")
+        got = db.execute("""SELECT SUM(active), SUM(id) + COUNT(*), AVG(active), name = 'Row B', datetime('now', 'localtime'), 2.5, NULL
+                            FROM departments WHERE name = ? GROUP BY name""", ("Row B",)).fetchone()
+        assert [type(v) for v in got] == [int, int, float, int, str, float, type(None)]
+        assert abs((datetime.fromisoformat(got[4]) - datetime.now()).total_seconds()) < 5   # the hospital's clock, not UTC
+        with pytest.raises(sqlite3.Error):
+            db.execute("SELECT nothing FROM departments")
+        db.rollback()
+    lite.close()
+
+
+def test_pg_connection_transactions_like_sqlite(pg_two, app):
+    """57d-1b rule 17: only a write opens a transaction; a failed one never looks saved."""
+    import sqlite3
+    from hms import dbapi
+    lite, pg = dbapi.connect(app.config["DATABASE"]), pg_two()
+    for db in (lite, pg):
+        db.execute("SELECT id FROM departments").fetchall()
+        assert not db.in_transaction
+        db.execute("INSERT INTO departments (name) VALUES ('Tx A')")
+        assert db.in_transaction
+        with pytest.raises(sqlite3.OperationalError):
+            db.begin_write()
+        with pytest.raises(sqlite3.IntegrityError):
+            with db.savepoint():
+                db.execute("INSERT INTO departments (name) VALUES ('Tx B')")
+                db.execute("INSERT INTO departments (name) VALUES ('Tx A')")
+        db.execute("INSERT INTO departments (name) VALUES ('Tx C')")
+        db.commit()
+        assert not db.in_transaction
+        assert {r[0] for r in db.execute("SELECT name FROM departments WHERE name LIKE 'Tx %'")} == {"Tx A", "Tx C"}
+        db.execute("DELETE FROM departments WHERE name LIKE 'Tx %'")
+        db.commit()
+    pg.execute("INSERT INTO departments (name) VALUES ('Tx D')")
+    with pytest.raises(sqlite3.IntegrityError):
+        pg.execute("INSERT INTO departments (name) VALUES (NULL)")
+    assert pg.in_transaction
+    with pytest.raises(sqlite3.OperationalError, match="nothing was saved"):
+        pg.commit()
+    assert not pg.in_transaction and not pg.execute("SELECT 1 FROM departments WHERE name = 'Tx D'").fetchone()
+    lite.close()
+
+
+def test_pg_connection_errors_name_no_patient(pg_two):
+    """57d-1b: the row PostgreSQL repeats in its messages must not reach the log."""
+    import sqlite3
+    import traceback
+    db = pg_two()
+    for values in (("Secret Name", None), ("Secret Name", "not-a-number")):
+        with pytest.raises(sqlite3.Error) as e:
+            db.execute("INSERT INTO departments (name, active) VALUES (?, ?)", values)
+        shown = "".join(traceback.format_exception(e.value))
+        assert "Secret Name" not in shown and "not-a-number" not in shown
+        db.rollback()
+    twice = ("INSERT INTO departments (name) VALUES (?)", (values[0],))
+    db.execute(*twice)
+    with pytest.raises(sqlite3.IntegrityError) as e:
+        db.execute(*twice)
+    assert "departments" in str(e.value) and "Secret Name" not in "".join(traceback.format_exception(e.value))
+
+
+def test_pg_connection_one_writer_at_a_time(pg_two, monkeypatch):
+    """57d-1b rule 18: read-then-write steps of two users never interleave; a waiting writer is told to try again."""
+    import sqlite3
+    import threading
+    from hms import dbapi
+    db = pg_two()
+    db.execute("INSERT INTO departments (name, code) VALUES ('Counter', '0')")
+    db.commit()
+    workers = [pg_two() for _ in range(4)]
+    problems = []
+
+    def add(con):
+        try:
+            for _ in range(15):
+                con.begin_write()
+                n = int(con.execute("SELECT code FROM departments WHERE name = 'Counter'").fetchone()[0])
+                con.execute("UPDATE departments SET code = ? WHERE name = 'Counter'", (str(n + 1),))
+                con.commit()
+        except Exception as e:  # shown by the assertion below
+            problems.append(e)
+    threads = [threading.Thread(target=add, args=(c,)) for c in workers]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not problems and db.execute("SELECT code FROM departments WHERE name = 'Counter'").fetchone()[0] == "60"
+    monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    late = pg_two()
+    db.begin_write()
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        late.execute("INSERT INTO departments (name) VALUES ('Late')")
+    assert not late.in_transaction                                         # it can simply try again
+    assert late.execute("SELECT 1 FROM departments WHERE name = 'Counter'").fetchone()  # reading never waits
+    db.commit()
+    late.execute("DELETE FROM departments WHERE name = 'Counter'")
+    late.commit()
+
+
+def test_pg_connection_start_checks(pg_two):
+    """57d-1b rule 23 and the clock: no administrator, no server whose clock differs."""
+    from hms.pg import connection
+    db = pg_two()
+    connection.check_server(db)
+    db.raw.execute("SELECT set_config('hms.time_zone', '<x>-14:00', false)")
+    with pytest.raises(RuntimeError, match="clocks"):
+        connection.check_server(db)
+
+
+def test_pg_connection_no_backup_yet(app, monkeypatch, tmp_path):
+    """57d-1b rule 24: never a copy of the old SQLite file that looks like a backup."""
+    from hms.db import copy_database
+    monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost/hms_test")
+    with app.app_context(), pytest.raises(RuntimeError, match="don't support PostgreSQL"):
+        copy_database(str(tmp_path / "copy.sqlite"))
+    assert not (tmp_path / "copy.sqlite").exists()

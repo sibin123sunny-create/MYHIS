@@ -76,15 +76,21 @@ def create_app(test_config=None):
 
     from . import db, dbapi
     app.config.setdefault("DATABASE_URL", os.environ.get("HMS_DATABASE_URL", ""))  # a secret: never log or show it
-    dbapi.check_engine(app.config["DATABASE_URL"])
+    engine = dbapi.check_engine(app.config["DATABASE_URL"])
     db.register(app)
     app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
     app.config.setdefault("MAX_FORM_MEMORY_SIZE", 5 * 1024 * 1024)  # template images and drawings
     app.config.setdefault("MAX_FORM_PARTS", 2000)  # a full periodontal chart posts about 900 fields
     app.config.setdefault("UPLOAD_DIR", os.path.join(app.instance_path, "uploads"))
     os.makedirs(app.config["UPLOAD_DIR"], exist_ok=True)
-    if os.path.exists(app.config["DATABASE"]):
-        with app.app_context():  # add any new registry fields to an existing database
+    with app.app_context():  # bring an existing database up to date; `flask init-db` makes a new one
+        if engine == "postgresql":
+            from .pg.connection import check_server
+            check_server(db.get_db())
+            exists = dbapi.table_exists(db.get_db(), "upgrade_steps")
+        else:
+            exists = os.path.exists(app.config["DATABASE"])
+        if exists:
             db.migrate()
 
     _setup_logging(app)

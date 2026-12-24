@@ -68,6 +68,9 @@ document describes what runs **today**: one hospital on SQLite.
 **Runtime dependencies are Flask and its own dependencies only.** Any new dependency needs a written reason:
 what it replaces, its licence and how it is maintained. Prefer the standard library.
 
+**Optional: `psycopg` 3** (`requirements-postgres.txt`), needed only when `HMS_DATABASE_URL` names a PostgreSQL database. Python has no
+PostgreSQL driver of its own; psycopg is the usual one, actively maintained, licence LGPL-3.0 (used unchanged as a library).
+
 ### Explicitly not used (and why)
 
 - **SPA framework / bundler** — adds a build pipeline and a second application to maintain; server-rendered pages
@@ -192,7 +195,7 @@ Every HR request goes through one approvals engine (hr.py: APPROVAL_FLOWS, line 
 │   ├── dbapi.py          the database adapter: connect, savepoint, begin_write, errors, to_postgres (57d-1a)
 │   ├── db.py             connection, schema migration, audit(), CLI commands (init-db, seed-demo)
 │   ├── schema.sql        CREATE TABLE IF NOT EXISTS for every table
-│   ├── pg/               PostgreSQL tables (generated), functions, triggers, upgrades (57d-2; not in use yet)
+│   ├── pg/               PostgreSQL connection (57d-1b), tables (generated), functions, triggers, upgrades (57d-2); tests only until 57d-6
 │   ├── modules.py        MODULES registry: menus, actions, endpoints; requires / require / can
 │   ├── auth.py           login, logout, account, session user
 │   ├── <area>.py         one module per area (patients, encounters, emr, lab, pharmacy, ipd, purchase, obstetrics, …)
@@ -435,7 +438,7 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 - **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
   `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
 - **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); adapter
-  built on SQLite (57d-1a), SQL port (57d-3) and schema (57d-2) built, connection (57d-1b) not started. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
+  built on SQLite (57d-1a), SQL port (57d-3), schema (57d-2) and connection (57d-1b) built; allowed for test databases only until backup and recovery support it (57d-6). Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
 
 ## 12. Error handling and logging
 

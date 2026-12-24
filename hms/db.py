@@ -12,7 +12,7 @@ from . import dbapi
 
 def get_db():
     if "db" not in g:
-        g.db = dbapi.connect(current_app.config["DATABASE"])
+        g.db = dbapi.connect(current_app.config["DATABASE"], current_app.config["DATABASE_URL"])
         if has_request_context() and request.method == "POST":
             # Take the write lock before the first read: views read then write (next document number,
             # stock on hand, bill totals), and two requests must not interleave between the two steps.
@@ -704,100 +704,104 @@ def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
-    db.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers no longer block the writer
-    had_privileges = db.execute(
-        "SELECT 1 FROM sqlite_master WHERE name = 'user_privileges'").fetchone() is not None
-    had_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
-    had_encounters = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounters'").fetchone() is not None
-    had_bills = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bills'").fetchone() is not None
-    had_vitals = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'vitals'").fetchone() is not None
-    had_assessments = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'assessments'").fetchone() is not None
-    had_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'clinical_notes'").fetchone() is not None
-    had_icd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'icd10_codes'").fetchone() is not None
-    had_code_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'code_catalogue'").fetchone() is not None
-    had_services = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'services'").fetchone() is not None
-    had_drugs = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_generics'").fetchone() is not None
-    had_diag = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'diag_results'").fetchone() is not None
-    had_inventory = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'inv_stores'").fetchone() is not None
-    had_store_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'store_requests'").fetchone() is not None
-    had_consignment = "consignment" in {r["name"] for r in db.execute("PRAGMA table_info(grns)")}
-    had_sample_log = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'lab_sample_tests'").fetchone() is not None
-    had_critical = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'critical_alerts'").fetchone() is not None
-    had_ipd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'admissions'").fetchone() is not None
-    had_arrival = had_ipd and "arrived_at" in {r["name"] for r in db.execute("PRAGMA table_info(admissions)")}
+    pg = db.engine == "postgresql"  # upgrades of old SQLite files are skipped there; the starter data is the same
+    if not pg:
+        db.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers no longer block the writer
+    tables = dbapi.table_names(db)  # before anything is added
+    had_privileges = "user_privileges" in tables
+    had_users = "users" in tables
+    had_encounters = "encounters" in tables
+    had_bills = "bills" in tables
+    had_vitals = "vitals" in tables
+    had_assessments = "assessments" in tables
+    had_notes = "clinical_notes" in tables
+    had_icd = "icd10_codes" in tables
+    had_code_sets = "code_catalogue" in tables
+    had_services = "services" in tables
+    had_drugs = "drug_generics" in tables
+    had_diag = "diag_results" in tables
+    had_inventory = "inv_stores" in tables
+    had_store_requests = "store_requests" in tables
+    had_consignment = "consignment" in dbapi.columns(db, "grns")
+    had_sample_log = "lab_sample_tests" in tables
+    had_critical = "critical_alerts" in tables
+    had_ipd = "admissions" in tables
+    had_arrival = had_ipd and "arrived_at" in dbapi.columns(db, "admissions")
     had_adt_dashboard = had_privileges and db.execute(
         "SELECT 1 FROM user_privileges WHERE menu IN ('adt_dashboard', 'adt_census') LIMIT 1").fetchone() is not None
-    had_housekeeping = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bed_cleaning'").fetchone() is not None
-    had_transfer_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'transfer_requests'").fetchone() is not None
-    had_shift_notes = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nursing_shift_notes'").fetchone() is not None
-    had_order_sets = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'order_sets'").fetchone() is not None
-    had_privacy = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'privacy_notices'").fetchone() is not None
-    had_retention = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'retention_rules'").fetchone() is not None
-    had_blood_bank = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_isbt_products'").fetchone() is not None
-    had_ews = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ews_alerts'").fetchone() is not None
-    had_mar = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'med_administrations'").fetchone() is not None
-    had_io = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'io_entries'").fetchone() is not None
-    had_verbal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'verbal_orders'").fetchone() is not None
-    had_indents = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'patient_indents'").fetchone() is not None
-    had_enc_types = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'encounter_types'").fetchone() is not None
-    had_dental = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'dental_treatments'").fetchone() is not None
-    had_quarantine = "quarantine_until" in {r["name"] for r in db.execute("PRAGMA table_info(ivf_donor_samples)")}
-    had_sep_limit = "separation_hours" in {r["name"] for r in db.execute("PRAGMA table_info(bb_isbt_products)")}
-    had_bb_lab = "grouping_status" in {r["name"] for r in db.execute("PRAGMA table_info(bb_collections)")}
-    had_bb_issues = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'bb_issues'").fetchone() is not None
-    had_cssd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cssd_sets'").fetchone() is not None
-    had_cssd_requests = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cssd_requests'").fetchone() is not None
-    had_ivf = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ivf_couples'").fetchone() is not None
-    had_insurance = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_claims'").fetchone() is not None
-    had_nphies = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'nphies_settings'").fetchone() is not None
-    had_elig = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'insurance_eligibilities'").fetchone() is not None
-    had_ot = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ot_tariff'").fetchone() is not None
-    had_ward_gender = "gender" in {r["name"] for r in db.execute("PRAGMA table_info(ip_wards)")}
-    had_req_ack = "acknowledged_at" in {r["name"] for r in db.execute("PRAGMA table_info(admission_requests)")}
-    had_er = "er_bay" in {r["name"] for r in db.execute("PRAGMA table_info(encounters)")}
-    had_price_lists = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'price_lists'").fetchone() is not None
-    had_rejection_stats = db.execute(
-        "SELECT 1 FROM sqlite_master WHERE name = 'ix_lab_samples_collected_at'").fetchone() is not None
-    had_interactions = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'drug_interactions'").fetchone() is not None
-    had_escalation = "escalated_at" in {r["name"] for r in db.execute("PRAGMA table_info(critical_alerts)")}
-    had_pharmacy = had_users and "dispense_status" in {
-        r["name"] for r in db.execute("PRAGMA table_info(medications)")}
-    had_anc = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_pregnancies'").fetchone() is not None
-    had_labour = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_labours'").fetchone() is not None
-    had_postnatal = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'ob_postnatal_visits'").fetchone() is not None
-    had_verify = "verify_status" in {r["name"] for r in db.execute("PRAGMA table_info(medications)")}
-    had_cd = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cd_counts'").fetchone() is not None
-    had_cmp = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cmp_orders'").fetchone() is not None
-    had_path = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'path_cases'").fetchone() is not None
-    had_micro = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'micro_cases'").fetchone() is not None
-    had_contracts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'payer_contracts'").fetchone() is not None
-    had_shifts = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'cashier_shifts'").fetchone() is not None
-    had_amb_crew = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'amb_crew_shifts'").fetchone() is not None
-    had_corporate = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'corporate_accounts'").fetchone() is not None
-    utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
-    with current_app.open_resource("schema.sql") as f:
-        db.executescript(f.read().decode("utf8"))
-    for table, col, typ in EXTRA_COLUMNS:
-        have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
-        if col not in have:
-            db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
-    rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
-    rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
-    rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
-    rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
-    rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
-    rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
-    rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
-    rebuilt |= _rebuild_for(db, "helpdesk_tickets", "'Facilities'")  # HK-4: Facilities team on the service desk
-    if had_ipd:
-        rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
-    if rebuilt:
+    had_housekeeping = "bed_cleaning" in tables
+    had_transfer_requests = "transfer_requests" in tables
+    had_shift_notes = "nursing_shift_notes" in tables
+    had_order_sets = "order_sets" in tables
+    had_privacy = "privacy_notices" in tables
+    had_retention = "retention_rules" in tables
+    had_blood_bank = "bb_isbt_products" in tables
+    had_ews = "ews_alerts" in tables
+    had_mar = "med_administrations" in tables
+    had_io = "io_entries" in tables
+    had_verbal = "verbal_orders" in tables
+    had_indents = "patient_indents" in tables
+    had_enc_types = "encounter_types" in tables
+    had_dental = "dental_treatments" in tables
+    had_quarantine = "quarantine_until" in dbapi.columns(db, "ivf_donor_samples")
+    had_sep_limit = "separation_hours" in dbapi.columns(db, "bb_isbt_products")
+    had_bb_lab = "grouping_status" in dbapi.columns(db, "bb_collections")
+    had_bb_issues = "bb_issues" in tables
+    had_cssd = "cssd_sets" in tables
+    had_cssd_requests = "cssd_requests" in tables
+    had_ivf = "ivf_couples" in tables
+    had_insurance = "insurance_claims" in tables
+    had_nphies = "nphies_settings" in tables
+    had_elig = "insurance_eligibilities" in tables
+    had_ot = "ot_tariff" in tables
+    had_ward_gender = "gender" in dbapi.columns(db, "ip_wards")
+    had_req_ack = "acknowledged_at" in dbapi.columns(db, "admission_requests")
+    had_er = "er_bay" in dbapi.columns(db, "encounters")
+    had_price_lists = "price_lists" in tables
+    had_rejection_stats = "ix_lab_samples_collected_at" in dbapi.index_names(db)
+    had_interactions = "drug_interactions" in tables
+    had_escalation = "escalated_at" in dbapi.columns(db, "critical_alerts")
+    had_pharmacy = had_users and "dispense_status" in dbapi.columns(db, "medications")
+    had_anc = "ob_pregnancies" in tables
+    had_labour = "ob_labours" in tables
+    had_postnatal = "ob_postnatal_visits" in tables
+    had_verify = "verify_status" in dbapi.columns(db, "medications")
+    had_cd = "cd_counts" in tables
+    had_cmp = "cmp_orders" in tables
+    had_path = "path_cases" in tables
+    had_micro = "micro_cases" in tables
+    had_contracts = "payer_contracts" in tables
+    had_shifts = "cashier_shifts" in tables
+    had_amb_crew = "amb_crew_shifts" in tables
+    had_corporate = "corporate_accounts" in tables
+    if pg:
+        from .pg import upgrade
+        upgrade(db.raw)  # tables, columns, keys, indexes, functions, triggers (57d-2)
+    else:
+        utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
         with current_app.open_resource("schema.sql") as f:
-            db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
-    for table, cols in EXTRA_INDEXES:
-        db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
-    db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
-               "WHERE barcode IS NOT NULL")
+            db.executescript(f.read().decode("utf8"))
+        for table, col, typ in EXTRA_COLUMNS:
+            have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
+            if col not in have:
+                db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
+        rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
+        rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
+        rebuilt |= _drop_not_null(db, "drug_items", "dose_id")  # items that are not medicines
+        rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
+        rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
+        rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
+        rebuilt |= _rebuild_for(db, "helpdesk_tickets", "'Facilities'")  # HK-4: Facilities team on the service desk
+        if had_ipd:
+            rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
+        if rebuilt:
+            with current_app.open_resource("schema.sql") as f:
+                db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
+        for table, cols in EXTRA_INDEXES:
+            db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
+        db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
+                   "WHERE barcode IS NOT NULL")
     # Back-fill users created before user types and modules existed.
     db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
                   WHERE user_type IS NULL""")
@@ -811,13 +815,14 @@ def migrate():
     if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
         db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
     ensure_schema(db)
-    have_pi = {r["name"] for r in db.execute("PRAGMA table_info(patient_insurance)")}
+    have_pi = dbapi.columns(db, "patient_insurance")
     for col in ("eligibility_status", "eligibility_note", "eligibility_at"):  # PC: latest eligibility on the policy
         if col not in have_pi:
             db.execute(f"ALTER TABLE patient_insurance ADD COLUMN {col} TEXT")
     from .recycle import ensure_columns
-    ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
-    _localise_timestamps(db, utc_tables)
+    if not pg:
+        ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
+        _localise_timestamps(db, utc_tables)
     if had_users and not had_encounters:
         from .encounters import backfill
         backfill(db)  # visits recorded before encounters existed
@@ -832,17 +837,17 @@ def migrate():
         # Billing for whoever creates encounters (front desk); EMR for whoever consults (doctors).
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, 'billing', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'edit' UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit' UNION SELECT 'print') a
                       WHERE p.menu = 'encounters' AND p.action = 'create'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
                       WHERE p.menu = 'encounters' AND p.action = 'consult'""")
     if had_users and not had_vitals:
         # Nurses record triage; whoever uses the EMR sees vitals there (no grant needed).
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT u.id, 'nursing_triage', a.action FROM users u
-                      JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
                       WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
     from .nursing import convert_old_vitals, seed_vitals_master
     seed_vitals_master(db)  # default vitals and the General / Emergency categories
@@ -869,7 +874,7 @@ def migrate():
                       WHERE menu = 'nursing_triage' AND action IN ('view', 'create', 'delete')""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
-                      JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
+                      CROSS JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
                       WHERE p.menu = 'emr_patients' AND p.action = 'consult'""")
     from .clinical_master import seed_clinical_masters
     seed_clinical_masters(db)  # common chief complaints and ICD-10 codes on first start
@@ -877,7 +882,7 @@ def migrate():
         # whoever maintains Master → Templates maintains the complaint and ICD-10 lists too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, m.menu, p.action FROM user_privileges p
-                      JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
+                      CROSS JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
                       WHERE p.menu = 'form_templates'""")
     from .services import seed_services
     seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
@@ -915,7 +920,7 @@ def migrate():
         # whoever prints bills prints lab reports
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, 'lab_reports', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
                       WHERE p.menu = 'billing' AND p.action = 'print'""")
     if not had_critical:
         from .diagnostics import seed_critical_limits
@@ -924,7 +929,7 @@ def migrate():
         # senior result authorisers (level 2 / 3) supervise overdue critical results
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, m.menu, 'supervise' FROM user_privileges p
-                      JOIN (SELECT 'lab_critical' AS menu UNION SELECT 'emr_critical') m
+                      CROSS JOIN (SELECT 'lab_critical' AS menu UNION SELECT 'emr_critical') m
                       WHERE p.menu = 'lab_authorise' AND p.action IN ('level2', 'level3')""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
@@ -950,7 +955,7 @@ def migrate():
                       SELECT user_id, 'emr_critical', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'lab_critical', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
                       WHERE p.menu IN ('lab_authorise', 'lab_results') AND p.action = 'view'""")
     from .drugs import seed_drugs
     seed_drugs(db)  # sample generics, recommended doses and brands on first start
@@ -965,11 +970,12 @@ def migrate():
                   SELECT a.id, COALESCE(NULLIF(trim(a.reaction), ''), 'Not specified'), a.severity, a.created_by, a.created_at
                   FROM patient_allergies a WHERE NOT EXISTS (SELECT 1 FROM allergy_reactions r WHERE r.allergy_id = a.id)""")
     # tests of samples collected before lab_sample_tests existed (a rejected sample's tests only while awaiting recollection)
-    db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
-                  SELECT sample_id, id FROM service_orders WHERE sample_id IS NOT NULL""")
-    db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
-                  SELECT s.id, o.id FROM service_orders o JOIN lab_samples s
-                  ON o.work_note LIKE 'Sample ' || s.sample_no || ' rejected:%' WHERE s.status = 'Rejected'""")
+    if not pg:
+        db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                      SELECT sample_id, id FROM service_orders WHERE sample_id IS NOT NULL""")
+        db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                      SELECT s.id, o.id FROM service_orders o JOIN lab_samples s
+                      ON o.work_note LIKE 'Sample ' || s.sample_no || ' rejected:%' WHERE s.status = 'Rejected'""")
     if had_users and not had_sample_log:
         # whoever works in the sample screens sees the sample log
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -1016,7 +1022,7 @@ def migrate():
         # whoever sees the sample log sees the rejection statistics
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'lab_rejections', a.action FROM user_privileges
-                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
                       WHERE menu = 'lab_samplelog' AND user_privileges.action = 'view'""")
     if had_users and not had_store_requests:
         # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
@@ -1063,7 +1069,7 @@ def migrate():
         # whoever maintains Master → Templates maintains the drug masters too
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, m.menu, p.action FROM user_privileges p
-                      JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
+                      CROSS JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
                       WHERE p.menu = 'form_templates'""")
     if had_users and not had_housekeeping:
         # whoever runs the bed board gets Housekeeping with the same actions (after the ADT grants above)
@@ -1090,7 +1096,7 @@ def migrate():
         # whoever maintains the drug masters maintains the dose times
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'nursing_mar', a.action FROM user_privileges
-                      JOIN (SELECT 'view' AS v, 'view' AS action UNION SELECT 'view', 'print'
+                      CROSS JOIN (SELECT 'view' AS v, 'view' AS action UNION SELECT 'view', 'print'
                             UNION SELECT 'create', 'create' UNION SELECT 'delete', 'delete') a
                       WHERE menu = 'nursing_triage' AND user_privileges.action = a.v""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -1107,7 +1113,7 @@ def migrate():
                       WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'emr_verbal', a.action FROM user_privileges
-                      JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
                       WHERE menu = 'emr_patients' AND user_privileges.action = 'consult'""")
     if had_users and not had_indents:
         # nurses who chart medicines raise patient indents
@@ -1234,7 +1240,7 @@ def migrate():
         # whoever registers patients gives them the privacy notice and records their choices
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'privacy_consents', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
                       WHERE p.menu = 'patients' AND p.action = 'create'""")
     from .retention import seed as seed_retention
     seed_retention(db)  # PDPL retention rules, off, with placeholder periods
@@ -1242,7 +1248,7 @@ def migrate():
         # whoever records vitals or sees the EMR gets the downtime view (print / snapshot too)
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'downtime', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
                       WHERE p.menu IN ('nursing_triage', 'emr_patients') AND p.action = 'view'""")
     # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
     db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -1255,7 +1261,7 @@ def migrate():
     db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
     db.execute("INSERT OR IGNORE INTO nphies_settings (id) VALUES (1)")
     db.execute("INSERT OR IGNORE INTO bb_settings (id) VALUES (1)")  # Blood Bank ISBT 128 facility number (58b)
-    for t in EINVOICE_TRIGGERS:
+    for t in EINVOICE_TRIGGERS if not pg else ():
         db.execute(t)
     db.commit()
     from .jobs import seed as seed_jobs
@@ -1299,11 +1305,11 @@ def migrate():
     if not db.execute("SELECT 1 FROM upgrade_steps WHERE step = 'grant_hr_attendance_kiosk'").fetchone():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT p.user_id, 'hr_attendance', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
                       WHERE (p.menu = 'hr_staff' AND p.action = 'edit') OR (p.menu = 'nursing_assign' AND p.action = 'edit')""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'hr_attendance', a.action FROM user_privileges
-                      JOIN (SELECT 'view' AS action UNION SELECT 'approve') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'approve') a
                       WHERE menu = 'hr_leave' AND user_privileges.action = 'approve'""")
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT user_id, 'kiosk', 'view' FROM user_privileges WHERE menu = 'encounters' AND action = 'create'""")
@@ -1316,11 +1322,12 @@ def migrate():
     from .hr_attendance import seed_holidays
     seed_holidays(db)
     seed_assets(db)  # BIT: helpdesk SLA starter rows
-    _fix_asset_wo_parts(db)
+    if not pg:
+        _fix_asset_wo_parts(db)
     if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p
-                      JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'acknowledge') a
+                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'acknowledge') a
                       WHERE p.menu IN ('nursing_indent', 'ot_preop') AND p.action = 'view'""")
     if had_users and not had_cssd:  # whoever maintains Service Master maintains CSSD Setup; processing is granted by hand
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
@@ -1349,7 +1356,7 @@ def migrate():
 
 
 def admin_exists(db):
-    has_users = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'users'").fetchone() is not None
+    has_users = dbapi.table_exists(db, "users")
     return has_users and db.execute("SELECT 1 FROM users WHERE username = 'admin'").fetchone() is not None
 
 
@@ -1460,6 +1467,8 @@ def copy_database(target):
     """Online copy of the live database to `target` (SQLite backup API: consistent while the app runs, WAL
     included), made one self-contained file and checked with PRAGMA integrity_check. Returns {table: rows};
     raises RuntimeError if the copy is damaged."""
+    if (current_app.config.get("DATABASE_URL") or "").strip():
+        raise RuntimeError("Backups and recovery bundles don't support PostgreSQL yet (phase 57d-6). Nothing was saved.")
     src = dbapi.open_file(current_app.config["DATABASE"], timeout=dbapi.BUSY_SECONDS)
     dst = dbapi.open_file(target)
     try:

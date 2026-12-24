@@ -9,7 +9,24 @@ def pytest_addoption(parser):
                           "PostgreSQL functions; statements that can't be translated yet run as they are")
 
 
+    parser.addoption("--postgres", action="store_true",
+                     help="run the application's tests on the PostgreSQL test server HMS_TEST_DATABASE_URL names (phase 57d-1b)")
+
+
+    parser.addoption("--unsorted-reversed", action="store_true",
+                     help="with --postgres: turn every answer without ORDER BY round, to find code that relies on its order")
+
+
+def pytest_runtest_setup(item):
+    if item.config.getoption("--postgres"):
+        import pg_suite
+        pg_suite.before_test(item)
+
+
 def pytest_configure(config):
+    if config.getoption("--postgres"):
+        import pg_suite
+        pg_suite.start(config.getoption("--unsorted-reversed"))
     if config.getoption("--sql-translated"):
         import sql_report
         sql_report.run_translated()
@@ -19,6 +36,9 @@ def pytest_configure(config):
 
 
 def pytest_unconfigure(config):
+    if config.getoption("--postgres"):
+        import pg_suite
+        pg_suite.stop()
     seen = getattr(config, "_sql_report", None)
     if seen is not None:
         import os
