@@ -2578,7 +2578,7 @@ and may have counted fewer files):
 
 1. **57d-1 Adapter:** one module for all database access, chosen by `HMS_DATABASE_URL`. 57d-1a on SQLite, behaviour unchanged;
    57d-1b adds the PostgreSQL connection. Rules below. **57d-1a is built.**
-2. **57d-2 Schema:** PostgreSQL schema, triggers and migration runner.
+2. **57d-2 Schema:** PostgreSQL schema, functions, triggers and migration runner. Rules below. **Built.**
 3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`), 57d-3d (the last 49) and 57d-3e (what a real server refused) are built;** what the adapter can't see is listed at the end of the rules.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests.
@@ -2849,6 +2849,48 @@ statements, 4,977 translated, 824 for 57d-2, **0 refused by the PostgreSQL 19 se
 
 **Still open after 57d-3:** the types of values given at run time (a number for a text column is refused) show only when screens run on
 PostgreSQL (57d-1b). For 57d-4: lists sorted by an indexed date may need indexes declared with the same `NULLS` order.
+
+### Phase 57d-2 — PostgreSQL schema, functions and upgrades: rules (built 24 Dec 2026)
+
+**Goal:** an empty PostgreSQL database gets the same tables, keys, checks and answers as SQLite. SQLite's own `migrate()` stays as it is; the
+starter data (seeds) and the application's connection come with 57d-1b.
+
+1. **One source.** Nobody writes a second schema. `scripts/make_pg_schema.py` reads the finished structure of a freshly migrated SQLite database
+   (`schema.sql`, `EXTRA_COLUMNS`, `EXTRA_INDEXES`, patient fields, soft-delete columns) and writes `hms/pg/schema.json`. A test makes it again
+   and fails when the committed file is out of date.
+2. **Types:** `TEXT` → `text`, `INTEGER` → `bigint`, `REAL` → `double precision` (decided in 57d-1: dates stay text, amounts stay as they are);
+   the columns declared `COLLATE NOCASE` → `citext`. `AUTOINCREMENT` ids become identity columns; one-row settings tables (`id = 1`) don't.
+3. **Everything that protects data comes along:** NOT NULL, defaults, CHECK, UNIQUE, partial and expression indexes, foreign keys with their
+   `ON DELETE`. Foreign keys are added after all tables.
+4. **Sorting and letter case (decides 57d-3b rule 10).** The database is created with the built-in locale `C.UTF-8` (PostgreSQL 17 or later): text sorts
+   exactly as in SQLite, on every operating system. Installing refuses a database that sorts or folds letters differently. É and é count as
+   the same letter in searches and in the `citext` columns (SQLite: only A–Z): the data copy (57d-5) must look for such pairs first.
+5. **Case-blind indexes (57d-3c rule 15):** unique `lower(barcode)` on `drug_items`; `lower(mrn)` and `lower(sample_no)`. Trigram indexes: 57d-4.
+6. **Time.** `now_local()` / `today_local()` use the setting `hms.time_zone`, which the application must set on each connection
+   (57d-1b); without it they fail, they never fall back to the server's zone. The moment is that of the statement, not of the transaction, in
+   whole seconds.
+7. **Functions** `time_of`, `day_of`, `time_shift`, `julian_day` and `round_to` (57d-3a rule 4, 57d-3d rule 19) answer like SQLite for
+   `DATE_CASES`, `ROUND_CASES` and random amounts; unreadable dates give NULL, never an error.
+8. **Protected records.** Audit rows and issued e-invoices can't be changed or deleted, nor the tables emptied with `TRUNCATE`; the error is an
+   integrity error, as today.
+9. **Upgrades** (`hms/pg`, `upgrade()`): one transaction under a lock, safe to repeat. Missing tables, columns, indexes and constraints are
+   added; a CHECK that changed is replaced. Any other change (type, NOT NULL, default, data) needs a numbered step in `hms/pg` `STEPS`, recorded in
+   `upgrade_steps`; a type or NOT NULL that still differs stops the upgrade.
+10. **Proof on the server:** its catalogue is compared with SQLite's own description (not with the generator's), the rules are tried with bad
+    data, and the statement check (`pytest --sql-report`) uses these tables.
+11. **Server setting:** creating everything in one transaction took 10,413 locks. `max_locks_per_transaction` = 256 on the live server; `upgrade()`
+    refuses with that advice when there is too little room.
+
+Tests (`-k test_pg_`): `test_pg_schema_file_is_up_to_date` (needs no server), `test_pg_catalogue_matches_sqlite`,
+`test_pg_functions_answer_like_sqlite`, `test_pg_tables_refuse_bad_data`, `test_pg_upgrade_adds_what_is_missing`,
+`test_pg_database_sorts_like_sqlite`.
+Result (24 Dec, PostgreSQL 19): 536 tables created in about 10 s, a repeat changes nothing; the catalogue equals SQLite's; 585 date answers and 22,060
+rounded amounts equal SQLite's. All statements recorded before 57d-3e were read again on the real tables: nothing new refused.
+
+**For 57d-1b:** (a) set `hms.time_zone` on every connection and compare it with the clock Python uses (`datetime.now()`); (b) `migrate()` must be split:
+the seeds also run on PostgreSQL, the SQLite upgrades don't; (c) `INSERT … SELECT … JOIN (…) a WHERE` without `ON` is refused – 18 grants in `db.py`, two of
+them in the step `grant_hr_attendance_kiosk`, which also runs on a new database; (d) `security.drop_triggers` / `ensure_chain` use SQLite's
+trigger SQL. **For 57d-5:** set the identity counters after the copy; look for names that differ only in É / é.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

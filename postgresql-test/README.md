@@ -1,4 +1,13 @@
-# PostgreSQL test server on this PC
+# PostgreSQL test servers on this PC
+
+There are two. The tests use the **second one (port 5433)**: it sorts text as the HIS does and needs no administrator password.
+
+    .venv\Scripts\python postgresql-test\scripts\local_server.py start      (also: stop, status)
+
+It lives in `.pytest_cache\pg`, only this computer can reach it, and it doesn't start with Windows: run *start* after the PC was
+restarted. If its folder is deleted, *start* makes it again. Its random passwords are only in `%APPDATA%\postgresql\pgpass.conf`.
+
+The rest of this page describes the first server (port 5432), which was installed by hand.
 
 For development and testing only, with made-up data. The HIS itself still runs on SQLite. No passwords are stored in this folder.
 
@@ -39,11 +48,18 @@ also makes you choose a new one).
 
 All 30 were corrected and the order of blank values kept the same day (57d-3e, `handoff.md` section 103); the two lists show the state before.
 
+## Sorting rules (57d-2)
+
+The HIS needs a database with the built-in locale `C.UTF-8`, so that text sorts as today. To make the test database again with it (it holds no
+data worth keeping; asks for the `postgres` password):
+
+    powershell -NoProfile -ExecutionPolicy Bypass -File "D:\My HIS\postgresql-test\scripts\test_database.ps1"
+
 ## Repeat the check (from `D:\My HIS`)
 
 The check is now part of the test suite. For the whole application (about 75 minutes):
 
-    $env:HMS_TEST_DATABASE_URL = "postgresql://hms_test_user@localhost:5432/hms_test"
+    $env:HMS_TEST_DATABASE_URL = "postgresql://hms_test_user@localhost:5433/hms_test"
     .venv\Scripts\python -m pytest -q --sql-translated --sql-report
 
 The result is in `.pytest_cache\sql_report.txt`. The older scripts below read the statements recorded **before** the corrections:

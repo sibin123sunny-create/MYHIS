@@ -392,6 +392,9 @@ Rules: never rename or drop a column in place (add the new one, copy, stop using
 contract); every migration has a test that upgrades an old-shape database; take a backup before a release
 that changes the schema.
 
+**PostgreSQL (57d-2, not in use yet):** `hms/pg/schema.json` is generated from the migrated SQLite database by `scripts/make_pg_schema.py`;
+`hms.pg.upgrade()` creates or completes the tables, functions and triggers. Rules: `IMPLEMENTATION_PLAN.md` → *Phase 57d-2*.
+
 ### 10.2 Seeds
 
 | Seed | When | Content |

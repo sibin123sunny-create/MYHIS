@@ -23913,7 +23913,7 @@ def test_dbapi_every_statement_in_the_code_translates():
     start = re.compile(r"\s*\(*(SELECT|INSERT|UPDATE|DELETE|WITH|SUM|MAX|MIN|ROUND|COALESCE|COUNT|EXISTS)\b")
     for folder, _dirs, files in os.walk(root):
         for name in files:
-            if not name.endswith(".py") or name in ("dbapi.py", "db.py"):
+            if not name.endswith(".py") or name in ("dbapi.py", "db.py") or os.path.basename(folder) == "pg":  # written for PostgreSQL
                 continue
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 tree = ast.parse(f.read())
@@ -23957,7 +23957,7 @@ def test_dbapi_blank_values_keep_their_place():
         to_postgres("SELECT a FROM t ORDER BY a NULLS LAST")
 
 
-def test_dbapi_postgres_server_answers_like_sqlite(tmp_path, app):
+def test_dbapi_postgres_server_answers_like_sqlite():
     """57d-3e: with a test server (HMS_TEST_DATABASE_URL) PostgreSQL accepts every whole statement written in the code, and blank
     values and untyped values behave as in SQLite. Statements put together while the HIS runs: `pytest --sql-report`."""
     import ast
@@ -23967,11 +23967,11 @@ def test_dbapi_postgres_server_answers_like_sqlite(tmp_path, app):
     if not pg_check.url():
         pytest.skip("no PostgreSQL test server (HMS_TEST_DATABASE_URL)")
     root, bad, found = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hms"), [], 0
-    server = pg_check.Server(app.config["DATABASE"])
+    server = pg_check.Server()
     try:
         for folder, _dirs, files in os.walk(root):
             for name in files:
-                if not name.endswith(".py") or name in ("dbapi.py", "db.py"):
+                if not name.endswith(".py") or name in ("dbapi.py", "db.py") or os.path.basename(folder) == "pg":  # written for PostgreSQL
                     continue
                 with open(os.path.join(folder, name), encoding="utf-8") as f:
                     tree = ast.parse(f.read())
@@ -24158,3 +24158,244 @@ def test_dbapi_migration_repairs_the_draft_parts_table(app):
         db.commit()
         migrate()
         assert "batch_id" in {r["name"] for r in db.execute("PRAGMA table_info(asset_wo_parts)")}
+
+
+# ---------------------------------------------------------------- PostgreSQL schema (57d-2)
+
+@pytest.fixture(scope="module")
+def pg_server():
+    import pg_check
+    if not pg_check.url():
+        pytest.skip("no PostgreSQL test server (HMS_TEST_DATABASE_URL)")
+    server = pg_check.Server()
+    yield server
+    server.close()
+
+
+def pg_row(db, table, **values):
+    """Insert a row, filling what is required (parents too), and return its id."""
+    fks = {r[0]: r[1] for r in db.execute(
+        """SELECT a.attname, f.relname FROM pg_constraint k JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+           JOIN pg_class f ON f.oid = k.confrelid WHERE k.contype = 'f' AND k.conrelid = %s::regclass""", (table,))}
+    for name, kind in db.execute(
+            """SELECT attname, format_type(atttypid, NULL) FROM pg_attribute WHERE attrelid = %s::regclass AND attnum > 0
+               AND attnotnull AND NOT atthasdef AND attidentity = '' AND NOT attisdropped""", (table,)).fetchall():
+        if name not in values:
+            values[name] = pg_row(db, fks[name]) if name in fks else 1 if kind in ("bigint", "double precision") else f"x{os.urandom(4).hex()}"
+    return db.execute(f"INSERT INTO {table} ({', '.join(values)}) VALUES ({', '.join(['%s'] * len(values))}) RETURNING id",
+                      list(values.values())).fetchone()[0]
+
+
+def test_pg_schema_file_is_up_to_date(app):
+    """57d-2 rule 1: after a change of the schema run scripts/make_pg_schema.py."""
+    import importlib.util
+    from hms import pg
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location("make_pg_schema", os.path.join(root, "scripts", "make_pg_schema.py"))
+    make = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(make)
+    found, kept = make.structure(app.config["DATABASE"]), pg.load()
+    assert found == kept, "run scripts/make_pg_schema.py"
+    long = "x" * 70  # PostgreSQL would cut both to the same name
+    assert len(make.short(long + "a")) == 63 and make.short(long + "a") != make.short(long + "b")
+
+
+def test_pg_catalogue_matches_sqlite(app, pg_server):
+    """57d-2 rules 2, 3, 10: the server's own catalogue against SQLite's own description (the generator isn't asked)."""
+    import collections
+    import sqlite3
+    pg, lite = pg_server.db, sqlite3.connect(app.config["DATABASE"])
+    kinds = {"TEXT": "text", "INTEGER": "bigint", "REAL": "double precision"}
+    names = {r[0] for r in lite.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")}
+    schema = "current_schema()::regnamespace"
+    assert names == {r[0] for r in pg.execute(f"SELECT relname FROM pg_class WHERE relkind = 'r' AND relnamespace = {schema}")}
+    cols, defaults, fks, uniques, checks = {}, {}, collections.Counter(), collections.Counter(), {}
+    for t, c, kind, need, expr, identity, generated in pg.execute(
+            f"""SELECT c.relname, a.attname, format_type(a.atttypid, NULL), a.attnotnull, pg_get_expr(d.adbin, d.adrelid),
+                       a.attidentity, a.attgenerated FROM pg_class c JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0
+                LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum WHERE c.relkind = 'r' AND c.relnamespace = {schema}"""):
+        cols[t, c] = (kind, need, identity == "d", bool(generated))
+        if expr and not generated:
+            defaults[t, c] = expr
+    for t, to, action, mine, theirs in pg.execute(
+            f"""SELECT c.relname, f.relname, k.confdeltype,
+                       (SELECT array_agg(attname::text ORDER BY o) FROM unnest(k.conkey) WITH ORDINALITY u(n, o)
+                        JOIN pg_attribute ON attrelid = c.oid AND attnum = n),
+                       (SELECT array_agg(attname::text ORDER BY o) FROM unnest(k.confkey) WITH ORDINALITY u(n, o)
+                        JOIN pg_attribute ON attrelid = f.oid AND attnum = n)
+                FROM pg_constraint k JOIN pg_class c ON c.oid = k.conrelid JOIN pg_class f ON f.oid = k.confrelid
+                WHERE k.contype = 'f' AND k.connamespace = {schema}"""):
+        fks[t, to, {"a": "NO ACTION", "c": "CASCADE", "n": "SET NULL"}[action], tuple(mine), tuple(theirs)] += 1
+    for t, names_, partial in pg.execute(
+            f"""SELECT c.relname, (SELECT array_agg(a.attname::text ORDER BY o) FROM unnest(i.indkey::int2[]) WITH ORDINALITY u(n, o)
+                                   LEFT JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = n AND n > 0), i.indpred IS NOT NULL
+                FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE i.indisunique AND c.relnamespace = {schema}"""):
+        uniques[t, tuple(names_), partial] += 1
+    for t, n in pg.execute(f"SELECT conrelid::regclass::text, count(*) FROM pg_constraint WHERE contype = 'c' AND connamespace = {schema} GROUP BY 1"):
+        checks[t] = n
+    lite_cols, lite_fks, lite_uniques, blind = {}, collections.Counter(), collections.Counter(), 0
+    for t in names:
+        ddl = re.sub(r"--[^\n]*", "", lite.execute("SELECT sql FROM sqlite_master WHERE name = ?", (t,)).fetchone()[0])
+        assert len(re.findall(r"\bCHECK\b", ddl)) == checks.get(t, 0), t
+        for _n, c, kind, need, default, key, hidden in lite.execute(f"PRAGMA table_xinfo({t})"):
+            nocase = re.search(rf"(?m)^\s*{c}\s+TEXT[^\n]*COLLATE NOCASE", ddl) is not None
+            blind += nocase
+            kind = kind.replace("GENERATED ALWAYS", "").strip()
+            lite_cols[t, c] = ("citext" if nocase else kinds[kind], bool(need or key),
+                               bool(key) and re.search(rf"\b{c}\s+INTEGER PRIMARY KEY AUTOINCREMENT", ddl) is not None, bool(hidden))
+            assert (default is None or default.upper() == "NULL") == ((t, c) not in defaults), (t, c, default)
+            if (t, c) in defaults:
+                a, b = pg.execute(f"SELECT {defaults[t, c]}").fetchone()[0], lite.execute(f"SELECT {default}").fetchone()[0]
+                assert str(a) == str(b) or ("now" in default and len(str(a)) == len(str(b))), (t, c, a, b)
+        groups = collections.defaultdict(list)
+        for r in lite.execute(f"PRAGMA foreign_key_list({t})"):
+            groups[r[0], r[2], r[6]].append((r[1], r[3], r[4] or "id"))
+        for (_n, to, action), pairs in groups.items():
+            pairs.sort()
+            lite_fks[t, to, action, tuple(p[1] for p in pairs), tuple(p[2] for p in pairs)] += 1
+        for _n, index, unique, origin, partial in lite.execute(f"PRAGMA index_list({t})").fetchall():
+            if unique:
+                c = tuple(r[2] for r in lite.execute(f"PRAGMA index_info({index})"))
+                lite_uniques[t, (None,) if index == "uq_drug_items_barcode" else c, bool(partial)] += 1  # lower(barcode)
+        key = [r for r in lite.execute(f"PRAGMA table_info({t})") if r[5]]
+        if len(key) == 1 and key[0][2] == "INTEGER":  # SQLite keeps no index for these
+            lite_uniques[t, (key[0][1],), False] += 1
+    assert blind == 32 and cols == lite_cols and fks == lite_fks and uniques == lite_uniques
+    plain = {r[0] for r in lite.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
+    assert plain <= {r[0] for r in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
+    lite.close()
+
+
+def test_pg_functions_answer_like_sqlite(pg_server):
+    """57d-2 rules 6, 7: dates, rounding of amounts, and the hospital's clock."""
+    import random
+    import sqlite3
+    import sql_report
+    pg, lite = pg_server.db, sqlite3.connect(":memory:")
+    ask = lambda db, sql, args: db.execute(sql, args).fetchone()[0]
+    for text, shift in sql_report.DATE_CASES:
+        for mine, theirs in (("time_of", "datetime"), ("day_of", "date"), ("julian_day", "julianday")):
+            if shift is None:
+                a, b = ask(pg, f"SELECT {mine}(%s)", (text,)), ask(lite, f"SELECT {theirs}(?)", (text,))
+            else:
+                a, b = ask(pg, f"SELECT {mine}(time_shift(%s, %s))", (text, shift)), ask(lite, f"SELECT {theirs}(?, ?)", (text, shift))
+            assert a == b or (mine == "julian_day" and abs(a - b) < 1e-8), (text, shift, a, b)
+    for text in ("0000-01-01", "9999-12-31 23:59:59", "2026-1-1", "2026-12-23 24:00"):  # never an error
+        assert ask(pg, "SELECT time_shift(%s, '+1 day')", (text,)) is None
+    r = random.Random(57)
+    cases = sql_report.ROUND_CASES + [(k / 1000, 2) for k in range(5, 9000, 10)] + [
+        (r.choice((1, -1)) * round(r.uniform(0, 10 ** r.randint(0, 9)), r.randint(0, 6)), r.randint(0, 4)) for _ in range(3000)]
+    xs, ns = [None if x is None else float(x) for x, _n in cases], [n for _x, n in cases]
+    got = pg.execute("""SELECT round_to(x, n) FROM unnest(%s::double precision[], %s::int[]) WITH ORDINALITY t(x, n, o) ORDER BY o""",
+                     (xs, ns)).fetchall()
+    for x, n, (a,) in zip(xs, ns, got, strict=True):
+        assert a == ask(lite, "SELECT round(?, ?)", (x, n)), (x, n, a)
+    with pg.transaction():  # the statement's moment, not the transaction's
+        first = ask(pg, "SELECT now_local()", ())
+        pg.execute("SELECT pg_sleep(1.1)")
+        assert ask(pg, "SELECT now_local()", ()) > first
+    pg.execute("SET hms.time_zone = 'Asia/Tokyo'")
+    tokyo = ask(pg, "SELECT now_local()", ())
+    pg.execute("SET hms.time_zone = 'Asia/Riyadh'")
+    assert timedelta(hours=5, minutes=59) < datetime.fromisoformat(tokyo) - datetime.fromisoformat(ask(pg, "SELECT now_local()", ())) < timedelta(hours=6, minutes=1)
+    pg.execute("SET hms.time_zone = ''")
+    with pytest.raises(pg_server.error):
+        pg.execute("SELECT today_local()")
+    pg.execute("SET hms.time_zone = 'Asia/Riyadh'")
+
+
+def test_pg_tables_refuse_bad_data(pg_server):
+    """57d-2 rules 3–5, 8: duplicates in other capitals, partial unique indexes, checks, foreign keys, protected records."""
+    db, refused = pg_server.db, pg_server.integrity_error
+    pg_row(db, "drug_generics", name="Paracetamol")
+    with pytest.raises(refused):
+        pg_row(db, "drug_generics", name="PARACETAMOL")
+    item = pg_row(db, "drug_items", barcode="abC1")
+    with pytest.raises(refused):
+        pg_row(db, "drug_items", barcode="ABc1")
+    pg_row(db, "drug_items", barcode=None)
+    pg_row(db, "drug_items", barcode=None)
+    patient = pg_row(db, "patients", mrn="MRN-1")
+    first = pg_row(db, "patient_isolations", patient_id=patient, kind="Contact")
+    with pytest.raises(refused):  # one active isolation of a kind
+        pg_row(db, "patient_isolations", patient_id=patient, kind="Contact")
+    db.execute("UPDATE patient_isolations SET ended_at = now_local() WHERE id = %s", (first,))
+    pg_row(db, "patient_isolations", patient_id=patient, kind="Contact")
+    with pytest.raises(refused):  # one-row table
+        db.execute("INSERT INTO ot_tariff (id) VALUES (2)")
+    with pytest.raises(refused):
+        db.execute("UPDATE patient_isolations SET patient_id = 999999 WHERE id = %s", (first,))
+    with pytest.raises(refused):
+        db.execute("DELETE FROM patients WHERE id = %s", (patient,))
+    made = db.execute("SELECT created_at FROM patients WHERE id = %s", (patient,)).fetchone()[0]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d", made) and item
+    for table in ("audit_log", "einvoices"):
+        row = pg_row(db, table, **({} if table == "audit_log" else {"doc_type": "388", "kind": "Simplified"}))
+        for sql in (f"UPDATE {table} SET hash = 'changed' WHERE id = {row}", f"DELETE FROM {table} WHERE id = {row}", f"TRUNCATE {table} CASCADE"):
+            with pytest.raises(refused, match="cannot be"):
+                db.execute(sql)
+        assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 1
+
+
+def test_pg_upgrade_adds_what_is_missing():
+    """57d-2 rule 9: repeatable; adds tables, columns, indexes, constraints; replaces a changed CHECK; steps once; stops otherwise."""
+    import copy
+    import pg_check
+    from hms import pg
+    if not pg_check.url():
+        pytest.skip("no PostgreSQL test server (HMS_TEST_DATABASE_URL)")
+    full = pg.load()
+    keep = {"upgrade_steps", "audit_log", "einvoices"}
+    while True:  # these tables and whatever they point to
+        more = {re.search(r'REFERENCES "(\w+)"', d).group(1) for t in keep for n, d in full["tables"][t]["constraints"].items() if n[:3] == "fk_"}
+        if more <= keep:
+            break
+        keep |= more
+    new = {"tables": {t: full["tables"][t] for t in keep},
+           "indexes": {n: s for n, s in full["indexes"].items() if re.search(r' ON "(\w+)"', s).group(1) in keep}}
+    old = copy.deepcopy(new)
+    del old["tables"]["patients"]["columns"]["updated_at"], old["indexes"]["ix_patients_mrn_lower"]
+    column, check = next((t, n) for t in keep for n in old["tables"][t]["constraints"] if n.startswith("ck_"))
+    del old["tables"][column]["constraints"][check]
+    old["tables"][column]["constraints"]["ck_older_version"] = "CHECK (1 = 1)"
+    server = pg_check.Server(tables=False)
+    try:
+        up = lambda schema, steps=(): pg.upgrade(server.db, any_locale=True, schema=schema, steps=steps)
+        assert f"table {column}" in up(old, [("0001_first", "SELECT no_such_function()")])  # a new database needs no steps
+        done = up(new, [("0001_first", "SELECT no_such_function()"), ("0002_note", "UPDATE users SET full_name = full_name")])
+        assert set(done) == {"step 0002_note", "column patients.updated_at", "check ck_older_version removed",
+                             f"constraints {column}: {check}", "index ix_patients_mrn_lower"}
+        assert up(new, [("0002_note", "SELECT no_such_function()")]) == []
+        other = copy.deepcopy(new)
+        other["tables"]["patients"]["columns"]["updated_at"]["type"] = "bigint"
+        other["tables"]["patients"]["columns"]["brand_new"] = {"type": "text"}
+        with pytest.raises(RuntimeError, match="patients.updated_at"):
+            up(other)
+        assert "brand_new" not in pg._present(server.db)[0]["patients"]  # all or nothing
+        up(other, [("0003_type", "ALTER TABLE patients ALTER updated_at TYPE bigint USING NULL")])
+        for t in keep:
+            server.db.execute(f"DROP TABLE {t} CASCADE")
+        server.db.execute("CREATE TABLE something_else (id int)")
+        with pytest.raises(RuntimeError, match="empty database"):
+            up(new)
+    finally:
+        server.close()
+
+
+def test_pg_database_sorts_like_sqlite(pg_server):
+    """57d-2 rule 4: a database with other sorting rules is refused; the right one sorts and matches like SQLite."""
+    import sqlite3
+    from hms import pg
+    db = pg_server.db
+    words = ["Zebra", "apple", "Éclair", "éclair", "أحمد", "سارة", "ahmad", "_x", "10", "9", "Apple", "-a", "a b", "ab", "A-b"]
+    lite = sqlite3.connect(":memory:")
+    lite.execute("CREATE TABLE w (x TEXT)")
+    lite.executemany("INSERT INTO w VALUES (?)", [(w,) for w in words])
+    want = [r[0] for r in lite.execute("SELECT x FROM w ORDER BY x")]
+    assert db.execute('SELECT array_agg(x ORDER BY x COLLATE "pg_c_utf8") FROM unnest(%s::text[]) x', (words,)).fetchone()[0] == want
+    if pg.locale_problem(db):
+        with pytest.raises(RuntimeError, match="sorts text differently"):
+            pg.upgrade(db)
+        return
+    assert db.execute("SELECT array_agg(x ORDER BY x) FROM unnest(%s::text[]) x", (words,)).fetchone()[0] == want
+    assert pg.upgrade(db) == []
