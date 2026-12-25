@@ -96,6 +96,12 @@ class Savepoints:
         self._in_order(ROW_LOCKS.get(table, "document"), (table, rid))
         return self._hold_row(_name(table), rid)
 
+    def must_hold(self, kind, key):
+        """Where shared things are changed: in the tests, a marked view that forgot to hold them fails here (57d-4b)."""
+        table, key = key if isinstance(key, tuple) else ("", key)
+        if CHECK_LOCK_ORDER and self.parallel and (LOCK_ORDER.index(kind), (table, isinstance(key, str), key)) not in self._held:
+            raise RuntimeError(f"{kind} {table} {key} is changed by a view that saves in parallel without holding it")
+
     def series_taken(self, key):
         """`numbering.take` holds the series' row by its UPDATE; this only tells the order check. Nothing else is locked after a number."""
         self._in_order("series", key)

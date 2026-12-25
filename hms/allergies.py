@@ -15,6 +15,7 @@ from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from .errors import json_endpoint
 from .db import audit, get_db
+from .holds import saves_for
 from .modules import ORDER_LOOKUP_MENUS, requires
 
 bp = Blueprint("allergies", __name__, url_prefix="/emr/allergies")
@@ -215,6 +216,7 @@ def save_nka(db, pid, clear=False):
 
 
 @bp.route("/patient/<int:pid>", methods=("POST",))
+@saves_for("patient")
 @requires("emr_patients", "consult")
 def add(pid):
     """Record an allergy with its reactions; for an allergen already on the list, add the new reactions to it."""
@@ -230,6 +232,7 @@ def add(pid):
 
 
 @bp.route("/patient/<int:pid>/nka", methods=("POST",))
+@saves_for("patient")
 @requires("emr_patients", "consult")
 def set_nka(pid):
     """Record "no known allergies" (asked, none found), or clear it."""
@@ -244,6 +247,7 @@ def set_nka(pid):
 
 
 @bp.route("/<int:aid>/reactions", methods=("POST",))
+@saves_for("allergy")
 @requires("emr_patients", "consult")
 def add_reaction(aid):
     a = get_allergy(aid)
@@ -266,6 +270,7 @@ def add_reaction(aid):
 
 
 @bp.route("/reaction/<int:rid>/remove", methods=("POST",))
+@saves_for("reaction")
 @requires("emr_patients", "consult")
 def remove_reaction(rid):
     db = get_db()
@@ -293,6 +298,7 @@ def remove_reaction(rid):
 
 
 @bp.route("/<int:aid>/close", methods=("POST",))
+@saves_for("allergy")
 @requires("emr_patients", "consult")
 def close(aid):
     a = get_allergy(aid)

@@ -8,6 +8,7 @@ from .db import audit, get_db
 from .diagnostics import (ORDER_SQL, authorise_list, ref_range, authorise_result, billed_orders, draft_result, get_order, next_no,
                           read_values, result_parts, save_values, search_clause, settings, signatures, level_name,
                           submit)
+from .holds import saves_for
 from .modules import require, requires
 
 bp = Blueprint("lab", __name__, url_prefix="/lab")
@@ -84,6 +85,7 @@ def collect_orders(db, rows, user_id):
 # ---------------- sample collection ----------------
 
 @bp.route("/collection", methods=("GET", "POST"))
+@saves_for("order", ids=lambda: request.form.getlist("order_id", type=int))
 @requires("lab_collection", "view")
 def collection():
     db = get_db()
@@ -393,6 +395,7 @@ def results():
 
 
 @bp.route("/result/<int:oid>", methods=("GET", "POST"))
+@saves_for("order")
 @requires("lab_results", "view")
 def entry(oid):
     db = get_db()
@@ -477,6 +480,7 @@ def authorise():
 
 
 @bp.route("/authorise/<int:rid>", methods=("GET", "POST"), endpoint="authorise_result")
+@saves_for("result")
 @requires("lab_authorise", "view")
 def authorise_result_view(rid):
     return authorise_result(LAB, rid)

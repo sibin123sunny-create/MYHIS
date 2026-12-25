@@ -31693,6 +31693,7 @@
   "uq_nurse_assignments_open": "CREATE UNIQUE INDEX \"uq_nurse_assignments_open\" ON \"nurse_assignments\" (admission_id) WHERE ended_at IS NULL",
   "uq_nursing_shift_notes": "CREATE UNIQUE INDEX \"uq_nursing_shift_notes\" ON \"nursing_shift_notes\" (admission_id, shift_date, shift, written_by) WHERE deleted = 0",
   "uq_patient_isolations_active": "CREATE UNIQUE INDEX \"uq_patient_isolations_active\" ON \"patient_isolations\" (patient_id, kind) WHERE ended_at IS NULL",
+  "uq_payments_receipt": "CREATE UNIQUE INDEX \"uq_payments_receipt\" ON \"payments\" (receipt_no) WHERE receipt_no IS NOT NULL",
   "uq_price_list_item": "CREATE UNIQUE INDEX \"uq_price_list_item\" ON \"price_list_items\" (list_id, item_id) WHERE item_id IS NOT NULL",
   "uq_price_list_service": "CREATE UNIQUE INDEX \"uq_price_list_service\" ON \"price_list_items\" (list_id, service_id) WHERE service_id IS NOT NULL",
   "uq_transfer_requests_open": "CREATE UNIQUE INDEX \"uq_transfer_requests_open\" ON \"transfer_requests\" (admission_id) WHERE status = 'Requested'",

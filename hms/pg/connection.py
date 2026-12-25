@@ -15,6 +15,7 @@ from psycopg.pq import Format, TransactionStatus
 
 from .. import dbapi
 
+UNSHARED = {"user_sessions", "login_attempts"}  # one row per sign-in: written before a view starts
 WRITER_LOCK = 5701     # advisory lock, the gate: alone by default, as SQLite; views marked `parallel_save` share it (57d-4)
 CHAIN_LOCK = 5702      # held only while the audit rows are written, at the very end of a save
 CLOCK_SECONDS = 10     # the server's clock may differ this much from this computer's
@@ -248,6 +249,8 @@ class Connection(dbapi.Savepoints):
 
     def execute(self, sql, params=()):
         text, writes, table = _plan(sql)
+        if writes and dbapi.CHECK_LOCK_ORDER and self.parallel and not self._held and table not in UNSHARED and "SAVEPOINT" not in text:
+            raise RuntimeError(f"a view that saves in parallel holds nothing (any more, after a commit): {text[:80]}")
         if writes and not self.in_transaction:
             self.begin_write()
         if table and table in self._tables_with_id():

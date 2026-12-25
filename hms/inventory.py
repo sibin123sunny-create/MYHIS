@@ -16,6 +16,7 @@ from flask import g
 
 from .db import finite_float
 from .diagnostics import next_no
+from .errors import RuleError
 
 ITEM_TYPES = ["Medicine", "Consumable", "Surgical", "Implant", "Lab reagent", "Blood bag", "Instrument",
               "CSSD consumable", "General"]
@@ -196,6 +197,7 @@ def last_rate(db, item_id, vendor_id=None):
 # ---------------- stock ----------------
 
 def log_move(db, store_id, item_id, batch_id, qty, kind, ref_no=None, ref_id=None, note=None):
+    db.must_hold("stock", f"{store_id} {item_id}")
     db.execute("""INSERT INTO stock_moves (store_id, item_id, batch_id, qty, kind, ref_no, ref_id, note, user_id)
                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                (store_id, item_id, batch_id, qty, kind, ref_no, ref_id, note, uid()))
@@ -230,7 +232,8 @@ def stock_out(db, batch_id, qty, kind, ref_no=None, ref_id=None, note=None):
     b = db.execute("SELECT * FROM stock_batches WHERE id = ?", (batch_id,)).fetchone()
     if b is None or b["qty"] + 1e-9 < qty:
         return False
-    db.execute("UPDATE stock_batches SET qty = qty - ? WHERE id = ?", (qty, batch_id))
+    if not db.execute("UPDATE stock_batches SET qty = qty - ? WHERE id = ? AND qty + 0.000000001 >= ?", (qty, batch_id, qty)).rowcount:
+        return False
     log_move(db, b["store_id"], b["item_id"], batch_id, -qty, kind, ref_no, ref_id, note)
     return b
 
@@ -272,7 +275,8 @@ def issue_fefo(db, store_id, item_id, qty, kind, ref_no=None, ref_id=None, note=
     if picks is None:
         return None
     for b, take in picks:
-        stock_out(db, b["id"], take, kind, ref_no, ref_id, note)
+        if not stock_out(db, b["id"], take, kind, ref_no, ref_id, note):  # changed since it was picked: never half an issue
+            raise RuleError("The stock of an item has just changed. Nothing was saved: check the quantities and try again.")
     return [(b["id"], take) for b, take in picks]
 
 

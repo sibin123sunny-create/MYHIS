@@ -815,6 +815,10 @@ def migrate():
                 db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
         for table, cols in EXTRA_INDEXES:
             db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
+        if db.execute("SELECT 1 FROM payments WHERE receipt_no IS NOT NULL GROUP BY receipt_no HAVING COUNT(*) > 1").fetchone():
+            click.echo("Payments: some receipt numbers exist twice, so the database can't refuse a double one (index left out).", err=True)
+        else:
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_receipt ON payments(receipt_no) WHERE receipt_no IS NOT NULL")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
                    "WHERE barcode IS NOT NULL")
     # Back-fill users created before user types and modules existed.

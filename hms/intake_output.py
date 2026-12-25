@@ -14,6 +14,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .db import audit, get_db
 from .errors import RuleError
 from .fields import lookups
+from .holds import saves_for
 from .modules import requires
 
 bp = Blueprint("io", __name__, url_prefix="/nursing/io")
@@ -134,6 +135,7 @@ def patient(aid):
 
 
 @bp.route("/<int:aid>/record", methods=("POST",))
+@saves_for("admission")
 @requires("nursing_io", "create")
 def record(aid):
     from .ipd import CURRENT, get_admission

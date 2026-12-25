@@ -25355,7 +25355,15 @@ def test_nphies_eligibility_without_an_answer_is_not_ineligible(client, app, mon
 
 # ---------------------------------------------------------------- 57d-4b: real screens saving at the same moment (PostgreSQL)
 
-PARALLEL = {"patients.create", "encounters.create", "appointments.create", "appointments.reschedule"}
+PARALLEL = {
+    "patients.create", "encounters.create", "appointments.create", "appointments.reschedule",
+    "nursing.record", "nursing.call_token", "nursing.add_allergy", "nursing.set_nka", "nursing.save_intake", "nursing.execute_orders",
+    "nursing.arrived", "mar.record", "mar.scan_check", "io.record",
+    "emr.call_token", "emr.save_notes", "emr.complete", "emr.add_medication", "emr.stop_medication", "emr.delete_medication",
+    "orders.place", "orders.cancel", "allergies.add", "allergies.set_nka", "allergies.add_reaction", "allergies.remove_reaction",
+    "allergies.close", "pharmacy.dispense", "pharmacy.pay", "pharmacy.discount", "ippharmacy.dispense", "ippharmacy.issue",
+    "ippharmacy.return_line", "ippharmacy.pay", "ippharmacy.discount",
+    "lab.collection", "lab.entry", "lab.authorise_result", "billing.new", "billing.pay", "billing.discount"}
 
 
 def test_parallel_views_are_the_listed_ones(app):
@@ -25511,3 +25519,128 @@ def test_parallel_bookings(app, race):
         (appt, doctor), visits = in_db(app, "SELECT status, doctor_id FROM appointments WHERE id = ?", (aid,))[0], \
             in_db(app, "SELECT doctor_id FROM encounters WHERE appointment_id = ?", (aid,))
         assert (appt == "Checked-in") == bool(visits) and all(v[0] == doctor for v in visits) if locks else (appt, bool(visits)) == ("Scheduled", True)
+
+
+def test_parallel_payments(client, app, race):
+    """Rule 15: the full balance taken at two desks at once is taken once."""
+    login(client)
+    for appt, locks, taken in ((1, True, 1), (2, False, 2)):
+        bill = bill_of(app, enc_id(check_in(client, appt)))
+        pay = poster(f"/billing/{bill['id']}/pay", {"amount": str(bill["net"]), "mode": "Cash"}, f"/billing/{bill['id']}")
+        race("hms.cashier.collect_problem", pay, pay, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM payments WHERE bill_id = ?", (bill["id"],)) == [(taken,)]
+
+
+def test_parallel_orders_and_samples(client, app, race):
+    """Rule 17: a service is ordered once per visit and a test's sample is collected once."""
+    login(client)
+    for appt, locks, times in ((1, True, 1), (2, False, 2)):
+        eid = enc_id(check_in(client, appt))
+        pid = in_db(app, "SELECT patient_id FROM encounters WHERE id = ?", (eid,))[0][0]
+        sid = in_db(app, "SELECT id FROM services WHERE code = 'L001'")[0][0]
+        order = poster(f"/emr/orders/encounter/{eid}", {"svc_id": [sid], "svc_qty": ["1"], "svc_priority": ["Routine"], "svc_note": [""]},
+                       f"/emr/patient/{pid}?eid={eid}&tab=orders")
+        race("hms.orders.next_order_no", order, order, locks=locks)
+        oids = [r[0] for r in in_db(app, "SELECT id FROM service_orders WHERE encounter_id = ? ORDER BY id", (eid,))]
+        assert len(oids) == times
+        client.post("/billing/new", data={"_csrf": token(client, f"/billing/new?pid={pid}"), "pid": pid, "order_id": oids[:1]})
+        collect = poster("/lab/collection", {"order_id": oids[:1]})
+        race("hms.lab.collect_orders", collect, collect, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM lab_samples WHERE encounter_id = ?", (eid,)) == [(times,)]
+
+
+def test_parallel_vital_signs_keep_one_open_alert(client, app, race):
+    """Two sets that both call the doctor, saved together: the later one supersedes the earlier one."""
+    login(client)
+    in_db(app, "UPDATE patients SET date_of_birth = '1980-05-01'", save=True)
+    for appt, locks, waiting in ((1, True, 1), (2, False, 2)):
+        eid = enc_id(check_in(client, appt))
+        ill = lambda c: ews_post_set(c, eid, **{**EWS_NORMAL, "resp_rate": "26", "spo2": "91", "oxygen": "Oxygen", "pulse": "115"})
+        race("hms.ews.audit", ill, ill, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM ews_alerts WHERE encounter_id = ? AND status = 'Open'", (eid,)) == [(waiting,)]
+
+
+def test_parallel_dose_is_recorded_once(client, app, race):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    y = date.today() - timedelta(days=1)
+    mid = in_db(app, """INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, created_at)
+                        VALUES (?, ?, 'Test tablet', '1 tab', 'Oral', 'TDS (three times daily)', ?)""",
+                (pid, ipe, f"{date.today() - timedelta(days=2)} 07:00:00"), save=True)
+    give = poster(f"/nursing/mar/{a['id']}/record", {"medication_id": mid, "scheduled_at": f"{y} 08:00:00", "status": "Given", "given_time": "08:10"},
+                  f"/nursing/mar/{a['id']}")
+    _a, b = race("hms.mar.dispensed_items_map", give, give)
+    assert b.status_code == 302 and in_db(app, "SELECT COUNT(*) FROM med_administrations WHERE medication_id = ?", (mid,)) == [(1,)]
+
+
+def test_parallel_dispensing_never_oversells(client, app, race):
+    """Rule 13: two patients want the last tablets. The lock tells the second one; without it the batch itself refuses."""
+    login(client)
+    st, _tx, dolo = inv_ids(app)
+    store = st["Inpatient Pharmacy Store"]
+    client.get("/pharmacy/ip/")
+    for n, locks in ((1, True), (2, False)):
+        in_db(app, "UPDATE stock_batches SET qty = 0 WHERE item_id = ?", (dolo,), save=True)
+        batch = in_db(app, "INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, sale_price) "
+                           "VALUES (?, ?, ?, '2035-01-31', 10, 0.5, 2)", (store, dolo, f"P{n}"), save=True)
+        take = lambda pid: poster(f"/pharmacy/ip/patient/{pid}", {"item_id": [dolo], "qty": ["8"]})
+        _a, b = race("hms.inventory.stock_out", take(1), take(2), locks=locks)
+        assert in_db(app, "SELECT qty FROM stock_batches WHERE id = ?", (batch,)) == [(2,)]
+        assert in_db(app, "SELECT SUM(qty) FROM dispense_batches WHERE batch_id = ?", (batch,)) == [(8,)]
+        if locks:
+            assert "only 2 in" in b.get_data(as_text=True)
+
+
+def test_parallel_patients_do_not_wait_for_each_other(client, app, race):
+    """Rule 25: a payment for one patient is finished while another patient's is still open."""
+    import threading
+    login(client)
+    bills = [bill_of(app, enc_id(check_in(client, n))) for n in (1, 2)]
+    from hms import cashier
+    both, usual = threading.Barrier(2), cashier.collect_problem
+
+    def together(db):
+        both.wait(10)  # breaks unless both saves are open at once
+        return usual(db)
+    cashier.collect_problem = together
+    try:
+        race("hms.holds.hold_stock", *[poster(f"/billing/{b['id']}/pay", {"amount": str(b["net"]), "mode": "Cash"}, f"/billing/{b['id']}") for b in bills])
+    finally:
+        cashier.collect_problem = usual
+    assert in_db(app, "SELECT COUNT(*) FROM payments WHERE bill_id IN (?, ?)", (bills[0]["id"], bills[1]["id"])) == [(2,)]
+
+
+def test_parallel_checks_catch_a_forgotten_lock(app):
+    """Rules 13, 14, 19: a marked view that changes a bill, an order, a medicine or stock it doesn't hold fails in the tests."""
+    from hms import inventory
+    from hms.billing import recalc
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("INSERT INTO bills (bill_no, patient_id) VALUES ('T1', 1)").lastrowid
+        db.commit()
+        db.parallel = True
+        try:
+            for change in (lambda: recalc(db, bid), lambda: inventory.log_move(db, 1, 1, 1, 1, "Dispense")):
+                with pytest.raises(RuntimeError, match="without holding it"):
+                    change()
+            db.lock_row("patients", 1)
+            recalc(db, bid)
+            db.commit()
+            with pytest.raises(RuntimeError, match="without holding it"):  # the commit let go of the patient
+                recalc(db, bid)
+        finally:
+            db.rollback()
+            db.parallel = False
+
+
+def test_receipt_number_is_unique(app):
+    """Rule 12: the database is the last guard."""
+    from hms import dbapi
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("INSERT INTO bills (bill_no, patient_id) VALUES ('T1', 1)").lastrowid
+        new = "INSERT INTO payments (bill_id, amount, mode, receipt_no) VALUES (?, 1, 'Cash', 'RCT-X')"
+        db.execute(new, (bid,))
+        with pytest.raises(dbapi.IntegrityError):
+            with db.savepoint():
+                db.execute(new, (bid,))

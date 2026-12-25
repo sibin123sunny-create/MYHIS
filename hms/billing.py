@@ -20,6 +20,7 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from .db import audit, get_db
 from . import price_lists
 from .diagnostics import next_no, started_message, started_services
+from .holds import saves_for
 from .modules import requires
 
 bp = Blueprint("billing", __name__, url_prefix="/billing")
@@ -67,6 +68,7 @@ def consultation_code(db, e):
 def recalc(db, bid):
     """Totals and status from the bill's items and payments."""
     b = db.execute("SELECT * FROM bills WHERE id = ?", (bid,)).fetchone()
+    db.must_hold("patient", ("patients", b["patient_id"]))
     gross = db.execute("SELECT COALESCE(SUM(amount), 0) FROM bill_items WHERE bill_id = ?", (bid,)).fetchone()[0]
     paid = db.execute("SELECT COALESCE(SUM(amount), 0) FROM payments WHERE bill_id = ?", (bid,)).fetchone()[0]
     net = max(round(gross - b["discount"], 2), 0)
@@ -283,6 +285,7 @@ def unbilled_orders(db, pid):
 
 
 @bp.route("/new", methods=("GET", "POST"))
+@saves_for("patient", ids=lambda: [request.values.get("pid", type=int)])
 @requires("billing", "create")
 def new():
     """New invoice for ordered services: pick the patient, tick the unbilled services, save.
@@ -485,12 +488,14 @@ def print_page(b):
 
 
 @bp.route("/<int:bid>/pay", methods=("POST",))
+@saves_for("bill")
 @requires("billing", "edit")
 def pay(bid):
     return pay_bill(get_bill(bid), url_for("billing.view", bid=bid))
 
 
 @bp.route("/<int:bid>/discount", methods=("POST",))
+@saves_for("bill")
 @requires("billing", "edit")
 def discount(bid):
     return discount_bill(get_bill(bid), url_for("billing.view", bid=bid))

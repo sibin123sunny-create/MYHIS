@@ -17,6 +17,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .auth import safe_path
 from .db import audit, get_db
+from .holds import saves_for
 from .modules import requires
 
 bp = Blueprint("nursing", __name__, url_prefix="/nursing")
@@ -399,6 +400,7 @@ def index():
 
 
 @bp.route("/encounter/<int:eid>", methods=("GET", "POST"))
+@saves_for("visit")
 @requires("nursing_triage", "view")
 def record(eid):
     from .encounters import get_encounter
@@ -477,6 +479,7 @@ def marital_options():
 
 
 @bp.route("/encounter/<int:eid>/call", methods=("POST",))
+@saves_for("visit")
 @requires("nursing_triage", "create")
 def call_token(eid):
     """A nurse calls the patient to the doctor, without needing the EMR consult privilege."""
@@ -493,6 +496,7 @@ def call_token(eid):
 
 
 @bp.route("/encounter/<int:eid>/allergy", methods=("POST",))
+@saves_for("visit")
 @requires("nursing_triage", "create")
 def add_allergy(eid):
     """Record an allergy from the nursing intake, using the EMR allergy engine."""
@@ -512,6 +516,7 @@ def add_allergy(eid):
 
 
 @bp.route("/encounter/<int:eid>/nka", methods=("POST",))
+@saves_for("visit")
 @requires("nursing_triage", "create")
 def set_nka(eid):
     """Record or clear “no known allergies” from the nursing intake."""
@@ -530,6 +535,7 @@ def set_nka(eid):
 
 
 @bp.route("/encounter/<int:eid>/intake", methods=("POST",))
+@saves_for("visit")
 @requires("nursing_triage", "create")
 def save_intake(eid):
     """Save (or update) the visit's structured personal and social history."""
@@ -575,6 +581,7 @@ def save_intake(eid):
 
 
 @bp.route("/admission/<int:aid>/arrived", methods=("POST",))
+@saves_for("admission")
 @requires("nursing_triage", "create")
 def arrived(aid):
     from .ipd import mark_arrived
@@ -582,6 +589,7 @@ def arrived(aid):
 
 
 @bp.route("/admission/<int:aid>/orders", methods=("POST",))
+@saves_for("admission")
 @requires("nursing_triage", "create")
 def execute_orders(aid):
     from .ipd import execute_admission_orders
