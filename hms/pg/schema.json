@@ -31705,6 +31705,16 @@
   "ux_ivf_couples_female": "CREATE UNIQUE INDEX \"ux_ivf_couples_female\" ON \"ivf_couples\" (female_id) WHERE status = 'Active'",
   "ux_ivf_couples_male": "CREATE UNIQUE INDEX \"ux_ivf_couples_male\" ON \"ivf_couples\" (male_id) WHERE status = 'Active'",
   "ix_patients_mrn_lower": "CREATE INDEX \"ix_patients_mrn_lower\" ON \"patients\" (lower(mrn))",
-  "ix_lab_samples_sample_no_lower": "CREATE INDEX \"ix_lab_samples_sample_no_lower\" ON \"lab_samples\" (lower(sample_no))"
+  "ix_lab_samples_sample_no_lower": "CREATE INDEX \"ix_lab_samples_sample_no_lower\" ON \"lab_samples\" (lower(sample_no))",
+  "ix_encounters_day": "CREATE INDEX \"ix_encounters_day\" ON \"encounters\" (day_of(encounter_at))",
+  "ix_bills_day": "CREATE INDEX \"ix_bills_day\" ON \"bills\" (day_of(bill_at))",
+  "ix_payments_day": "CREATE INDEX \"ix_payments_day\" ON \"payments\" (day_of(paid_at))",
+  "ix_diag_results_day": "CREATE INDEX \"ix_diag_results_day\" ON \"diag_results\" (day_of(authorised_at))",
+  "ix_lab_samples_day": "CREATE INDEX \"ix_lab_samples_day\" ON \"lab_samples\" (day_of(collected_at))",
+  "ix_stock_moves_day": "CREATE INDEX \"ix_stock_moves_day\" ON \"stock_moves\" (day_of(at))",
+  "ix_service_orders_day": "CREATE INDEX \"ix_service_orders_day\" ON \"service_orders\" (day_of(ordered_at))",
+  "ix_audit_log_day": "CREATE INDEX \"ix_audit_log_day\" ON \"audit_log\" (day_of(at))",
+  "ix_service_orders_work": "CREATE INDEX \"ix_service_orders_work\" ON \"service_orders\" (work_status, status)",
+  "ix_encounters_type": "CREATE INDEX \"ix_encounters_type\" ON \"encounters\" (encounter_type, status)"
  }
 }

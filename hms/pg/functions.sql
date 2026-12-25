@@ -25,8 +25,11 @@ END $$;
 CREATE OR REPLACE FUNCTION time_of(t text) RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     RETURN moment_text(moment_of(t));
 
+-- A well-formed stored text is its own day: the slow way took 7-10 s for the 200,000 visits of one year (57d-4c). The lists that ask
+-- for one day also have an index on it (scripts/make_pg_schema.py, DAYS).
 CREATE OR REPLACE FUNCTION day_of(t text) RETURNS text LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
-    RETURN substr(moment_text(moment_of(t)), 1, 10);
+    RETURN CASE WHEN t ~ '^(?!0000)[0-9]{4}-((0[1-9]|1[0-2])-(0[1-9]|1[0-9]|2[0-8])|(0[13-9]|1[0-2])-(29|30)|(0[13578]|1[02])-31)([ T]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9])?)?$'
+                THEN substr(t, 1, 10) ELSE substr(moment_text(moment_of(t)), 1, 10) END;
 
 CREATE OR REPLACE FUNCTION julian_day(t text) RETURNS double precision LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
     RETURN extract(epoch FROM moment_of(t) - timestamp '2000-01-01')::double precision / 86400 + 2451544.5;

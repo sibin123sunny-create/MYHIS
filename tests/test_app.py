@@ -25648,3 +25648,24 @@ def test_receipt_number_is_unique(app):
         with pytest.raises(dbapi.IntegrityError):
             with db.savepoint():
                 db.execute(new, (bid,))
+
+
+def test_57d4c_day_lists_use_their_index(app):
+    """Rule 21: without these indexes a list of one day read a whole year of visits (7-10 seconds)."""
+    if not os.environ.get("HMS_DATABASE_URL"):
+        pytest.skip("indexes of the PostgreSQL schema")
+    from scripts.make_pg_schema import DAYS
+    with app.app_context():
+        db = get_db()
+        db.raw.execute("SET enable_seqscan = off")
+        try:
+            for table, column in DAYS.items():
+                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")))
+                assert f"ix_{table}_day" in plan, plan
+        finally:
+            db.raw.execute("RESET enable_seqscan")
+
+
+def dbapi_text(sql):
+    from hms import dbapi
+    return dbapi.to_postgres(sql)
