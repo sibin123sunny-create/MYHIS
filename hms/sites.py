@@ -49,6 +49,8 @@ def apply(db):
     if len(ids) == 1:
         return db.see(ids[0], ids)
     g.several_facilities = True
+    if _public(db):
+        return
     row = _working(db)
     g.facility = dict(row) if row else None
     if row:
@@ -91,6 +93,32 @@ def one_facility(db, f):
 def here():
     """The facility of this request; None with one facility, in jobs and commands."""
     return g.facility["id"] if g.get("several_facilities") and g.get("facility") else None
+
+
+def _public(db):
+    """Rule 10: a page without a signed-in user works for the facility of its record: the donor link's, the monitored patient's, or in
+    the patient portal the visit, bill or booking. True when this request is such a page."""
+    kind = request.endpoint if request.endpoint in ("bbeq.fill", "icub.feed") else request.blueprint
+    if kind not in ("bbeq.fill", "icub.feed", "portal", "portalx", "portalpd") or (request.blueprint.startswith("portal") and "portal" not in session):
+        return False
+    whole_group(db)
+    seen = all_ids(db)
+    if kind == "bbeq.fill":
+        r = db.execute("SELECT facility_id FROM bb_questionnaire_links WHERE token = ?", (request.view_args["token"],)).fetchone()
+        seen = [r[0]] if r else []
+    elif kind == "icub.feed":
+        r = db.execute("""SELECT i.facility_id FROM icu_episodes i JOIN patients p ON p.id = i.patient_id WHERE p.mrn = ? AND i.status = 'Active'
+                          ORDER BY i.id DESC LIMIT 1""", (str((request.get_json(silent=True) or {}).get("mrn") or ""),)).fetchone()
+        seen = [r[0]] if r else []
+    else:  # the patient reads the own record of every facility; portal.py asks for the patient in each query
+        from .portal import place
+        r = place(db)
+        if request.endpoint == "portal.book" and r:
+            seen = [r[0]]  # free times and rules of that hospital only
+    row = db.execute("SELECT id, code, name, name_ar FROM facilities WHERE id = ?", (r[0],)).fetchone() if r else None
+    g.facility = dict(row) if row else None
+    db.see(r[0] if r else None, seen)
+    return True
 
 
 def _working(db):
@@ -325,6 +353,20 @@ def register(app):
             why = wrong_page()
             if why:
                 abort(409, why)
+
+    @app.context_processor
+    def names():
+        def facility_name(fid):
+            """Shown to patients beside a visit or bill; empty while there is one facility."""
+            if not g.get("several_facilities") or not fid:
+                return ""
+            if "_facility_names" not in g:
+                from .db import get_db
+                g._facility_names = {f["id"]: f for f in get_db().execute("SELECT id, name, name_ar FROM facilities").fetchall()}
+            f = g._facility_names.get(fid)
+            from .i18n import lang
+            return (lang() == "ar" and f["name_ar"] or f["name"]) if f else ""
+        return {"facility_name": facility_name}
 
     @app.context_processor
     def inject():

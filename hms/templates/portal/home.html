@@ -9,7 +9,7 @@
   <a class="stat" href="{{ url_for('portal.bills') }}"><div class="n">{{ '%.2f'|format(due) }}</div><div class="l">{{ tr("Amount due") }}</div></a>
 </div>
 <section class="card"><h2>{{ tr("Next appointments") }}</h2>
-{% for a in nxt %}<p>{{ a.appt_date|nice_date }} {{ a.appt_time }} – {{ a.doctor_name }}{% if a.telemedicine %} ({{ tr("Telemedicine") }}){% endif %}</p>
+{% for a in nxt %}<p>{{ a.appt_date|nice_date }} {{ a.appt_time }} – {{ a.doctor_name }}{% if facility_name(a.facility_id) %} · {{ facility_name(a.facility_id) }}{% endif %}{% if a.telemedicine %} ({{ tr("Telemedicine") }}){% endif %}</p>
 {% else %}<p class="muted">{{ tr("No upcoming appointments.") }}</p>{% endfor %}
 <a class="btn primary" href="{{ url_for('portal.book') }}">{{ tr("Book an appointment") }}</a></section>
 {% endblock %}

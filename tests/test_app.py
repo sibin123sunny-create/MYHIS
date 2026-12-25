@@ -26310,3 +26310,45 @@ def test_facilities_jobs_and_downtime(client, app, two_sites, tmp_path):
             jobs.run_job(get_db(), key, "test")
         runs = [tuple(x) for x in get_db().execute("SELECT job_key, ok, message FROM job_runs")]
         assert len(runs) >= 2 and all(ok for _k, ok, _m in runs), runs
+
+
+def test_facilities_public_pages(client, app, two_sites):
+    """E2 rule 10: portal, donor link and monitor feed work for the facility of their record."""
+    app.config["ICU_DEVICE_KEYS"] = ["monitor-key-0123456789abcdef"]
+    marks = lambda sql, *p: in_db(app, sql, p)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE mrn = '10000001'").fetchone()[0]
+        doc = db.execute("SELECT id FROM doctors WHERE active = 1 ORDER BY id LIMIT 1").fetchone()[0]
+        day = (date.today() + timedelta(days=9)).isoformat()
+        for f, at in ((1, "09:00"), (two_sites, "10:00")):
+            db.execute("INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, facility_id) VALUES (?, ?, ?, ?, ?)", (pid, doc, day, at, f))
+        don = db.execute("INSERT INTO bb_donors (donor_no, id_type, id_number, full_name, date_of_birth, gender, phone, facility_id) VALUES ('BBDX', 'Iqama', '2000000006', 'Dona', '1990-01-01', 'Male', '0500000000', ?)", (two_sites,)).lastrowid
+        dn = db.execute("INSERT INTO bb_donations (donation_no, donor_id, isbt_product_id, facility_id) VALUES ('BDNX', ?, (SELECT MIN(id) FROM bb_isbt_products), ?)", (don, two_sites)).lastrowid
+        db.execute("INSERT INTO bb_questionnaire_links (donation_id, token, expires_at, facility_id) VALUES (?, 'tok-bravo-1', ?, ?)", (dn, f"{day} 10:00:00", two_sites))
+        db.commit()
+    p = _portal_open(app)
+    page = p.get("/portal/appointments").get_data(as_text=True)  # the patient sees both hospitals, by name
+    assert "Bravo Hospital" in page and "09:00" in page and "10:00" in page
+    book = p.get(f"/portal/appointments/book?hospital={two_sites}&doctor_id={doc}&appt_date={day}").get_data(as_text=True)
+    free = re.findall(r'name="appt_time" value="(\d\d:\d\d)"', book)
+    assert free and "09:00" not in free and "10:00" not in free  # nor the time the doctor is at the other hospital
+    r = p.post("/portal/appointments/book", data={"_csrf": token(p, "/portal/profile"), "hospital": two_sites, "doctor_id": doc, "appt_date": day, "appt_time": free[0]}, follow_redirects=True)
+    assert "Appointment booked." in r.get_data(as_text=True)
+    assert marks("SELECT facility_id FROM appointments WHERE appt_time = ? AND appt_date = ?", free[0], day) == [(two_sites,)]
+    aid = marks("SELECT id FROM appointments WHERE appt_date = ? AND appt_time = '09:00'", day)[0][0]
+    p.post(f"/portal/appointments/{aid}/cancel", data={"_csrf": token(p, "/portal/profile")})
+    assert marks("SELECT status FROM appointments WHERE id = ?", aid)[0][0] == "Cancelled"
+    # the donor's link and the monitor
+    fill_facility(two_sites, patient=pid)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE icu_episodes SET status = 'Active' WHERE id = ?", (THERE,))
+        db.commit()
+    pub = app.test_client()
+    assert pub.get("/blood-bank/eq/tok-bravo-1").status_code == 200 and pub.get("/blood-bank/eq/other").status_code == 404
+    mrn = "10000001"
+    r = pub.post("/icu/bundles/feed", json={"mrn": mrn, "observed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "values": {"heart_rate": 90}},
+                 headers={"X-Device-Key": "monitor-key-0123456789abcdef"}, as_script=False)
+    assert r.status_code == 201, r.get_data(as_text=True)
+    assert marks("SELECT facility_id FROM icu_device_readings WHERE id = ?", r.get_json()["id"]) == [(two_sites,)]

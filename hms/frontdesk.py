@@ -157,9 +157,11 @@ def slot_table(doctor_id, day_iso, ignore_appt_id=None):
         return {}
     if doc is None or day < date.today():
         return {}
-    taken = {r["appt_time"] for r in db.execute(
-        """SELECT appt_time FROM appointments WHERE doctor_id = ? AND appt_date = ?
-           AND status NOT IN ('Cancelled', 'No-show') AND id != ?""", (doctor_id, day_iso, ignore_appt_id or -1))}
+    from .sites import everywhere
+    with everywhere(db):  # nobody is in two hospitals at one time
+        taken = {r["appt_time"] for r in db.execute(
+            """SELECT appt_time FROM appointments WHERE doctor_id = ? AND appt_date = ?
+               AND status NOT IN ('Cancelled', 'No-show') AND id != ?""", (doctor_id, day_iso, ignore_appt_id or -1)).fetchall()}
     blocks = blocks_on(db, doctor_id, day)
     now = datetime.now()
     out = {}
