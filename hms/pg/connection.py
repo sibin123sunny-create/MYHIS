@@ -221,6 +221,10 @@ class Connection(dbapi.Savepoints):
         self._run("SELECT set_config('hms.facility', %s, false), set_config('hms.facilities', %s, false)",
                   (str(facility or ""), "{" + ",".join(str(int(f)) for f in facilities) + "}"))
 
+    def number_on(self, table):
+        """After a row with a given id: the next id follows it (SQLite does this by itself)."""
+        self._run(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT MAX(id) FROM {table}))")
+
     def begin_write(self):
         if self.in_transaction:
             raise dbapi.OperationalError("cannot start a transaction within a transaction")

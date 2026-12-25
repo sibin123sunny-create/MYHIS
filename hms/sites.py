@@ -3,9 +3,16 @@
 On PostgreSQL every connection starts blind: it sees no row of an owned table (`facility_map.py`) until `apply` or `whole_group` says
 which facilities it may see. SQLite holds one facility and has no filter; a second one is refused there.
 """
+import re
+
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from flask import has_request_context
 
 from . import dbapi
+from .modules import requires
+
+bp = Blueprint("sites", __name__, url_prefix="/admin/facilities")
+KINDS = ["Hospital", "Medical centre", "Laboratory", "Pharmacy", "Warehouse", "Home-care base"]
 
 
 def seed(db):
@@ -19,6 +26,8 @@ def seed(db):
     eid = db.execute("INSERT INTO legal_entities (group_id, name, name_ar, cr_number, vat_number) VALUES (?, ?, ?, ?, ?)",
                      (gid, name, ar, seller["cr_number"] if seller else None, seller["vat_number"] if seller else None)).lastrowid
     db.execute("INSERT INTO facilities (id, legal_entity_id, code, name, name_ar) VALUES (1, ?, 'H1', ?, ?)", (eid, name, ar))
+    if db.engine == "postgresql":
+        db.number_on("facilities")
 
 
 def all_ids(db, closed=True):
@@ -37,8 +46,56 @@ def apply(db):
         return whole_group(db)
     ids = all_ids(db, closed=False)
     if len(ids) == 1:
-        db.see(ids[0], ids)
-    # several facilities: chosen at sign-in (E2-2); until then the connection stays blind
+        return db.see(ids[0], ids)
+    g.several_facilities = True
+    row = _working(db)
+    g.facility = dict(row) if row else None
+    if row:
+        db.see(row["id"], [row["id"]])
+    # else blind: nobody is signed in, or the login may not work anywhere (`choose` says so)
+
+
+def _working(db):
+    """The facility of this sign-in, from the server's own record and checked at every request (rule 9)."""
+    if not session.get("sid"):
+        return None
+    return db.execute("""SELECT f.id, f.code, f.name, f.name_ar FROM user_sessions s JOIN users u ON u.id = s.user_id
+                         JOIN facilities f ON f.id = s.working_facility AND f.active = 1
+                         WHERE s.sid = ? AND s.ended_at IS NULL AND (u.role = 'admin' OR EXISTS (
+                             SELECT 1 FROM user_facilities x WHERE x.user_id = u.id AND x.facility = f.id))""", (session["sid"],)).fetchone()
+
+
+def of_user(db, user):
+    """The open facilities where this login may work."""
+    return db.execute("""SELECT f.* FROM facilities f WHERE f.active = 1 AND (? = 'admin' OR EXISTS (
+                             SELECT 1 FROM user_facilities x WHERE x.user_id = ? AND x.facility = f.id)) ORDER BY f.name""",
+                      (user["role"], user["id"])).fetchall()
+
+
+def start(db, user):
+    """At sign-in, after the session record is saved: where this person worked last, else the first allowed facility."""
+    if db.engine != "postgresql" or not g.get("several_facilities"):
+        return
+    last = db.execute("""SELECT working_facility FROM user_sessions WHERE user_id = ? AND working_facility IS NOT NULL
+                         ORDER BY id DESC LIMIT 1""", (user["id"],)).fetchone()
+    allowed = [f["id"] for f in of_user(db, user)]
+    if allowed:
+        db.execute("UPDATE user_sessions SET working_facility = ? WHERE sid = ?",
+                   (last[0] if last and last[0] in allowed else allowed[0], session["sid"]))
+        db.commit()
+        apply(db)
+
+
+def wrong_page():
+    """A form or script call of a page that was opened at another facility (rule 9), or no facility at all."""
+    if not g.get("several_facilities") or g.get("user") is None:
+        return None
+    if g.get("facility") is None:
+        return "Your login may not work at any facility. Ask an administrator."
+    sent = request.form.get("_facility") or request.headers.get("X-Facility")
+    if sent != str(g.facility["id"]):
+        return "You changed to another facility after opening this page. Nothing was saved. Open the page again."
+    return None
 
 
 def whole_group(db):
@@ -46,3 +103,158 @@ def whole_group(db):
     if db.engine == "postgresql":
         ids = all_ids(db)
         db.see(ids[0] if len(ids) == 1 else None, ids)
+
+
+def add(db, form):
+    """A new facility with its own settings and starter data. The caller has checked `form`."""
+    from .db import audit, migrate
+    fid = db.execute(f"INSERT INTO facilities ({', '.join(form)}) VALUES ({', '.join('?' * len(form))})", list(form.values())).lastrowid
+    # everyone keeps the place they worked at; the new one is granted by hand
+    db.execute("""INSERT OR IGNORE INTO user_facilities (user_id, facility) SELECT u.id, f.id FROM users u CROSS JOIN facilities f
+                  WHERE f.id = (SELECT MIN(id) FROM facilities) AND NOT EXISTS (SELECT 1 FROM user_facilities x WHERE x.user_id = u.id)""")
+    db.execute("""UPDATE user_sessions SET working_facility = (SELECT MIN(id) FROM facilities)
+                  WHERE ended_at IS NULL AND working_facility IS NULL""")  # whoever is signed in now goes on there
+    audit("create", "facility", fid, form["name"])
+    db.commit()
+    migrate()
+    apply(db)
+    return fid
+
+
+def places(db, uid):
+    """For the login form: [(facility, may work there)], empty while there is one facility."""
+    if not g.get("several_facilities"):
+        return []
+    have = {r[0] for r in db.execute("SELECT facility FROM user_facilities WHERE user_id = ?", (uid,))} if uid else {g.facility["id"]}
+    return [(f, f["id"] in have) for f in db.execute("SELECT * FROM facilities WHERE active = 1 ORDER BY name").fetchall()]
+
+
+def save_places(db, uid, form):
+    """Only an administrator gives access to other facilities; anyone else who makes a login gives it the own one."""
+    if not g.get("several_facilities"):
+        return
+    here = g.facility["id"]
+    if g.user["role"] == "admin":
+        wanted = {f["id"] for f, _have in places(db, uid)} & {int(x) for x in form.getlist("places") if x.isdigit()}
+        db.execute("DELETE FROM user_facilities WHERE user_id = ? AND facility IN (SELECT id FROM facilities WHERE active = 1)", (uid,))
+    else:
+        wanted = {here}
+    for f in sorted(wanted):
+        db.execute("INSERT OR IGNORE INTO user_facilities (user_id, facility) VALUES (?, ?)", (uid, f))
+
+
+def elsewhere(db, uid):
+    """May this login work at a facility other than the one open now?"""
+    return bool(g.get("several_facilities") and db.execute("SELECT 1 FROM user_facilities WHERE user_id = ? AND facility != ?",
+                                                           (uid, g.facility["id"])).fetchone())
+
+
+def problems(db, form, fid=None):
+    out = []
+    if not re.fullmatch(r"[A-Z0-9]{1,4}", form["code"] or ""):
+        out.append("Code: one to four letters or digits, used in document numbers.")
+    if not form["name"]:
+        out.append("Enter the facility's name.")
+    if form["kind"] not in KINDS:
+        out.append("Choose the kind of facility.")
+    if not form["legal_entity_id"] or not db.execute("SELECT 1 FROM legal_entities WHERE id = ?", (form["legal_entity_id"],)).fetchone():
+        out.append("Choose the legal entity.")
+    if db.execute("SELECT 1 FROM facilities WHERE (code = ? OR lower(name) = lower(?)) AND id IS DISTINCT FROM ?", (form["code"], form["name"], fid)).fetchone():
+        out.append("Another facility has this code or name.")
+    return out
+
+
+def cant_add(db):
+    """None, or why no further facility can be made here."""
+    if db.engine != "postgresql":
+        return "Several facilities need PostgreSQL. This HIS runs on SQLite, which holds one."
+    if not current_app.config.get("MULTI_FACILITY"):
+        return "A second facility is switched on by IT (HMS_MULTI_FACILITY=yes) after the group has agreed its rules."
+    return None
+
+
+@bp.route("/")
+@requires("facilities", "view")
+def index():
+    from .db import get_db
+    db = get_db()
+    rows = db.execute("SELECT f.*, e.name AS entity FROM facilities f JOIN legal_entities e ON e.id = f.legal_entity_id ORDER BY f.id").fetchall()
+    return render_template("admin/facilities.html", rows=rows, why_not=cant_add(db), entities=db.execute("SELECT * FROM legal_entities ORDER BY id").fetchall())
+
+
+@bp.route("/new", methods=("GET", "POST"), defaults={"fid": None})
+@bp.route("/<int:fid>", methods=("GET", "POST"))
+@requires("facilities", "edit")
+def edit(fid):
+    from .db import audit, get_db
+    db = get_db()
+    row = db.execute("SELECT * FROM facilities WHERE id = ?", (fid,)).fetchone() if fid else None
+    if fid and row is None:
+        abort(404)
+    if not fid and cant_add(db):
+        abort(403, cant_add(db))
+    form = dict(row) if row else {"kind": "Hospital", "active": 1}
+    if request.method == "POST":
+        f = request.form
+        new = {k: f.get(k, "").strip() or None for k in ("name", "name_ar", "licence_no", "address", "city", "phone", "kind")}
+        new["code"] = f.get("code", "").strip().upper()
+        new["legal_entity_id"] = f.get("legal_entity_id", type=int)
+        errors = problems(db, new, fid)
+        if row:
+            new["active"] = 1 if f.get("active") else 0
+            if not new["active"] and db.execute("SELECT COUNT(*) FROM facilities WHERE active = 1 AND id != ?", (fid,)).fetchone()[0] == 0:
+                errors.append("The last open facility can't be closed.")
+        if errors:
+            for e in errors:
+                flash(e, "error")
+            form = {**form, **new}
+        else:
+            if row:
+                db.execute(f"UPDATE facilities SET {', '.join(k + ' = ?' for k in new)} WHERE id = ?", [*new.values(), fid])
+                audit("update", "facility", fid, new["name"])
+                db.commit()
+            else:
+                add(db, new)
+            flash("Facility saved.", "success")
+            return redirect(url_for("sites.index"))
+    return render_template("admin/facility_form.html", f=form, fid=fid, kinds=KINDS,
+                           entities=db.execute("SELECT id, name FROM legal_entities WHERE active = 1 ORDER BY name").fetchall())
+
+
+@bp.route("/work-at", methods=("POST",))
+def switch():
+    """Any signed-in user: another of the own facilities (header)."""
+    from .auth import landing_page
+    from .db import audit, get_db
+    db = get_db()
+    fid = request.form.get("facility", type=int)
+    if fid not in {f["id"] for f in of_user(db, g.user)}:
+        abort(403)
+    db.execute("UPDATE user_sessions SET working_facility = ? WHERE sid = ?", (fid, session["sid"]))
+    audit("change_facility", "facility", fid)
+    db.commit()
+    g.pop("_privs", None)
+    apply(db)
+    return redirect(landing_page(g.user))
+
+
+def register(app):
+    """After the other blueprints: `auth.load_user` has run when the page's facility is checked."""
+    from .errors import is_json_request
+    from .modules import PUBLIC_ENDPOINTS
+    app.register_blueprint(bp)
+
+    @app.before_request
+    def same_facility():
+        if ((request.method == "POST" or is_json_request()) and request.endpoint not in PUBLIC_ENDPOINTS
+                and request.endpoint not in ("sites.switch", "auth.logout", "auth.tab_check")):
+            why = wrong_page()
+            if why:
+                abort(409, why)
+
+    @app.context_processor
+    def inject():
+        if not g.get("several_facilities") or g.get("user") is None:
+            return {"working_facility": None, "my_facilities": []}
+        from .db import get_db
+        return {"working_facility": g.get("facility"), "my_facilities": of_user(get_db(), g.user)}

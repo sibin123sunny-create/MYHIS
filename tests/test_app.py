@@ -1,4 +1,6 @@
 import json
+import glob
+import collections
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -53,8 +55,14 @@ class HisClient(FlaskClient):
                     headers.setdefault("X-CSRF-Token", tok)
                 if tabs and as_script != "no-tab":
                     headers.setdefault("X-Tab-Token", tabs[-1])  # this tab's key (static/tab_guard.js)
+                if getattr(self, "facility", None) and "_facility" not in (kwargs.get("data") or {}):
+                    headers.setdefault("X-Facility", self.facility)  # of the page opened last (static/common.js)
                 kwargs["headers"] = headers
-        return super().open(*args, **kwargs)
+        r = super().open(*args, **kwargs)
+        if self.application.config.get("MULTI_FACILITY") and r.mimetype == "text/html":
+            m = re.search(r'name="hms-facility" content="(\d+)"', r.get_data(as_text=True))
+            self.facility = m.group(1) if m else getattr(self, "facility", None)
+        return r
 
 
 @pytest.fixture
@@ -25928,3 +25936,199 @@ def test_pg_facility_filter(client, app, pg_two, empty_pg, tmp_path):
     file = dbapi.open_file(tmp_path / "two.sqlite")
     assert file.execute("SELECT facility_id FROM inv_stores WHERE code = 'SB'").fetchall() == [(2,)] and counts["facilities"] == 2
     file.close()
+
+
+def test_facilities_page_with_one_facility(client, app):
+    """E2-1 rule 1, E2-2: nothing looks different with one facility; SQLite refuses a second one with the reason."""
+    login(client)
+    page = client.get("/admin/facilities/").get_data(as_text=True)
+    assert "Several facilities need PostgreSQL" in page or "HMS_MULTI_FACILITY" in page
+    assert client.get("/admin/facilities/new").status_code == 403
+    assert "hms-facility" not in client.get("/").get_data(as_text=True)
+    t = token(client, "/admin/facilities/1")
+    data = {"_csrf": t, "code": "h1", "kind": "Hospital", "name": "Main Hospital", "legal_entity_id": "1"}
+    assert "last open facility" in client.post("/admin/facilities/1", data=data, follow_redirects=True).get_data(as_text=True)
+    assert "Facility saved." in client.post("/admin/facilities/1", data={**data, "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert tuple(in_db(app, "SELECT code, name FROM facilities")[0]) == ("H1", "Main Hospital")
+
+
+@pytest.fixture
+def two_sites(client, app):
+    """The HIS on PostgreSQL with a second facility made on its page. Returns its id."""
+    if not app.config["DATABASE_URL"]:
+        pytest.skip("several facilities need PostgreSQL (pytest --postgres)")
+    app.config["MULTI_FACILITY"] = True
+    login(client)
+    r = client.post("/admin/facilities/new", data={"_csrf": token(client, "/admin/facilities/new"), "code": "B", "kind": "Hospital",
+                                                   "name": "Bravo Hospital", "legal_entity_id": "1"}, follow_redirects=True)
+    assert "Facility saved." in r.get_data(as_text=True)
+    return in_db(app, "SELECT id FROM facilities WHERE code = 'B'")[0][0]
+
+
+def work_at(client, fid):
+    t = token(client, "/patients/new")
+    r = client.post("/admin/facilities/work-at", data={"_csrf": t, "facility": fid, "_facility": "x"})
+    assert r.status_code == 302, r.get_data(as_text=True)[:300]
+
+
+def test_facilities_privileges_and_switch(client, app, two_sites):
+    """E2-2 rules 8, 9, 11."""
+    page = client.get("/patients/new").get_data(as_text=True)
+    here = re.search(r'name="hms-facility" content="(\d+)"', page).group(1)
+    assert here == "1" and "Bravo Hospital" in page
+    work_at(client, two_sites)
+    assert f'name="hms-facility" content="{two_sites}"' in client.get("/").get_data(as_text=True)
+    # a page opened before the change can't be saved any more
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, "first_name": "X", "_facility": here})
+    assert r.status_code == 409 and "changed to another facility" in r.get_data(as_text=True)
+    assert in_db(app, "SELECT facility FROM audit_log WHERE action = 'change_facility'")[0][0] is not None
+    with app.app_context():
+        from hms.security import verify
+        assert verify(get_db())["ok"]
+        rows = get_db().execute("SELECT facility_id, COUNT(*) FROM ip_buildings GROUP BY facility_id").fetchall()
+        assert get_db().execute("SELECT COUNT(*) FROM frontdesk_settings").fetchone()[0] == 2 and rows is not None
+
+
+MARK, THERE = "ZQXBRAVO", 7000001
+
+
+def fill_facility(fid, patient=1):
+    """One row in every owned table of facility `fid`, all with the id THERE, pointing at each other, every free text carrying MARK."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db, made, left = pg_suite._admin(), [], {}
+    for name, t in pg.load()["tables"].items():
+        if not owned(name) or name == "user_privileges":
+            continue
+        checks = " ".join(d for d in t["constraints"].values() if d.startswith("CHECK"))
+        keys = {c for d in t["constraints"].values() if d.startswith(("UNIQUE", "PRIMARY")) for c in re.findall(r"\w+", d.split("(", 1)[1])}
+        row = {}
+        for c, k in t["columns"].items():
+            if k.get("generated"):
+                continue
+            allowed = re.search(rf"\b{c} IN \(([^)]*)\)", checks)
+            if c == "facility_id":
+                row[c] = fid
+            elif c == "patient_id" or c in ("female_id", "mother_patient_id"):
+                row[c] = patient
+            elif c == "id" and "id" in t["columns"] and k.get("identity"):
+                row[c] = THERE
+            elif allowed:
+                v = allowed[1].split(",")[0].strip().strip("'")
+                row[c] = v if k["type"] in ("text", "citext") else float(v) if "." in v else int(v)
+            elif k["type"] in ("text", "citext"):
+                if re.search(r"_(at|on|date|until|from|to|time|start|end|due)$|^(at|date|day|start|end|due|valid)\b", c) and c not in keys:
+                    row[c] = f"{date.today()} 10:00:00" if c.endswith("_at") or c == "at" else str(date.today())
+                elif k.get("default") is not None and c not in keys and "status" in c:
+                    continue
+                elif c.endswith("json") or c in ("snapshot", "fields", "answers"):
+                    if k.get("required"):
+                        row[c] = "{}"
+                else:
+                    row[c] = MARK
+            elif c.endswith("_id") and c not in ("created_by_id",):
+                parent = next((re.search(r'REFERENCES "(\w+)"', d)[1] for d in t["constraints"].values() if d.startswith(f"FOREIGN KEY ({c})")), None)
+                row[c] = THERE if parent is None or owned(parent) else 1
+            elif c.endswith("_by"):
+                row[c] = 1
+            elif k.get("required") and k.get("default") is None:
+                row[c] = 1
+        try:
+            with db.transaction():
+                db.execute("SET LOCAL session_replication_role = replica")
+                db.execute(f'INSERT INTO public."{name}" ({", ".join(chr(34) + c + chr(34) for c in row)}) VALUES ({", ".join(["%s"] * len(row))}) ON CONFLICT DO NOTHING',
+                           list(row.values()))
+            made.append(name)
+            pg_suite.wrote.add(name)
+        except Exception as e:
+            left[name] = str(e).splitlines()[0]
+    return made, left
+
+
+def rows_of(fid):
+    """A fingerprint of everything facility `fid` owns."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db = pg_suite._admin()
+    return {t: tuple(db.execute(f'SELECT COUNT(*), COALESCE(SUM(hashtextextended(x::text, 0)), 0)::text FROM public."{t}" x WHERE facility_id = %s', (fid,)).fetchone())
+            for t in pg.load()["tables"] if owned(t)}
+
+
+def every_get(client, app, ident):
+    """(route, answer) of every GET route, with `ident` for each number in its address."""
+    for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+        if "GET" not in rule.methods or rule.endpoint in {"auth.logout", "static"}:
+            continue
+        path = re.sub(r"<int:[^>]+>", str(ident), rule.rule)
+        path = re.sub(r"<[^>]+>", "x", path)
+        yield rule.endpoint, client.get(path)
+
+
+def every_post(client, app, ident, fid, look=True):
+    """Every POST route with `ident` for each number in its address and in every id field of the forms, working at facility `fid`."""
+    import pg_suite
+    db = pg_suite._admin()
+
+    def sign_in(client):
+        db.execute("""UPDATE public.users u SET password_hash = k.password_hash, active = 1, can_login = 1, role = 'admin', mfa_secret = NULL
+                      FROM kept.users k WHERE k.id = u.id AND k.username = 'admin'""")
+        login(client)
+        work_at(client, fid)
+        return client
+
+    client = sign_in(client if look is False else app.test_client())
+    names = {m for n in glob.glob(os.path.join(app.root_path, "**", "*.py"), recursive=True)
+             for m in re.findall(r"""(?:\.get|\.getlist|form)\(?\[?\(?["'](\w+)["']""", open(n, encoding="utf-8").read())}
+    ids = {n: str(ident) for n in names if re.search(r"(^id|_ids?|^ids|^[a-z]id)$", n) and n != "facility_id"}
+    free = {n: "1" for n in names if n not in ids and n not in ("_csrf", "_tab", "_facility", "facility", "facility_id", "next")}
+    answers = collections.Counter()
+    for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+        if ("POST" not in rule.methods or rule.endpoint in {"auth.logout", "sites.switch", "sites.edit", "auth.login", "auth.mfa"}
+                or rule.endpoint.startswith("portal")):
+            continue
+        path = re.sub(r"<[^>]+>", "x", re.sub(r"<int:[^>]+>", str(ident), rule.rule))
+        for data in (ids, {**free, **ids}):
+            with client.session_transaction() as s:
+                csrf = s.get("_csrf")
+            r = client.post(path, data={**data, "_csrf": csrf})
+            answers[r.status_code] += 1
+            assert not look or MARK.encode() not in r.data, rule.endpoint
+        if client.get("/").status_code != 200:  # the action ended this sign-in
+            client = sign_in(app.test_client())
+    return answers
+
+
+def test_facilities_nothing_leaks(client, app, two_sites):
+    """E2-5 rule 19, the exit criterion: whoever works at A sees nothing of B on any page and changes nothing there."""
+    made, left = fill_facility(two_sites)
+    assert not left, chr(10).join(f'{k}: {v}' for k, v in left.items())
+    seen, broken = set(), []
+    app.config["PROPAGATE_EXCEPTIONS"] = False  # the made-up rows make some pages at B fail; at A none may
+    work_at(client, two_sites)
+    for ep, r in every_get(client, app, THERE):  # the control: at B the marked rows do show
+        if MARK.encode() in r.data:
+            seen.add(ep)
+    assert len(seen) > 150, sorted(seen)
+    work_at(client, 1)
+    before, leaks = rows_of(two_sites), []
+    for ep, r in every_get(client, app, THERE):
+        if MARK.encode() in r.data:
+            leaks.append(ep)
+        if r.status_code >= 500:
+            broken.append(ep)
+    print("shown at B:", len(seen), "| leaks at A:", leaks, "| errors at A:", broken)
+    assert not leaks and not broken
+    assert rows_of(two_sites) == before
+    answers = every_post(client, app, THERE, 1)
+    after = rows_of(two_sites)
+    print("POST answers at A:", dict(answers))
+    assert {t: (before[t], after[t]) for t in after if before[t] != after[t]} == {}
+    # the control: the same attempts by someone who works at B do change B
+    answers = every_post(app.test_client(), app, THERE, two_sites, look=False)
+    after = rows_of(two_sites)
+    changed = [t for t in after if before[t] != after[t]]
+    print("POST answers at B:", dict(answers), "| changed there:", len(changed))
+    assert len(changed) > 40, changed

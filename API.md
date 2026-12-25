@@ -1337,6 +1337,10 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/emr/order-sets/encounter/<int:eid>` | `ordersetuse.pick` | emr_patients | Use an order set on an editable visit (consult): active sets, matching diagnoses then department first; `set_id` shows its lines ticked. |
 | POST | `/emr/order-sets/encounter/<int:eid>/apply` | `ordersetuse.apply` | emr_patients | Apply the ticked lines (consult): set_id, line_id list, priority_<line>; services as one requisition via `orders.place_services` (IP: posted to the IP account), medicines via `emr.check_prescription` (alerting ones left out and named). |
 | GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET | `/admin/facilities/` | `sites.index` | facilities | The group's facilities, and why a further one can't be made yet. |
+| GET,POST | `/admin/facilities/new` | `sites.edit` | facilities | New facility (edit; PostgreSQL and `HMS_MULTI_FACILITY=yes`). |
+| GET,POST | `/admin/facilities/<int:fid>` | `sites.edit` | facilities | Edit or close a facility (edit). |
+| POST | `/admin/facilities/work-at` | `sites.switch` | signed in | Work at another of the own facilities. |
 | GET | `/master/number-series/` | `numbering.index` | number_series | Every number series with its next number and restart. |
 | GET,POST | `/master/number-series/<key>` | `numbering.edit` | number_series | One series; POST previews or saves (edit) prefix, date, separator, digits, restart, next number. |
 | GET,POST | `/master/encounter-types/` | `enctypes.index` | encounter_types | Encounter types list; POST adds one (create). Name, runs as OP / ER, follow-up flag, order, active. |

@@ -34,6 +34,11 @@
   {% if editing %}
   <label class="check"><input type="checkbox" name="can_login" value="1" {{ 'checked' if u.can_login }}> {{ tr("Login enabled") }}</label>
   {% endif %}
+  {% if places %}
+  <h2>{{ tr("Facilities") }}</h2>
+  <p class="small muted">{{ tr("Where this login may work. The privileges below apply to the facility you are working at now.") }}</p>
+  {% for f, have in places %}<label class="check"><input type="checkbox" name="places" value="{{ f.id }}" {{ 'checked' if have }} {{ 'disabled' if not can_grant_admin }}> {{ (f.name_ar if lang() == 'ar') or f.name }}</label>{% endfor %}
+  {% endif %}
   {% if can_grant_admin %}
   <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> {{ tr("Administrator: every privilege in every module") }}</label>
   {% endif %}

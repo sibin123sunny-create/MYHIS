@@ -1028,7 +1028,13 @@ CREATE TABLE IF NOT EXISTS user_privileges (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     menu TEXT NOT NULL,
     action TEXT NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id, menu, action)
+);
+CREATE TABLE IF NOT EXISTS user_facilities (          -- where a login may work (E2-2); administrators everywhere
+    user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    facility INTEGER NOT NULL REFERENCES facilities(id),
+    PRIMARY KEY (user_id, facility)
 );
 
 -- Encounters (visits): created when a patient arrives, from a checked-in appointment or as a walk-in.

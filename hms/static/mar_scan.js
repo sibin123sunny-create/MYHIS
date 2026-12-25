@@ -31,7 +31,8 @@
         'Content-Type': 'application/json',
         'Accept': 'application/json',
         'X-CSRF-Token': csrfToken(),
-        'X-Tab-Token': window.hmsTabToken || ''
+        'X-Tab-Token': window.hmsTabToken || '',
+        'X-Facility': (document.querySelector('meta[name="hms-facility"]') || {}).content || ''
       },
       body: JSON.stringify(payload)
     }).then(function (r) {

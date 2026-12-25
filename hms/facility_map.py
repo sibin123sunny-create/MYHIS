@@ -6,7 +6,7 @@ A new table must be named here or it counts as **owned** and needs `facility_id 
 
 SHARED = {
     # the structure itself, sign-in, technical tables
-    "org_groups legal_entities facilities users user_privileges user_sessions login_attempts mfa_recovery_codes nafath_requests upgrade_steps "
+    "org_groups legal_entities facilities user_facilities users user_sessions login_attempts mfa_recovery_codes nafath_requests upgrade_steps "
     "audit_log compliance_settings scheduled_jobs job_runs job_worker dr_bundles dr_copies hl7_messages field_settings number_series":
         "one system",
     # the person: one identity, one set of safety facts (rules 12, 13)
@@ -50,6 +50,7 @@ def owned(table):
 # Names, codes and single-row settings that every facility has for itself: PostgreSQL puts `facility_id` into these keys (rule 7).
 # Document numbers stay unique in the whole group. SQLite has one facility, so its keys stay as they are.
 PER_FACILITY = {
+    "user_privileges": "user_id, menu, action",  # rule 8: what someone may do is decided per facility
     "amb_vehicles": "code", "clinics": "name", "cssd_bins": "code", "cssd_copies": "barcode", "cssd_locations": "name", "cssd_machines": "name",
     "diag_resources": "section, name", "dialysis_chairs": "code", "dialysis_kit_items": "modality, item_id", "asset_depreciation_runs": "period",
     "helpdesk_sla": "priority", "inv_stores": "name", "ip_buildings": "name", "ip_stations": "name", "ip_wards": "name", "moh_returns": "period",

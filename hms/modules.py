@@ -782,6 +782,8 @@ MODULES = {
         "menu": [
             {"key": "users", "label": "Users", "endpoint": "users.index", "blueprints": ["users"],
              "actions": ["view", "create", "edit"]},
+            {"key": "facilities", "label": "Facilities", "endpoint": "sites.index", "blueprints": ["sites"],
+             "actions": ["view", "edit"]},
             {"key": "audit_trail", "label": "Audit Trail", "endpoint": "audittrail.index", "blueprints": ["audittrail"],
              "actions": ["view", "edit"]},
             {"key": "dr_backup", "label": "Backup & Recovery", "endpoint": "dr.index", "blueprints": ["dr"],
@@ -910,7 +912,7 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
                     "contracts.desk"}  # insurance approvals desk: billing or pre-authorisation  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
-SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
+SIGNED_IN_ENDPOINTS = {"sites.switch", "auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
                        "auth.keepalive", "incidents.report", "incidents.mine", "gov.breach_report",  # every staff member reports incidents
                        "hr.my_leave", "hr.my_team", "hrrec.my_interviews", "hratt.my", "hratt.team", "hratt.overtime", "m.home",
                        "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",

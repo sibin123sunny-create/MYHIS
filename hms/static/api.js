@@ -6,6 +6,7 @@
   function hmsHeaders(extra) {
     var m = document.querySelector('meta[name="csrf-token"]'), h = { 'Accept': 'application/json', 'X-CSRF-Token': m ? m.content : '' };
     if (window.hmsTabToken) h['X-Tab-Token'] = window.hmsTabToken;
+    var f = document.querySelector('meta[name="hms-facility"]'); if (f) h['X-Facility'] = f.content;
     for (var k in (extra || {})) h[k] = extra[k];
     return h;
   }

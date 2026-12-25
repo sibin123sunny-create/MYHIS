@@ -3522,6 +3522,9 @@
      "required": true,
      "default": "now_local()"
     },
+    "facility": {
+     "type": "bigint"
+    },
     "ip": {
      "type": "text"
     },
@@ -32152,6 +32155,23 @@
     "pk_upgrade_steps": "PRIMARY KEY (step)"
    }
   },
+  "user_facilities": {
+   "columns": {
+    "user_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "facility": {
+     "type": "bigint",
+     "required": true
+    }
+   },
+   "constraints": {
+    "fk_user_facilities_user_id": "FOREIGN KEY (user_id) REFERENCES \"users\" (id) ON DELETE CASCADE",
+    "fk_user_facilities_facility": "FOREIGN KEY (facility) REFERENCES \"facilities\" (id)",
+    "pk_user_facilities": "PRIMARY KEY (user_id, facility)"
+   }
+  },
   "user_privileges": {
    "columns": {
     "user_id": {
@@ -32165,11 +32185,16 @@
     "action": {
      "type": "text",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "fk_user_privileges_user_id": "FOREIGN KEY (user_id) REFERENCES \"users\" (id) ON DELETE CASCADE",
-    "pk_user_privileges": "PRIMARY KEY (user_id, menu, action)"
+    "pk_user_privileges_per_facility": "PRIMARY KEY (facility_id, user_id, menu, action)"
    }
   },
   "user_sessions": {
@@ -32206,6 +32231,9 @@
     },
     "user_agent": {
      "type": "text"
+    },
+    "working_facility": {
+     "type": "bigint"
     }
    },
    "constraints": {

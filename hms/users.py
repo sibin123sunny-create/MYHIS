@@ -7,6 +7,7 @@ from werkzeug.security import generate_password_hash
 
 from .auth import clear_failures, password_problem
 from .db import audit, get_db
+from . import sites
 from .modules import ALL_PRIVILEGES, MODULES, MENUS, USER_TYPES, requires, user_privileges
 
 bp = Blueprint("users", __name__, url_prefix="/users")
@@ -65,7 +66,7 @@ def copy_sources(exclude=None):
 
 def render_form(u, privs, editing, uid=None, **extra):
     return render_template("users/form.html", u=u, privs=privs, editing=editing, uid=uid,
-                           MENUS=MENUS, can_grant_admin=is_admin(), my_privs=user_privileges(g.user),
+                           MENUS=MENUS, places=sites.places(get_db(), uid), can_grant_admin=is_admin(), my_privs=user_privileges(g.user),
                            sources=copy_sources(uid), **extra)
 
 
@@ -123,6 +124,7 @@ def create():
             db.execute("UPDATE users SET username = ?, password_hash = ?, can_login = 1, role = ? WHERE id = ?",
                        (username, generate_password_hash(password), role, emp["id"]))
             save_privileges(db, emp["id"], set() if admin else privs, set())
+            sites.save_places(db, emp["id"], f)
             audit("create_login", "user", emp["id"])
             db.commit()
             flash(f"Login '{username}' created for {emp['full_name']}.", "success")
@@ -155,6 +157,9 @@ def edit(uid):
                 and not old <= user_privileges(g.user)):
             errors.append("You can only change the username or password of a login whose privileges you hold "
                           "yourself. Ask an administrator.")
+        # privileges at other facilities aren't visible here, so they count as privileges nobody but an administrator holds
+        if not is_admin() and uid != g.user["id"] and (password or username != row["username"]) and sites.elsewhere(db, uid):
+            errors.append("This login also works at another facility. Ask an administrator to change its username or password.")
         if not errors and db.execute("SELECT 1 FROM users WHERE username = ? AND id != ?",
                                      (username, uid)).fetchone():
             errors.append("That username is taken.")
@@ -171,6 +176,7 @@ def edit(uid):
             db.execute(f"UPDATE users SET {', '.join(k + ' = ?' for k in sets)} WHERE id = ?",
                        list(sets.values()) + [uid])
             save_privileges(db, uid, set() if admin else privs, old)
+            sites.save_places(db, uid, f)
             audit("update_login", "user", uid)
             db.commit()
             flash(f"Login '{username}' saved.", "success")
