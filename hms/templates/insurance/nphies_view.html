@@ -20,6 +20,9 @@
 <div class="flash error">{{ tr("CHI profile validation found") }} {{ issues|length }} {{ tr("issue(s):") }}<ul>{% for iss in issues %}<li>{{ iss }}</li>{% endfor %}</ul></div>
 {% endif %}
 
+{% if m.status == 'Sent' %}
+<div class="flash warning">{{ tr("This message is being sent. Reload the page to see the answer.") if waiting else tr("This message was sent but no answer was stored: the payer may have received it. Send it again to get the answer; it keeps the same bundle UUID.") }}</div>
+{% endif %}
 <section class="card">
   <h2>{{ tr("Message details") }}</h2>
   <dl class="kv">
@@ -30,7 +33,7 @@
     <dt>{{ tr("Outcome") }}</dt><dd>{{ m.outcome_text or '—' }}</dd>
     {% if m.sent_at %}<dt>{{ tr("Sent at") }}</dt><dd>{{ m.sent_at|nice_date }} {{ m.sent_at[11:16]|time12 }}</dd>{% endif %}
   </dl>
-  {% if ok_val and st.enabled and can('nphies_messages', 'edit') %}
+  {% if ok_val and st.enabled and not waiting and can('nphies_messages', 'edit') %}
   <form class="inline" method="post" action="{{ url_for('nphies_msg.send', mid=m.id) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <button class="btn primary">{{ tr("Send via") }} {{ st.mode or tr('Mock') }} {{ tr("transport") }}</button>

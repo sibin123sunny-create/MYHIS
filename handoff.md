@@ -279,7 +279,7 @@ instance/             dev database, uploads, logs (never committed)
 ## 06 · Next step
 
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
-> Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); next is 57d-4a.
+> Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); 57d-4a is built (section 107); next is 57d-4b.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
@@ -4123,9 +4123,26 @@ Don't start these until the user says so.
 ## 106 · Every number configurable (number series) – 25 Dec 2026 (Claude Code)
 
 - **Asked:** "MRNO, IP Number and other details like invoice number (every number should be configurable). Fix them according to existing systems (Saudi Market)".
-- **Built** on branch `feat/number-series` (uncommitted, together with the 57d-4 rules): `hms/numbering.py`, table `number_series` (537 tables), menu Master → Number Series,
+- **Built** on branch `feat/number-series` (merged into `main`, `4a58fd7`, together with the 57d-4 rules): `hms/numbering.py`, table `number_series` (537 tables), menu Master → Number Series,
   two templates, Arabic texts; about 20 hand-made number functions now call it. Rules and decisions: `IMPLEMENTATION_PLAN.md` → *Number series*.
 - **Fixed:** patient numbers repeated after 99,999 in a year; the other series after 999,999.
 - **Tests changed:** fixed `MRN2026…` texts became the new eight-digit MRN (they would have failed from 1 January 2027). Ten new tests. Results (25 Dec): full suite on SQLite 520 passed (1:14:37); on PostgreSQL 19 429 passed, 91 skipped (0:18:04).
 - **Existing databases** keep their formats; the MRN can be switched on the new page.
 - **Next:** 57d-4a.
+
+## 107 · Groundwork for many users saving at once (57d-4a) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** "Yes, start 57d-4a on a new branch". Branch `feat/57d-4a-groundwork`, merged into `main` and deleted (user, 25 Dec). Built notes and decisions: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*.
+- **Changed for today's system (SQLite) too:** NPHIES and ZATCA are called with no save open (`nphies.send_message`, `resend`, `refuse_unanswered`,
+  `einvoice.fatoora_submit`, `contracts.check_policy`); a busy database gives a clear 503 page (`errors.py`).
+- **PostgreSQL only:** the gate (alone or shared), audit rows written by `commit()`, `hms/pg/pool.py`. No view is marked `parallel_save`, so saves still run one at a time.
+- **Tests:** 13 new (`test_57d4a_*`, `test_pg_57d4a_*`), 533 in all; `tests/pg_suite.py` now uses the application's own pool. Full suites, 25 Dec: SQLite 532 of 533 passed (1:16:40);
+  PostgreSQL 434 passed, 96 skipped, 1 failed, 2 errors (19:23). All were faults of the new tests, corrected and re-run (57 passed on SQLite
+  with the connection tests, 25 passed / 8 skipped on PostgreSQL); application code unchanged since the full runs, which were not repeated:
+  - `test_pg_57d4a_audit_chain_under_load`: `test_pg_tables_refuse_bad_data` leaves an audit row without a hash in the shared test tables → the
+    test empties `audit_log` first.
+  - `test_57d4a_busy_is_explained`: a pooled connection keeps the `lock_timeout` it was opened with (10 s) although the test sets 1 s, and the
+    failed test kept its lock, so the next two tests met `Busy` → the pool is emptied before and after, the holder closed in `finally`.
+- **Errors met:** only in test data (a pre-authorisation without a coded order fails the CHI check before it is sent).
+- **Open:** an unreachable NPHIES marks a pre-authorisation *Rejected* / a claim *Denied* (as before): change before go-live.
+- **Next:** 57d-4b.

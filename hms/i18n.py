@@ -641,7 +641,7 @@ def management_texts():
     """Values of insurance, quality and privacy shown through tr() (55b-5b)."""
     from . import incidents, infection, insurance, nphies, privacy
     return (set(insurance.PREAUTH_STATUSES) | set(insurance.PREAUTH_SOURCES) | set(insurance.CLAIM_STATUSES)
-            | set(nphies.MSG_TYPES) | set(nphies.MSG_STATUSES) | set(incidents.KINDS) | set(incidents.HARMS)
+            | set(nphies.MSG_TYPES) | set(nphies.MSG_STATUSES) | {"Sending"} | set(incidents.KINDS) | set(incidents.HARMS)
             | set(incidents.STATUSES) | set(incidents.ACTION_KINDS) | set(infection.TYPES) | set(infection.HAI_TYPES)
             | set(infection.HAI_STATUSES) | set(privacy.METHODS) | set(privacy.GIVEN_BY)
             | {"Informed", "Given", "Declined", "Withdrawn", "Open", "Done", "Ended", "Active", "Eligible",

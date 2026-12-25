@@ -1,6 +1,6 @@
 # GEMINI.md: start here (Google Antigravity / Gemini agents)
 
-> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **106**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Always read [`handoff.md`](handoff.md) first at the start of every session** for the latest handover state, recent errors/fixes, and immediate next steps. Dated sections are appended; the newest (currently **107**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with

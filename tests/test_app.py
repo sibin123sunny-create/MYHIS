@@ -24770,3 +24770,427 @@ def test_pg_two_users_never_get_one_number(pg_two):
     assert not problems and len(set(got)) == 60 and max(got).endswith("000060")
     first.execute("DELETE FROM number_series")
     first.commit()
+
+
+# ---------------------------------------------------------------- many users saving at once: the foundation (57d-4a)
+
+def other_user_saves(app):
+    """A second user saves while something else is going on; raises when the system is busy."""
+    from hms import dbapi
+    db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+    try:
+        db.execute("UPDATE departments SET code = code WHERE id = 1")
+        db.commit()
+    finally:
+        db.rollback()
+        db.close()
+
+
+def nph_draft_preauth(client, app, no="PA2026990077", status="Draft"):
+    pid, pol, enc, svc = nph51_prepare_visit(client, app)
+    client.post(f"/emr/orders/encounter/{enc['id']}", data={
+        "_csrf": token(client, f"/emr/patient/{pid}?eid={enc['id']}&tab=orders"), "svc_id": svc["id"], "svc_qty": "1",
+        "svc_priority": "Routine", "svc_note": ""})
+    with app.app_context():
+        db = get_db()
+        paid = db.execute("""INSERT INTO insurance_preauths (preauth_no, patient_id, insurance_id, ins_company, ins_policy_number, source_type,
+                             encounter_id, diagnosis, clinical_summary, items_json, requested_amount, status, payer_ref)
+                             VALUES (?, ?, ?, 'Bupa', 'POL-510', 'Encounter', ?, 'J06.9 Acute URI', 'Fever',
+                                     '[]',
+                                     150, ?, 'CHI-Q')""", (no, pid, pol, enc["id"], status)).lastrowid
+        db.commit()
+    return paid
+
+
+def nph_answer(monkeypatch, during):
+    """The payer answers as usual, after `during()` has happened."""
+    from hms.nphies import MockTransport
+    usual = MockTransport.send
+
+    def send(self, bundle, st):
+        during()
+        return usual(self, bundle, st)
+    monkeypatch.setattr(MockTransport, "send", send)
+
+
+def test_57d4a_nobody_waits_for_the_payer(client, app, monkeypatch):
+    """Rule 7: while NPHIES is answering, another user can save (SQLite too); the message is already on record as sent."""
+    from hms import dbapi
+    login(client)
+    paid = nph_draft_preauth(client, app)
+    monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    seen = []
+
+    def during():
+        other_user_saves(app)
+        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        seen.append(db.execute("SELECT status FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone()[0])
+        db.close()
+    nph_answer(monkeypatch, during)
+    t = token(client, f"/insurance/preauth/{paid}")
+    page = client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "NPHIES pre-authorisation: Approved" in page and seen == ["Sent"]
+    with app.app_context():
+        assert get_db().execute("SELECT status FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone()[0] == "Acknowledged"
+
+
+def test_57d4a_message_without_an_answer_is_never_sent_twice_by_itself(client, app, monkeypatch):
+    """Rule 7: the connection dies during the call: the message stays Sent, a new one is refused, the same one can be sent again."""
+    login(client)
+    paid = nph_draft_preauth(client, app)
+    with monkeypatch.context() as m:
+        nph_answer(m, lambda: 1 / 0)
+        t = token(client, f"/insurance/preauth/{paid}")
+        with pytest.raises(ZeroDivisionError):
+            client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t})
+    with app.app_context():
+        db = get_db()
+        msg = dict(db.execute("SELECT * FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone())
+        count = db.execute("SELECT COUNT(*) FROM nphies_messages").fetchone()[0]
+        assert msg["status"] == "Sent"
+    page = client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "has no answer yet" in page and "This message is being sent" in page
+    page = client.post(f"/insurance/nphies/{msg['id']}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "is being sent right now" in page                                       # its answer may still come
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE nphies_messages SET sent_at = '2026-01-01 10:00:00' WHERE id = ?", (msg["id"],))
+        db.commit()
+    assert "no answer was stored" in client.get(f"/insurance/nphies/{msg['id']}").get_data(as_text=True)
+    client.post(f"/insurance/nphies/{msg['id']}/send", data={"_csrf": t}, follow_redirects=True)
+    with app.app_context():
+        db = get_db()
+        now = db.execute("SELECT * FROM nphies_messages WHERE id = ?", (msg["id"],)).fetchone()
+        assert now["status"] == "Acknowledged" and now["bundle_id"] == msg["bundle_id"]
+        assert db.execute("SELECT COUNT(*) FROM nphies_messages").fetchone()[0] == count
+        assert db.execute("SELECT status FROM insurance_preauths WHERE id = ?", (paid,)).fetchone()[0] == "Approved"
+
+
+def test_57d4a_answer_does_not_overwrite_a_change_made_meanwhile(client, app, monkeypatch):
+    """Rules 6, 7: a pre-authorisation cancelled while the payer was answering stays cancelled; the answer is kept on the message."""
+    from hms import dbapi
+    login(client)
+    paid = nph_draft_preauth(client, app)
+
+    def cancel():
+        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        db.execute("UPDATE insurance_preauths SET status = 'Cancelled' WHERE id = ?", (paid,))
+        db.commit()
+        db.close()
+    nph_answer(monkeypatch, cancel)
+    t = token(client, f"/insurance/preauth/{paid}")
+    page = client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "was changed by someone else while NPHIES was answering" in page
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT status FROM insurance_preauths WHERE id = ?", (paid,)).fetchone()[0] == "Cancelled"
+        m = db.execute("SELECT status, response_json FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone()
+        assert m["status"] == "Acknowledged" and m["response_json"]
+
+
+def test_57d4a_zatca_is_called_outside_the_save(client, app, monkeypatch):
+    """Rule 7 for the tax authority: others can save meanwhile, a second click doesn't send twice, an accepted invoice isn't sent again."""
+    import io
+    import json
+    import socket
+    import urllib.request
+    from hms import dbapi
+    login(client)
+    zat_enable(client)
+    eid = enc_id(check_in(client, 1))
+    with app.app_context():
+        bid = get_db().execute("SELECT id FROM bills WHERE encounter_id = ?", (eid,)).fetchone()[0]
+    zat_issue(client, bid)
+    with app.app_context():
+        inv = get_db().execute("SELECT id FROM einvoices ORDER BY id DESC LIMIT 1").fetchone()[0]
+    monkeypatch.setenv("ZATCA_CSID", "x")
+    monkeypatch.setenv("ZATCA_API_URL", "https://gw-fatoora.zatca.gov.sa/e-invoicing/core")
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("203.0.113.5", 443))])
+    monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    calls = []
+
+    def answer(req, timeout=20):
+        other_user_saves(app)
+        calls.append(req.full_url)
+        return io.BytesIO(json.dumps({"reportingStatus": "REPORTED"}).encode())
+    monkeypatch.setattr(urllib.request, "urlopen", answer)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO einvoice_submissions (einvoice_id, mode, status) VALUES (?, 'reporting', 'Sending')", (inv,))
+        db.commit()
+    t = token(client, f"/billing/{bid}")
+    submit = lambda: client.post(f"/billing/einvoice/{inv}/submit", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "being sent to ZATCA right now" in submit() and not calls
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE einvoice_submissions SET submitted_at = '2026-01-01 10:00:00'")
+        db.commit()
+    assert "Submitted to ZATCA." in submit() and len(calls) == 1
+    assert "already accepted" in submit() and len(calls) == 1
+
+
+def test_57d4a_outside_call_is_refused_with_a_save_open(app):
+    """Rule 7: the guard before every call, and no call to another system without it."""
+    from hms import dbapi
+    with app.app_context():
+        db = get_db()
+        dbapi.outside_call(db)
+        db.execute("UPDATE departments SET code = code")
+        with pytest.raises(RuntimeError, match="commit before"):
+            dbapi.outside_call(db)
+        db.rollback()
+    import pathlib
+    for path in pathlib.Path("hms").rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        if re.search(r"urlopen\(|create_connection\(", text):
+            assert "outside_call(db)" in text, path
+
+
+def test_57d4a_busy_is_explained(client, app, monkeypatch):
+    """Rule 8: page and script answer say that nothing was saved, quickly and without a patient's data in the log."""
+    from hms import dbapi
+    login(client)
+    t = token(client, "/patients/new")
+    monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+
+    def new_connections():                                                         # a waiting one keeps the time it was opened with
+        if app.config["DATABASE_URL"]:
+            from hms.pg import pool
+            pool.close_all()
+    new_connections()
+    holder = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+    try:
+        holder.begin_write()
+        began = datetime.now()
+        r = client.post("/patients/new", data={"_csrf": t, "first_name": "Secretname"})
+        assert r.status_code == 503 and r.headers["Retry-After"] and "was not saved" in r.get_data(as_text=True)
+        assert (datetime.now() - began).total_seconds() < 5                        # the page itself doesn't wait again
+    finally:
+        holder.close()
+        new_connections()
+    assert client.post("/patients/new", data={"_csrf": t, "first_name": "Secretname"}).status_code == 200
+    from hms.errors import json_endpoint
+    view = app.view_functions["patients.create"]
+    monkeypatch.setitem(app.view_functions, "patients.create", json_endpoint(lambda: (_ for _ in ()).throw(dbapi.Busy("database is locked"))))
+    r = client.post("/patients/new", data={"_csrf": t}, headers={"X-CSRF-Token": t})
+    assert r.status_code == 503 and r.get_json()["ok"] is False and "was not saved" in r.get_json()["error"]
+    monkeypatch.setitem(app.view_functions, "patients.create", view)
+
+
+def test_57d4a_lock_helper(app, monkeypatch):
+    """Rules 4, 5 on SQLite: it opens the save, says whether the row exists, and finds locks taken in the wrong order."""
+    from hms import dbapi
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", True)
+    with app.app_context():
+        db = get_db()
+        assert db.lock_row("patients", 1) and db.in_transaction and not db.lock_row("patients", 99999)
+        db.lock("series", "mrn")
+        db.lock("patient", 1)                                                       # an unmarked view saves alone: any order
+        db.commit()
+        db.parallel = True
+        db.lock_row("bills", 5)
+        db.lock("stock", 3)
+        db.lock_row("bills", 5)                                                     # already held
+        for late in (lambda: db.lock_row("patients", 1), lambda: db.lock("stock", 2)):
+            with pytest.raises(RuntimeError, match="taken after"):
+                late()
+        db.rollback()
+        db.lock("patient", 1)                                                       # a new save starts afresh
+        db.rollback()
+
+
+def test_57d4a_only_marked_views_share(client, app, monkeypatch):
+    """Rules 1, 2: the marker decides, before the first statement; no view is marked in this part."""
+    from hms import db as hms_db
+    assert not [n for n, v in app.view_functions.items() if getattr(v, "parallel_save", False)]
+    seen = []
+    usual = app.view_functions["patients.create"]
+
+    def look():
+        seen.append(get_db().parallel)
+        return "ok"
+    login(client)
+    t = token(client, "/patients/new")
+    for view in (look, hms_db.parallel_save(lambda: look())):
+        monkeypatch.setitem(app.view_functions, "patients.create", view)
+        client.post("/patients/new", data={"_csrf": t})
+    assert seen == [False, True]
+    monkeypatch.setitem(app.view_functions, "patients.create", usual)
+
+
+def test_pg_57d4a_gate(pg_two, monkeypatch):
+    """Rules 1, 25: two shared saves are open at the same moment; an unmarked one waits for them, and they for it."""
+    from hms import dbapi
+    monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    one, two, alone = pg_two(), pg_two(), pg_two()
+    one.parallel = two.parallel = True
+    one.begin_write()
+    two.begin_write()
+    assert one.in_transaction and two.in_transaction
+    with pytest.raises(dbapi.Busy):
+        alone.begin_write()
+    one.rollback()
+    two.rollback()
+    alone.begin_write()
+    with pytest.raises(dbapi.Busy):
+        one.execute("INSERT INTO departments (name) VALUES ('Gate')")
+    alone.rollback()
+
+
+def test_pg_57d4a_deadlock_and_row_locks(pg_two, monkeypatch):
+    """Rules 4, 8: a locked row makes the next save wait but not a row that refers to it; two that wait for each other end as Busy."""
+    import threading
+    from hms import dbapi
+    one, two = pg_two(), pg_two()
+    one.parallel = two.parallel = True
+    ids = [one.execute("INSERT INTO departments (name) VALUES (?)", (n,)).lastrowid for n in ("Lock A", "Lock B")]
+    one.commit()
+    assert one.lock_row("departments", ids[0]) and not one.lock_row("departments", 0 + max(ids) + 999)
+    two.execute("INSERT INTO clinics (name, department_id) VALUES ('Lock clinic', ?)", (ids[0],))   # refers to the locked row
+    two.rollback()
+    one.rollback()
+    one._run("BEGIN")
+    two._run("BEGIN")
+    one._hold_row("departments", ids[0])
+    two._hold_row("departments", ids[1])
+    ended = []
+
+    def cross(con, rid):
+        try:
+            con._hold_row("departments", rid)
+            ended.append("ok")
+        except dbapi.Busy:
+            ended.append("busy")
+        finally:
+            con.rollback()
+    threads = [threading.Thread(target=cross, args=a) for a in ((one, ids[1]), (two, ids[0]))]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    assert sorted(ended) == ["busy", "ok"]
+    one.execute("DELETE FROM departments WHERE name LIKE 'Lock %'")
+    one.commit()
+
+
+def pg_audit_storm(pg_two, app, users=10, each=5):
+    """Saves that share the gate, each with its audit row. Returns the errors."""
+    import threading
+    from hms.security import chain_insert
+    problems, start = [], threading.Barrier(users)
+
+    def work(con, n):
+        con.parallel = True
+        with app.app_context():
+            try:
+                start.wait()
+                for i in range(each):
+                    con.begin_write()
+                    chain_insert(con, "storm", "test", n * 100 + i, "x")
+                    con.commit()
+            except Exception as e:  # shown by the assertion of the caller
+                problems.append(e)
+                con.rollback()
+    threads = [threading.Thread(target=work, args=(pg_two(), n)) for n in range(users)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    return problems
+
+
+def test_pg_57d4a_audit_chain_under_load(pg_two, app, monkeypatch):
+    """Rules 3, 24, 26: 50 saves at once leave an unbroken chain – and without the chain's lock they don't."""
+    from hms.pg import connection
+    from hms.security import verify
+    db = pg_two()
+    db.execute("INSERT INTO compliance_settings (id) VALUES (1) ON CONFLICT DO NOTHING")
+    db.commit()
+    db.raw.execute("ALTER TABLE audit_log DISABLE TRIGGER USER")
+    db.execute("DELETE FROM audit_log")                                            # `pg_row` of an earlier test wrote one without a hash
+    db.commit()
+    db.raw.execute("ALTER TABLE audit_log ENABLE TRIGGER USER")
+    assert not pg_audit_storm(pg_two, app)
+    with app.app_context():
+        got = verify(db)
+    assert got["ok"] and got["rows"] == 50, got
+    usual = connection.Connection._run
+    monkeypatch.setattr(connection.Connection, "_run", lambda self, text, params=():
+                        usual(self, "SELECT pg_sleep(0.02)" if text == f"SELECT pg_advisory_xact_lock({connection.CHAIN_LOCK})" else text, params))
+    pg_audit_storm(pg_two, app)
+    with app.app_context():
+        assert not verify(db)["ok"]
+    monkeypatch.undo()
+    db.raw.execute("ALTER TABLE audit_log DISABLE TRIGGER USER")
+    db.execute("DELETE FROM audit_log WHERE action = 'storm'")
+    db.commit()
+    db.raw.execute("ALTER TABLE audit_log ENABLE TRIGGER USER")
+
+
+def test_pg_57d4a_audit_rows_come_last(pg_two, app, monkeypatch):
+    """Rule 3: waiting rows go with a rollback or a savepoint, and a save without its audit rows is no save."""
+    from hms import dbapi, security
+    db, other = pg_two(), pg_two()
+    count = lambda: other.execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'last'").fetchone()[0]
+    with app.app_context():
+        add = lambda what: security.chain_insert(db, what, "last", 1)
+        add("alone")
+        assert count() == 1 and not db.in_transaction                               # outside a save: written at once
+        db.execute("INSERT INTO departments (name) VALUES ('Last A')")
+        add("dropped")
+        db.rollback()
+        db.commit()
+        assert count() == 1
+        db.execute("INSERT INTO departments (name) VALUES ('Last A')")
+        add("kept")
+        with pytest.raises(dbapi.IntegrityError):
+            with db.savepoint():
+                add("undone")
+                db.execute("INSERT INTO departments (name) VALUES ('Last A')")
+        assert count() == 1
+        db.commit()
+        assert [r[0] for r in other.execute("SELECT action FROM audit_log WHERE entity = 'last' ORDER BY id")] == ["alone", "kept"]
+        db.execute("INSERT INTO departments (name) VALUES ('Last B')")
+        add("fails")
+        with monkeypatch.context() as m:
+            m.setattr(security, "row_hash", lambda *_a: 1 / 0)
+            with pytest.raises(ZeroDivisionError):
+                db.commit()
+        assert not db.in_transaction and count() == 2
+        assert not other.execute("SELECT 1 FROM departments WHERE name = 'Last B'").fetchone()
+    db.raw.execute("ALTER TABLE audit_log DISABLE TRIGGER USER")
+    db.execute("DELETE FROM audit_log WHERE entity = 'last'")
+    db.execute("DELETE FROM departments WHERE name LIKE 'Last %'")
+    db.commit()
+    db.raw.execute("ALTER TABLE audit_log ENABLE TRIGGER USER")
+
+
+def test_pg_57d4a_pool(pg_server, monkeypatch):
+    """Rule 9: used again, clean; a dead one is replaced; the old object reaches nothing; no more than KEEP wait."""
+    import pg_check
+    from hms import dbapi
+    from hms.pg import connection, pool
+    pool.close_all()
+    a = pool.take(pg_check.url())
+    raw = a.raw
+    a.parallel = True
+    a.begin_write()
+    a.audit_later(("never",))
+    a.close()
+    a.close()
+    for use in (lambda: a.execute("SELECT 1"), lambda: a.commit(), lambda: a.in_transaction):
+        with pytest.raises(dbapi.Error, match="closed"):
+            use()
+    monkeypatch.setattr(connection, "zone", lambda: "<x>-05:00")
+    b = pool.take(pg_check.url())
+    assert b.raw is raw and not b.in_transaction and not b.parallel and not b._audit
+    assert b.raw.execute("SELECT current_setting('hms.time_zone')").fetchone()[0] == "<x>-05:00"
+    c = pool.take(pg_check.url())
+    pid = b.raw.info.backend_pid
+    b.close()
+    c.raw.execute("SELECT pg_terminate_backend(%s)", (pid,))                       # the server ends the waiting connection
+    d = pool.take(pg_check.url())
+    assert d.raw is not raw and d.execute("SELECT 1").fetchone()[0] == 1 and raw.closed
+    monkeypatch.setattr(pool, "KEEP", 1)
+    raws = [c.raw, d.raw]
+    c.close()
+    d.close()
+    assert [r.closed for r in raws] == [False, True] and len(pool._idle) == 1
+    pool.close_all()
+    assert raws[0].closed

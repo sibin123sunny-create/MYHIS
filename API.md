@@ -171,6 +171,7 @@ Also downloadable generated documents: ZATCA invoice XML (`GET /billing/einvoice
 | Not allowed | 403 page | 403 |
 | Not found / deleted | 404 page | 404 |
 | Upload too large | 413 page | 413 |
+| The system is busy (another save held the lock over 10 s, or two saves waited for each other) | 503 page "your last step was not saved", `Retry-After: 5`; never repeated automatically | 503 `{"ok": false, "error"}` |
 | Server error | 500 page "Nothing was saved"; full traceback in `instance/logs/hms.log` only | 500 `{"ok": false, "error": "Server error"}` |
 
 - Validation happens on the server for every field (type, length, allowed value from the lookup / master,

@@ -8,7 +8,7 @@
   {"ok": false, "error": "<message for the user>"} with the HTTP status, never as an HTML page or a redirect to
   the sign-in page. Scripts call them through hmsJSON() in static/api.js.
 """
-from flask import current_app, flash, jsonify, redirect, request, url_for
+from flask import current_app, flash, g, jsonify, redirect, request, url_for
 
 
 class RuleError(Exception):
@@ -48,6 +48,7 @@ MESSAGES = {
     409: "That can't be done now.",
     413: "That file is too large to upload.",
     429: "Too many requests. Wait a moment and try again.",
+    503: "The system is busy: your last step was not saved. Go back, check what is shown and try again.",
     500: "Something went wrong on the server. Nothing was saved. Try again, and tell IT if it keeps happening.",
 }
 
@@ -63,8 +64,9 @@ def register(app):
     from flask import render_template
     from werkzeug.exceptions import HTTPException
 
+    from . import dbapi
     from .auth import safe_path
-    from .db import get_db
+    from .db import close_db, get_db
 
     @app.errorhandler(HTTPException)
     def http_error(e):
@@ -85,6 +87,20 @@ def register(app):
         if is_json_request():
             return json_error("Server error", 500)
         return render_template("error.html", code=500, message=MESSAGES[500]), 500
+
+    @app.errorhandler(dbapi.OperationalError)
+    def database_error(e):
+        """Another save held the lock too long, or two waited for each other (57d-4 rule 8). Never repeated automatically."""
+        if not dbapi.is_busy(e):
+            raise e  # the 500 page and the log
+        close_db()  # undoes what is open
+        g.busy = True  # the page below only reads: don't wait for the lock again
+        app.logger.warning("busy: %s could not save (%s)", request.endpoint, type(e).__name__)
+        if is_json_request():
+            body, code = json_error(MESSAGES[503], 503)
+        else:
+            body, code = render_template("error.html", code=503, message=MESSAGES[503]), 503
+        return body, code, {"Retry-After": "5"}
 
     @app.errorhandler(RuleError)
     def rule_error(e):

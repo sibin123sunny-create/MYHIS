@@ -2915,7 +2915,7 @@ the seeds also run on PostgreSQL, the SQLite upgrades don't; (c) `INSERT … SEL
 them in the step `grant_hr_attendance_kiosk`, which also runs on a new database; (d) `security.drop_triggers` / `ensure_chain` use SQLite's
 trigger SQL. **For 57d-5:** set the identity counters after the copy; look for names that differ only in É / é.
 
-### Phase 57d-4 — Many users saving at once: rules (written 25 Dec 2026, not started)
+### Phase 57d-4 — Many users saving at once: rules (written 25 Dec 2026; 57d-4a built the same day, 57d-4b and 4c not started)
 
 **Goal:** on PostgreSQL, saves that don't touch the same things run at the same time; nothing that one writer at a time protects today is lost.
 SQLite keeps its single writer and its behaviour.
@@ -2949,6 +2949,21 @@ automatic repeats, and a repeated view would send messages or files twice).
 9. **Connection pool** (a connection costs about 0.12 s here): one per process, as many as the web server's threads plus two. A returned connection is rolled
    back; a broken one is thrown away; the clock setting is renewed when the PC's offset changes. Written in-house (small) unless `psycopg_pool` proves
    better; the reason goes in `ARCHITECTURE.md` §2. Prepared statements stay off until `pytest --postgres` passes with them on.
+
+**Built 25 Dec 2026 (57d-4a), as written, with these decisions:**
+
+- **Outside calls (rule 7):** only NPHIES and ZATCA were called with a save open; HL7, off-site copies and jobs already committed first. `dbapi.outside_call(db)` before
+  every call refuses an open save (a test finds a call without it). A message on its way has the existing status *Sent*, a ZATCA attempt *Sending*. A second
+  message of the same kind is refused while one has no answer; the user sends the same message again (same bundle id) from its page, and its answer is then
+  applied. The answer is saved by itself; then the record is read again: if someone changed it meanwhile, the answer is kept but not applied.
+- **Busy (rule 8):** status 503, no automatic repeat. The browser may not keep the form's text, because patient pages must not be stored (`no-store`).
+- **Pool (rule 9), `hms/pg/pool.py`:** limits only the *unused* connections (8, `HMS_DATABASE_POOL`); the web server's threads limit the used ones. An object
+  given back can't reach the connection any more. Server-side prepared statements are off.
+- **Gate, audit queue, locks (rules 1–6):** `db.parallel_save`, `Connection.audit_later` / `commit`, `db.lock`, `db.lock_row`, `dbapi.LOCK_ORDER`. No view is marked yet.
+  The lock order is checked only in marked views, and only in tests.
+- **Open, seen on the way (not changed):** when NPHIES can't be reached at all, a pre-authorisation becomes *Rejected* and a claim *Denied*, as if the payer had
+  decided. This should become "not sent, try again" before NPHIES goes live.
+- Rule 27's run with every route marked belongs to 57d-4b: before the shared areas are locked it can only fail.
 
 #### 57d-4b — The shared areas, then the busiest routes
 

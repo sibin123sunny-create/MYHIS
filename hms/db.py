@@ -12,13 +12,28 @@ from . import dbapi
 
 def get_db():
     if "db" not in g:
-        g.db = dbapi.connect(current_app.config["DATABASE"], current_app.config["DATABASE_URL"])
-        if has_request_context() and request.method == "POST":
+        db = dbapi.connect(current_app.config["DATABASE"], current_app.config["DATABASE_URL"])
+        if has_request_context() and request.method == "POST" and not g.get("busy"):
+            view = current_app.view_functions.get(request.endpoint) if request.endpoint else None
+            db.parallel = bool(getattr(view, "parallel_save", False))
             # Take the write lock before the first read: views read then write (next document number,
             # stock on hand, bill totals), and two requests must not interleave between the two steps.
             # Other writers wait up to the busy timeout; readers are not blocked (WAL).
-            g.db.begin_write()
+            try:
+                db.begin_write()
+            except BaseException:
+                db.close()  # never a request that goes on without its lock
+                raise
+        g.db = db
     return g.db
+
+
+def parallel_save(view):
+    """Mark a POST view whose saves may run beside those of other marked views on PostgreSQL (57d-4). Only after each thing it reads
+    and then changes is locked with `db.lock` / `db.lock_row`, and with a test of several users at once. Unmarked views save alone,
+    as SQLite always does."""
+    view.parallel_save = True
+    return view
 
 
 def close_db(_exc=None):

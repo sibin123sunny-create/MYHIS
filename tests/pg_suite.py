@@ -13,17 +13,17 @@ from psycopg import sql
 
 import pg_check
 from hms import dbapi
-from hms.pg import connection
+from hms.pg import connection, pool
 
 ADMIN = "hms_local_admin"
 SQLITE_ONLY = re.compile(r"init-db|holds_for_a_moment|sqlite3\.connect|DROP TABLE|DROP INDEX|ALTER TABLE|PRAGMA|sqlite_master|backup-db|backup_db|dr_bundle|dr-bundle|DR_STORE|S3Stub")
 
-wrote, idle = set(), []
+wrote = set()
 state = {}
 
 
-class Reused(connection.Connection):
-    """Opening a connection costs over 100 ms on Windows: closed ones are used again (a pool for the application is 57d-4)."""
+class Recording(connection.Connection):
+    """Notes which tables a test writes to. The application's own pool hands these out."""
     def execute(self, text, params=()):
         note(text)
         cur = super().execute(text, params)
@@ -34,11 +34,6 @@ class Reused(connection.Connection):
     def executemany(self, text, rows):
         note(text)
         return super().executemany(text, rows)
-
-    def close(self):
-        if not self.raw.closed:
-            self.rollback()
-            idle.append(self.raw)
 
 
 class Backwards:
@@ -78,19 +73,13 @@ def note(text):
         wrote.add(m[1].lower())
 
 
-def connect(url, _open=connection.connect):
-    if idle:
-        return Reused(idle.pop())
-    return Reused(_open(url).raw)
-
-
 def start(backwards=False):
     state["reversed"] = backwards
     url = pg_check.url()
     if not url:
         sys.exit("--postgres needs HMS_TEST_DATABASE_URL (postgresql-test/README.md)")
     connection.settings(url)  # refuses a database that isn't a test database
-    connection.connect = connect
+    connection.connection_class = Recording
     os.environ["HMS_DATABASE_URL"] = url
 
 
@@ -173,8 +162,7 @@ def after_setup():
 
 
 def stop():
-    for raw in idle:
-        raw.close()
+    pool.close_all()
     if "admin" in state:
         if state.get("cols"):
             empty()

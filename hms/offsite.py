@@ -41,6 +41,7 @@ from datetime import datetime, timedelta, timezone
 
 from flask import current_app
 
+from . import dbapi
 from .db import move_into_place
 
 MAX_PUT = 5 * 1024 ** 3  # single PUT limit of S3
@@ -247,6 +248,7 @@ def copy_pending(db):
         for t in ts:
             if (name, t["id"]) in done:
                 continue
+            dbapi.outside_call(db)
             try:
                 n = copy_bundle_folder(folder, t["path"]) if t["kind"] == "Folder" else put_bundle_s3(folder, t["cfg"])
             except (OSError, RuntimeError, ValueError, KeyError) as e:

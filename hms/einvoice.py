@@ -31,6 +31,7 @@ with C14N 2.0; ZATCA specifies C14N 1.1 – check sample invoices with the SDK b
 """
 import base64
 import hashlib
+import http.client
 import json
 import urllib.request
 import uuid
@@ -39,6 +40,7 @@ from datetime import datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from . import dbapi
 from .db import audit, get_db
 from .errors import RuleError
 from .modules import requires
@@ -448,7 +450,8 @@ def fatoora_mode(inv):
 def fatoora_submit(db, eid):
     """Send the invoice to ZATCA when onboarding is done (ZATCA_API_URL and ZATCA_CSID in the environment).
     Records the attempt in `einvoice_submissions` (issued invoices are immutable) and returns a note (None when
-    submitted)."""
+    submitted). **Commits** before the call, so nobody waits for ZATCA (57d-4 rule 7); an attempt that stays "Sending" has no
+    answer and can be submitted again (the same invoice with the same UUID)."""
     import os
     inv = db.execute("SELECT * FROM einvoices WHERE id = ?", (eid,)).fetchone()
     if inv is None:
@@ -462,16 +465,33 @@ def fatoora_submit(db, eid):
         if bad:  # HTTPS only, never a local / private host (SSRF)
             return f"The ZATCA address is refused: {bad}"
     mode = fatoora_mode(inv)
+    last = db.execute("SELECT status, submitted_at FROM einvoice_submissions WHERE einvoice_id = ? ORDER BY id DESC LIMIT 1", (eid,)).fetchone()
+    if last and last["status"] in ("Reported", "Cleared"):
+        return "ZATCA has already accepted this invoice."
+    if last and last["status"] == "Sending" and (datetime.now() - datetime.fromisoformat(last["submitted_at"])).total_seconds() < 80:
+        return "This invoice is being sent to ZATCA right now. Wait for the answer, then reload the page."
 
-    def log(status, ref=None, note=None):
-        db.execute("""INSERT INTO einvoice_submissions (einvoice_id, mode, status, ref, note, submitted_by)
-                      VALUES (?, ?, ?, ?, ?, ?)""",
-                   (eid, mode, status, ref, note, g.user["id"] if g.get("user") else None))
+    def start(status, note=None):
+        return db.execute("""INSERT INTO einvoice_submissions (einvoice_id, mode, status, note, submitted_by)
+                             VALUES (?, ?, ?, ?, ?)""", (eid, mode, status, note, g.user["id"] if g.get("user") else None)).lastrowid
 
     if not url or not csid:
-        log("Not configured", note="ZATCA onboarding (CSID) is not complete")
+        start("Not configured", "ZATCA onboarding (CSID) is not complete")
         return ("ZATCA clearance is not configured yet: after onboarding set ZATCA_API_URL and ZATCA_CSID. "
                 "The invoice stays Not sent.")
+    sid = start("Sending")
+    db.commit()
+
+    def log(status, ref=None, note=None):
+        for attempt in (1, 2, 3):  # only storing the answer is repeated, never the call
+            try:
+                db.execute("UPDATE einvoice_submissions SET status = ?, ref = ?, note = ? WHERE id = ?", (status, ref, note, sid))
+                return db.commit()
+            except dbapi.OperationalError as busy:
+                db.rollback()
+                if attempt == 3 or not dbapi.is_busy(busy):
+                    raise
+    dbapi.outside_call(db)
     try:
         req = urllib.request.Request(
             f"{url.rstrip('/')}/invoices/{mode}/single", data=json.dumps(fatoora_payload(inv)).encode(),
@@ -486,7 +506,7 @@ def fatoora_submit(db, eid):
         status = "Cleared" if mode == "clearance" else "Reported"
         log(status, ref=answer)
         return None
-    except (OSError, ValueError) as exc:  # network / response error: recorded and shown to the user
+    except (OSError, http.client.HTTPException, ValueError) as exc:  # network / response error: recorded and shown to the user
         log("Error", note=str(exc)[:300])
         return f"ZATCA submission failed: {str(exc)[:200]}"
 

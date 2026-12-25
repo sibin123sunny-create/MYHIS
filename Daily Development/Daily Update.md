@@ -5163,3 +5163,4 @@ No development commits on 12 and 13 Dec.
 
 - Rules for many users saving at once on PostgreSQL written (57d-4, 27 rules in three parts); no code changed. Two defects of today's system found while checking: patient numbers stop working after 99,999 registrations in a year, and calls to NPHIES / ZATCA hold up everyone's saves.
 - Every document number (97: MRN, IP number, invoices, receipts, samples …) can now be configured under Master → Number Series; numbers no longer run out or repeat. New hospitals get an eight-digit MRN for life; existing ones keep theirs.
+- Groundwork for many users saving at once (57d-4a): nobody waits any more while NPHIES or ZATCA is answering; a clear "not saved, try again" page when the system is busy; on PostgreSQL connections are used again and audit rows are written at the end of each save. Saves still run one at a time.

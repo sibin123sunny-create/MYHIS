@@ -69,19 +69,30 @@ def chain_insert(db, action, entity, entity_id=None, detail=None, anonymous=Fals
     """`anonymous`: an anonymous incident report – the row keeps no user and no address."""
     user = None if anonymous else g.get("user")
     ip = request.remote_addr if has_request_context() and not anonymous else None
-    own = not db.in_transaction
-    if own:
-        db.begin_write()  # read the last hash and append under the write lock
-    last = db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
-    prev = last[0] if last and last[0] else ""
     at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     uid = user["id"] if user else None
     detail = str(detail)[:500] if detail is not None else None
-    h = row_hash(chain_key(), prev, uid, action, entity, entity_id, at, ip, detail)
-    db.execute("""INSERT INTO audit_log (user_id, action, entity, entity_id, at, ip, detail, prev_hash, hash)
-                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, action, entity, entity_id, at, ip, detail, prev, h))
+    row = (chain_key(), uid, action, entity, entity_id, at, ip, detail)
+    own = not db.in_transaction
+    if own:
+        db.begin_write()  # read the last hash and append under the write lock
+    if db.engine == "postgresql":
+        db.audit_later(row)  # `commit()` writes it, or nothing is saved
+    else:
+        write_chain(db, [row])
     if own:
         db.commit()
+
+
+def write_chain(db, rows):
+    """Append rows to the chain. The caller holds the only right to write to it."""
+    last = db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
+    prev = last[0] if last and last[0] else ""
+    for key, uid, action, entity, entity_id, at, ip, detail in rows:
+        h = row_hash(key, prev, uid, action, entity, entity_id, at, ip, detail)
+        db.execute("""INSERT INTO audit_log (user_id, action, entity, entity_id, at, ip, detail, prev_hash, hash)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, action, entity, entity_id, at, ip, detail, prev, h))
+        prev = h
 
 
 def drop_triggers(db):

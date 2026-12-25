@@ -98,7 +98,8 @@ def local_eligibility(db, pol, day=None):
 
 def check_policy(db, pid, ins_id):
     """Check one policy and store the result on it (NPHIES when switched on, else locally). Never raises; the caller
-    commits. Run after the registration / policy save, never inside its write transaction."""
+    commits the result. Run after the registration / policy save: with NPHIES on, it commits before the call and undoes what is
+    open when the check fails."""
     pol = db.execute("SELECT * FROM patient_insurance WHERE id = ? AND patient_id = ? AND deleted = 0", (ins_id, pid)).fetchone()
     if pol is None:
         return None
@@ -107,15 +108,10 @@ def check_policy(db, pid, ins_id):
     if nphies_settings(db).get("enabled"):
         from .nphies import check_eligibility
         try:
-            with db.savepoint():
-                try:
-                    _eid, status, note = check_eligibility(db, pid, ins_id)
-                    status = status if status in ELIGIBILITY else "Error"
-                except dbapi.Error:
-                    raise  # undo the block, then store the error on the policy below
-                except Exception as exc:  # a payer / network failure never blocks registration; its message log stays
-                    status, note = "Error", str(exc)[:300]
-        except dbapi.Error as exc:
+            _eid, status, note = check_eligibility(db, pid, ins_id)
+            status = status if status in ELIGIBILITY else "Error"
+        except Exception as exc:  # a payer, network or database failure never blocks registration; a message that was sent stays logged
+            db.rollback()
             status, note = "Error", str(exc)[:300]
     if status is None:
         status, note = local_eligibility(db, pol)
@@ -130,6 +126,7 @@ def check_patient(db, pid):
     out_rows = []
     for p in db.execute("SELECT id FROM patient_insurance WHERE patient_id = ? AND deleted = 0", (pid,)).fetchall():
         out_rows.append(check_policy(db, pid, p["id"]))
+        db.commit()  # each policy by itself: a failing check of the next one must not undo it
     return out_rows
 
 

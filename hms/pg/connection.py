@@ -15,7 +15,8 @@ from psycopg.pq import Format, TransactionStatus
 
 from .. import dbapi
 
-WRITER_LOCK = 5701     # advisory lock: one writer at a time, as SQLite (finer locks come with 57d-4)
+WRITER_LOCK = 5701     # advisory lock, the gate: alone by default, as SQLite; views marked `parallel_save` share it (57d-4)
+CHAIN_LOCK = 5702      # held only while the audit rows are written, at the very end of a save
 CLOCK_SECONDS = 10     # the server's clock may differ this much from this computer's
 LOCAL = {"", "localhost", "127.0.0.1", "::1"}
 READS = {"SELECT", "VALUES", "SHOW", "EXPLAIN", "TABLE", "SET"}
@@ -146,8 +147,8 @@ class Cursor:
 
 def _error(e):
     """The same error class as on SQLite. The text names places only: PostgreSQL's own words repeat the row (patient data)."""
-    if isinstance(e, pg_errors.LockNotAvailable):
-        return dbapi.OperationalError("database is locked")
+    if isinstance(e, (pg_errors.LockNotAvailable, pg_errors.DeadlockDetected)):
+        return dbapi.Busy("database is locked")
     state, d = e.sqlstate or "", e.diag
     if state == "23000" and d.message_primary:  # our own triggers (triggers.sql)
         return dbapi.IntegrityError(d.message_primary)
@@ -184,12 +185,22 @@ def _plan(sql):
     return text, writes, table
 
 
+class _Closed:
+    """A connection that was given back may already serve another request: nothing may reach it through the old object."""
+    def __getattr__(self, name):
+        raise dbapi.Error("Cannot operate on a closed database.")
+
+
+CLOSED = _Closed()
+
+
 class Connection(dbapi.Savepoints):
     engine = "postgresql"
     _with_id = {}  # which tables have an id column, per database and schema: read once (rule 21)
 
-    def __init__(self, raw):
-        self.raw = raw
+    def __init__(self, raw, give_back=None):
+        self.raw, self._give_back = raw, give_back
+        self._audit = []  # rows waiting for the end of the save (security.chain_insert)
 
     @property
     def in_transaction(self):
@@ -206,10 +217,26 @@ class Connection(dbapi.Savepoints):
         try:
             # Each statement sees what was committed before it (read committed), so the first read after the lock is up to date.
             self._run("BEGIN ISOLATION LEVEL READ COMMITTED")
-            self._run(f"SELECT pg_advisory_xact_lock({WRITER_LOCK})")
+            self._run(f"SELECT pg_advisory_xact_lock{'_shared' if self.parallel else ''}({WRITER_LOCK})")
         except dbapi.Error:
             self.rollback()
             raise
+
+    def _hold(self, place, key):
+        self._run("SELECT pg_advisory_xact_lock(%s::int, hashtext(%s))", (place, str(key)))
+
+    def _hold_row(self, table, rid):
+        return self._run(f"SELECT 1 FROM {table} WHERE id = %s FOR NO KEY UPDATE", (rid,)).fetchone() is not None
+
+    def audit_later(self, row):
+        """Written by `commit()`: the chain has one end, so whoever holds it makes every other save wait (57d-4 rule 3)."""
+        self._audit.append(row)
+
+    def _queued(self):
+        return len(self._audit)
+
+    def _forget(self, queued):
+        del self._audit[queued:]
 
     def _tables_with_id(self):
         key = (self.raw.info.host, self.raw.info.port, self.raw.info.dbname, self._run("SELECT current_schema()").fetchone()[0])
@@ -244,14 +271,35 @@ class Connection(dbapi.Savepoints):
             self.rollback()
             raise dbapi.OperationalError("nothing was saved: a statement of this transaction had failed")
         if self.in_transaction:
-            self._run("COMMIT")
+            try:
+                if self._audit:
+                    from ..security import write_chain
+                    self._run(f"SELECT pg_advisory_xact_lock({CHAIN_LOCK})")
+                    write_chain(self, self._audit)
+                self._run("COMMIT")
+            except BaseException:
+                self.rollback()  # without its audit rows nothing is saved
+                raise
+        self._audit, self._held = [], ()
 
     def rollback(self):
-        if self.in_transaction and not self.raw.closed:
+        self._audit, self._held = [], ()
+        if self.raw is not CLOSED and not self.raw.closed and self.in_transaction:
             self._run("ROLLBACK")
 
     def close(self):
-        self.raw.close()
+        raw = self.raw
+        if raw is CLOSED:
+            return
+        try:
+            self.rollback()
+        except dbapi.Error:
+            raw.close()
+        self.raw = CLOSED
+        if self._give_back and not raw.closed:
+            self._give_back(raw)
+        else:
+            raw.close()
 
 
 # ---------------------------------------------------------------- opening
@@ -281,16 +329,21 @@ def zone():
     return f"<{'-' if minutes < 0 else '+'}{text.replace(':', '')}>{'+' if minutes < 0 else '-'}{text}"
 
 
+connection_class = Connection  # the tests record what is written (tests/pg_suite.py)
+
+
 def connect(url):
+    """A new connection that is closed after use; the application takes its connections from `pool.py`."""
     info = settings(url)
     options = (f"{info.pop('options', None) or ''} -c hms.time_zone={zone()} -c lock_timeout={dbapi.BUSY_SECONDS}s "
                "-c default_transaction_isolation=read\\ committed -c client_min_messages=warning")
     try:
-        raw = psycopg.connect(**info, options=options.strip(), autocommit=True, row_factory=_rows)
+        raw = psycopg.connect(**info, options=options.strip(), autocommit=True, row_factory=_rows,
+                              prepare_threshold=None)  # statements are not prepared on the server (57d-4 rule 9)
     except psycopg.Error:
         raise dbapi.OperationalError("No connection to the PostgreSQL server.") from None
     _adapt(raw)
-    return Connection(raw)
+    return connection_class(raw)
 
 
 def check_server(db):

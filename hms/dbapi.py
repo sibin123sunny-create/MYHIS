@@ -22,6 +22,22 @@ BUSY_SECONDS = 10          # wait for another writer instead of failing with "da
 MIN_SQLITE = (3, 39, 0)    # IS [NOT] DISTINCT FROM
 
 
+
+class Busy(OperationalError):
+    """Another save held what this one needs for too long, or two saves waited for each other (PostgreSQL)."""
+
+
+def is_busy(e):
+    return isinstance(e, Busy) or isinstance(e, OperationalError) and "locked" in str(e)
+
+
+def outside_call(db):
+    """Call this right before talking to another system (NPHIES, ZATCA, an interface engine, off-site storage): with a save open,
+    every other user would wait for the answer (57d-4 rule 7)."""
+    if db.in_transaction:
+        raise RuntimeError("commit before calling another system: an open save makes every other user wait for the answer")
+
+
 # ---------------------------------------------------------------- which engine
 
 def check_engine(url, version=None):
@@ -45,9 +61,48 @@ def check_engine(url, version=None):
 
 # ---------------------------------------------------------------- connections
 
+# Things a save may lock, in the only order allowed (57d-4 rule 5): two saves that take them alike can never wait for each other.
+LOCK_ORDER = ("patient", "visit", "document", "place", "stock", "series", "einvoice")
+ROW_LOCKS = {"patients": "patient", "encounters": "visit", "admissions": "visit", "ip_beds": "place", "ip_rooms": "place",
+             "number_series": "series"}  # any other table: a document (bill, claim, order, shift …)
+CHECK_LOCK_ORDER = False  # the tests switch it on
+
+
 class Savepoints:
     """For both engines."""
     _savepoints = 0
+    parallel = False  # may save beside other marked views (db.parallel_save); set before the first statement, never changed later
+    _held = ()        # (place in LOCK_ORDER, key) of this transaction's locks
+
+    def _queued(self):
+        return 0
+
+    def _forget(self, queued):
+        pass
+
+    def lock(self, kind, key):
+        """Hold `key` (a number or a short text) of `kind` until the commit; others who ask for it wait. Take it before reading
+        what you are about to change. It opens the write transaction if none is open."""
+        if not self.in_transaction:
+            self.begin_write()
+        self._in_order(kind, key)
+        self._hold(LOCK_ORDER.index(kind), key)
+
+    def lock_row(self, table, rid):
+        """Hold one row until the commit; False when it doesn't exist. Others can still read it and add rows that refer to it."""
+        if not self.in_transaction:
+            self.begin_write()
+        self._in_order(ROW_LOCKS.get(table, "document"), (table, rid))
+        return self._hold_row(_name(table), rid)
+
+    def _in_order(self, kind, key):
+        table, key = key if isinstance(key, tuple) else ("", key)
+        mine = (LOCK_ORDER.index(kind), (table, isinstance(key, str), key))
+        if mine in self._held:
+            return
+        if CHECK_LOCK_ORDER and self.parallel and self._held and mine < max(self._held):
+            raise RuntimeError(f"lock {kind} {key} taken after {LOCK_ORDER[max(self._held)[0]]}: see LOCK_ORDER")
+        self._held += (mine,)
 
     @contextmanager
     def savepoint(self):
@@ -57,6 +112,7 @@ class Savepoints:
         own = not self.in_transaction
         if own:
             self.begin_write()
+        queued = self._queued()
         self._savepoints += 1
         name = f"hms_sp{self._savepoints}"
         self.execute(f"SAVEPOINT {name}")
@@ -69,6 +125,7 @@ class Savepoints:
                 else:
                     self.execute(f"ROLLBACK TO {name}")
                     self.execute(f"RELEASE {name}")
+                    self._forget(queued)
             raise
         self.execute(f"RELEASE {name}")
 
@@ -81,6 +138,21 @@ class Connection(Savepoints, sqlite3.Connection):
         chain). Fails when a transaction is already open."""
         self.execute("BEGIN IMMEDIATE")
 
+    # SQLite has one writer at a time: an open write transaction already holds everything
+    def _hold(self, place, key):
+        pass
+
+    def _hold_row(self, table, rid):
+        return self.execute(f"SELECT 1 FROM {table} WHERE id = ?", (rid,)).fetchone() is not None
+
+    def commit(self):
+        super().commit()
+        self._held = ()
+
+    def rollback(self):
+        super().rollback()
+        self._held = ()
+
 
 connection_class = Connection  # the SQL report of the tests replaces it (tests/sql_report.py)
 
@@ -88,8 +160,8 @@ connection_class = Connection  # the SQL report of the tests replaces it (tests/
 def connect(path, url=""):
     """The live database: SQLite at `path`, or the PostgreSQL database `url` names."""
     if (url or "").strip():
-        from .pg import connection
-        return connection.connect(url)
+        from .pg import pool
+        return pool.take(url)
     db = sqlite3.connect(path, timeout=BUSY_SECONDS, factory=connection_class)
     db.row_factory = Row
     db.execute("PRAGMA foreign_keys = ON")

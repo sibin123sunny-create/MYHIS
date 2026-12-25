@@ -70,6 +70,8 @@ what it replaces, its licence and how it is maintained. Prefer the standard libr
 
 **Optional: `psycopg` 3** (`requirements-postgres.txt`), needed only when `HMS_DATABASE_URL` names a PostgreSQL database. Python has no
 PostgreSQL driver of its own; psycopg is the usual one, actively maintained, licence LGPL-3.0 (used unchanged as a library).
+Connections are used again by our own small pool (`hms/pg/pool.py`, 57d-4a; at most `HMS_DATABASE_POOL`, default 8, wait unused per process):
+`psycopg_pool` would be a further package with threads of its own for about 60 lines.
 
 ### Explicitly not used (and why)
 

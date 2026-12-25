@@ -24,6 +24,8 @@ def pytest_runtest_setup(item):
 
 
 def pytest_configure(config):
+    from hms import dbapi
+    dbapi.CHECK_LOCK_ORDER = True  # 57d-4 rule 5
     if config.getoption("--postgres"):
         import pg_suite
         pg_suite.start(config.getoption("--unsorted-reversed"))

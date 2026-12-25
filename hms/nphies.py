@@ -7,6 +7,7 @@ Blueprints:
   message log and transport dispatch (`MockTransport` for local simulation/tests, `HttpTransport` when CHI
   onboarding credentials and URL are configured).
 """
+import http.client
 import json
 import urllib.error
 import urllib.request
@@ -14,6 +15,7 @@ from datetime import datetime
 
 from flask import Blueprint, Response, abort, flash, g, redirect, render_template, request, url_for
 
+from . import dbapi
 from .db import audit, get_db
 from .diagnostics import next_no
 from .einvoice import vat_number_problem
@@ -257,7 +259,7 @@ class HttpTransport:
             parsed = parse_response(data) if isinstance(data, dict) else {"disposition": f"HTTP {e.code}"}
             return {"ok": False, "http_status": e.code, "outcome_code": "error",
                     "outcome_text": (parsed.get("disposition") or f"HTTP {e.code}")[:300], "response": data}
-        except (urllib.error.URLError, ValueError, OSError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, ValueError, OSError) as e:
             return {"ok": False, "http_status": None, "outcome_code": "error",
                     "outcome_text": f"Connection error: {str(e)[:250]}", "response": None}
 
@@ -293,34 +295,82 @@ def record_message(db, msg_type, bundle_id, bundle, payer_id=None, patient_id=No
     return mid, ok, issues
 
 
+def _give_up_after(st):
+    """Seconds after which a message without an answer is no longer on its way."""
+    return int(st.get("timeout_sec") or 20) + 60
+
+
+def being_sent(db, m, st=None):
+    """The message left less than a minute after the time limit ago: its answer may still come."""
+    if m["status"] != "Sent" or not m["sent_at"]:
+        return False
+    age = (datetime.now() - datetime.fromisoformat(m["sent_at"])).total_seconds()
+    return age < _give_up_after(st or settings(db))
+
+
+def refuse_unanswered(db, msg_type, preauth_id=None, claim_id=None):
+    """The payer may already have the last message of this kind: a second one could be a second claim. The user decides on the
+    message's page (57d-4 rule 7: never repeated automatically)."""
+    col, rid = ("preauth_id", preauth_id) if preauth_id else ("claim_id", claim_id)
+    m = db.execute(f"SELECT id, message_no FROM nphies_messages WHERE {col} = ? AND msg_type = ? AND status = 'Sent' ORDER BY id DESC LIMIT 1",
+                   (rid, msg_type)).fetchone()
+    if m:
+        raise RuleError(f"{m['message_no']} was sent and has no answer yet. Send that message again instead of starting a new one.",
+                        back=url_for("nphies_msg.view", mid=m["id"]) if request else None)
+
+
 def send_message(db, mid, transport=None):
-    """Dispatch a logged NPHIES message via the active transport and save its response. Caller commits."""
+    """Send a logged NPHIES message and save the answer. **Commits**: what the caller has written so far is saved together with
+    the mark "Sent" before the call, so nobody waits for the payer (57d-4 rule 7). Afterwards the answer is saved and a new write
+    transaction is open: read again what you are about to change. A message that stays "Sent" has no answer; the user can send
+    the same message again from its page."""
     m = db.execute("SELECT * FROM nphies_messages WHERE id = ?", (mid,)).fetchone()
     if m is None:
         abort(404)
     st = settings(db)
+    back = url_for("nphies_msg.view", mid=mid) if request else None
     if not st.get("enabled"):
-        raise RuleError("NPHIES is switched off (enable it under Master → NPHIES first).",
-                        back=url_for("nphies_msg.view", mid=mid) if request else None)
+        raise RuleError("NPHIES is switched off (enable it under Master → NPHIES first).", back=back)
+    if being_sent(db, m, st):
+        raise RuleError(f"{m['message_no']} is being sent right now. Wait for the answer, then reload the page.", back=back)
     bundle = json.loads(m["request_json"])
     ok_val, issues = validate_bundle(bundle)
     if not ok_val:
-        raise RuleError("Fix profile validation issues before sending: " + issues[0],
-                        back=url_for("nphies_msg.view", mid=mid) if request else None)
+        raise RuleError("Fix profile validation issues before sending: " + issues[0], back=back)
     tr = get_transport(st, override=transport)
+    db.execute("""UPDATE nphies_messages SET status = 'Sent', sent_at = datetime('now', 'localtime'), http_status = NULL,
+                  outcome_code = NULL, outcome_text = NULL, response_json = NULL WHERE id = ?""", (mid,))
+    db.commit()
+    dbapi.outside_call(db)
     res = tr.send(bundle, st)
     new_status = "Acknowledged" if res["ok"] else "Error"
     resp_txt = json.dumps(res["response"], indent=2) if res.get("response") is not None else None
-    db.execute(
-        """UPDATE nphies_messages
-           SET status = ?, http_status = ?, outcome_code = ?, outcome_text = ?, response_json = ?,
-               sent_at = datetime('now', 'localtime')
-           WHERE id = ?""",
-        (new_status, res.get("http_status"), res.get("outcome_code"),
-         (res.get("outcome_text") or "")[:300] or None, resp_txt, mid),
-    )
-    audit("nphies_send", "nphies_message", mid, f"{new_status} ({res.get('http_status') or '-'})")
+    for attempt in (1, 2, 3):  # the answer is worth waiting for: only storing it is repeated, never the call
+        try:
+            db.begin_write()
+            db.execute(
+                """UPDATE nphies_messages
+                   SET status = ?, http_status = ?, outcome_code = ?, outcome_text = ?, response_json = ? WHERE id = ?""",
+                (new_status, res.get("http_status"), res.get("outcome_code"), (res.get("outcome_text") or "")[:300] or None,
+                 resp_txt, mid))
+            audit("nphies_send", "nphies_message", mid, f"{new_status} ({res.get('http_status') or '-'})")
+            db.commit()  # by itself: a rule that refuses the next step must not take the answer with it
+            db.begin_write()
+            break
+        except dbapi.OperationalError as e:
+            db.rollback()
+            if attempt == 3 or not dbapi.is_busy(e):
+                raise
     return new_status, res
+
+
+def _changed_meanwhile(db, entity, rid, number, mid):
+    """Someone changed the record while the payer was answering: their change stays, the answer is on the message."""
+    audit("nphies_not_applied", entity, rid, f"message {mid}")
+    db.commit()
+    raise RuleError(f"{number} was changed by someone else while NPHIES was answering. The answer is saved on this message but was not "
+                    "applied: compare them and enter it by hand if needed.",
+                    back=url_for("nphies_msg.view", mid=mid) if request else None)
 
 
 def _dx_from_text(db, raw_text):
@@ -596,7 +646,8 @@ def view(mid):
         abort(404)
     bundle = json.loads(m["request_json"])
     ok_val, issues = validate_bundle(bundle)
-    return render_template("insurance/nphies_view.html", m=m, st=settings(db), ok_val=ok_val, issues=issues)
+    st = settings(db)
+    return render_template("insurance/nphies_view.html", m=m, st=st, ok_val=ok_val, issues=issues, waiting=being_sent(db, m, st))
 
 
 @nphies_msg.route("/<int:mid>/json")
@@ -640,7 +691,7 @@ def claim_build(cid):
 @requires("nphies_messages", "edit")
 def send(mid):
     db = get_db()
-    new_status, res = send_message(db, mid)
+    new_status, res = resend(db, mid)
     db.commit()
     if new_status == "Acknowledged":
         flash(f"NPHIES message acknowledged: {res.get('outcome_text')}", "success")
@@ -668,7 +719,8 @@ def eligibilities_for(db, pid, eid=None, limit=10):
 
 
 def check_eligibility(db, pid, ins_id, eid=None, purpose="benefits", transport=None, back=None):
-    """Run a NPHIES CoverageEligibilityRequest for a patient's policy. Caller commits."""
+    """Run a NPHIES CoverageEligibilityRequest for a patient's policy. Commits before the call (`send_message`); the caller
+    commits the result."""
     if purpose not in ELIG_PURPOSES:
         purpose = "benefits"
     st = settings(db)
@@ -700,7 +752,19 @@ def check_eligibility(db, pid, ins_id, eid=None, purpose="benefits", transport=N
         audit("eligibility_error", "insurance_eligibility", elgid, issues[0][:200])
         return elgid, "Error", "; ".join(issues[:2])
 
+    elgid = db.execute(
+        """INSERT INTO insurance_eligibilities
+           (eligibility_no, patient_id, insurance_id, encounter_id, ins_company, ins_policy_number,
+            purpose, status, response_ref, message_id, checked_by)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)""",
+        (elg_no, pid, pol["id"], eid, pol["ins_company"] or "Insurance",
+         pol["ins_policy_number"] or "—", purpose, bid, mid, uid),
+    ).lastrowid
     new_msg_st, res = send_message(db, mid, transport=transport)
+    return (elgid, *_apply_eligibility(db, elgid, new_msg_st, res))
+
+
+def _apply_eligibility(db, elgid, new_msg_st, res):
     parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
     if new_msg_st != "Acknowledged" or parsed["outcome"] == "error":
         elg_status, inforce = "Error", None
@@ -709,16 +773,10 @@ def check_eligibility(db, pid, ins_id, eid=None, purpose="benefits", transport=N
         inforce = 1 if parsed.get("inforce") else 0
         elg_status = "Eligible" if inforce else "Ineligible"
         summary = (parsed.get("benefit_summary") or parsed.get("disposition") or elg_status)[:400]
-    elgid = db.execute(
-        """INSERT INTO insurance_eligibilities
-           (eligibility_no, patient_id, insurance_id, encounter_id, ins_company, ins_policy_number,
-            purpose, status, inforce, response_ref, benefit_summary, message_id, checked_by)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (elg_no, pid, pol["id"], eid, pol["ins_company"] or "Insurance",
-         pol["ins_policy_number"] or "—", purpose, elg_status, inforce, bid, summary, mid, uid),
-    ).lastrowid
+    db.execute("UPDATE insurance_eligibilities SET status = ?, inforce = ?, benefit_summary = ? WHERE id = ?",
+               (elg_status, inforce, summary, elgid))
     audit("eligibility_check", "insurance_eligibility", elgid, f"{elg_status}: {summary[:120]}")
-    return elgid, elg_status, summary
+    return elg_status, summary
 
 
 def _apply_preauth_response(db, pa, mid, res):
@@ -792,12 +850,16 @@ def send_preauth(db, paid, transport=None):
     back = url_for("preauth.view", paid=paid) if request else None
     if pa["status"] in ("Approved", "Cancelled"):
         raise RuleError(f"{pa['preauth_no']} is already {pa['status'].lower()}.", back=back)
+    refuse_unanswered(db, "Preauth", preauth_id=paid)
     mid, ok_val, issues = build_for_preauth(db, paid)
     if not ok_val:
         db.commit()
         raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
     _, res = send_message(db, mid, transport=transport)
-    new_st, disp = _apply_preauth_response(db, pa, mid, res)
+    now = get_preauth(paid)
+    if now["status"] != pa["status"]:
+        _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
+    new_st, disp = _apply_preauth_response(db, now, mid, res)
     audit("nphies_preauth", "preauth", paid, f"{new_st}: {disp[:120]}")
     return mid, new_st, disp
 
@@ -809,6 +871,7 @@ def poll_preauth(db, paid, transport=None):
     back = url_for("preauth.view", paid=paid) if request else None
     if pa["status"] not in ("Submitted", "Info requested"):
         raise RuleError("Poll is available for Submitted or Info requested pre-authorisations.", back=back)
+    refuse_unanswered(db, "Poll", preauth_id=paid)
     st = settings(db)
     payer = payer_for(db, pa["ins_company"])
     bid, bundle = build_poll_bundle(db, st, payer, pa["payer_ref"] or pa["preauth_no"], focus_kind="Claim")
@@ -819,7 +882,10 @@ def poll_preauth(db, paid, transport=None):
     if not ok_val:
         raise RuleError("Poll validation failed: " + issues[0], back=back)
     _, res = send_message(db, mid, transport=transport)
-    new_st, disp = _apply_preauth_response(db, pa, mid, res)
+    now = get_preauth(paid)
+    if now["status"] != pa["status"]:
+        _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
+    new_st, disp = _apply_preauth_response(db, now, mid, res)
     audit("nphies_poll", "preauth", paid, f"{new_st}: {disp[:120]}")
     return mid, new_st, disp
 
@@ -834,6 +900,7 @@ def communicate_preauth(db, paid, message_text, attach_notes=True, attach_result
     msg_txt = (message_text or "").strip()[:1000]
     if not msg_txt:
         raise RuleError("Enter the clinical response or follow-up message for the insurer.", back=back)
+    refuse_unanswered(db, "Communication", preauth_id=paid)
     attachments = []
     if attach_notes:
         where = "encounter_id = ?" if pa["encounter_id"] else "patient_id = ?"
@@ -865,29 +932,43 @@ def communicate_preauth(db, paid, message_text, attach_notes=True, attach_result
     if not ok_val:
         db.commit()
         raise RuleError("Communication validation failed: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
-    msg_st, res = send_message(db, mid, transport=transport)
+    msg_st, _res = send_message(db, mid, transport=transport)
+    if get_preauth(paid)["status"] != pa["status"]:
+        _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
+    _apply_communication(db, paid, mid, msg_st)
+    audit("nphies_communication", "preauth", paid, f"{msg_st} ({len(attachments)} attachment(s))")
+    return mid, msg_st, len(attachments)
+
+
+def _apply_communication(db, paid, mid, msg_st):
     if msg_st == "Acknowledged":
         db.execute(
             """UPDATE insurance_preauths SET status = 'Submitted', nphies_status = 'Communicated', nphies_msg_id = ?,
                submitted_at = COALESCE(submitted_at, datetime('now', 'localtime')) WHERE id = ?""",
             (mid, paid),
         )
-    audit("nphies_communication", "preauth", paid, f"{msg_st} ({len(attachments)} attachment(s))")
-    return mid, msg_st, len(attachments)
 
 
 def send_claim(db, cid, transport=None):
     """Build and dispatch an Insurance Claim via NPHIES and move Draft -> Submitted (or Denied)."""
-    from .insurance import _recalc_claim, get_claim
+    from .insurance import get_claim
     c = get_claim(cid)
     back = url_for("claims.view", cid=cid) if request else None
     if c["status"] not in ("Draft", "Submitted"):
         raise RuleError(f"{c['claim_no']} is {c['status'].lower()}: only Draft or Submitted claims can be dispatched.", back=back)
+    refuse_unanswered(db, "Claim", claim_id=cid)
     mid, ok_val, issues = build_for_claim(db, cid)
     if not ok_val:
         db.commit()
         raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
     msg_st, res = send_message(db, mid, transport=transport)
+    if get_claim(cid)["status"] != c["status"]:
+        _changed_meanwhile(db, "insurance_claim", cid, c["claim_no"], mid)
+    return (mid, *_apply_claim_response(db, cid, mid, msg_st, res))
+
+
+def _apply_claim_response(db, cid, mid, msg_st, res):
+    from .insurance import _recalc_claim
     parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
     disp = (parsed.get("disposition") or res.get("outcome_text") or "").strip()
     now_str = db.execute("SELECT datetime('now', 'localtime')").fetchone()[0]
@@ -909,7 +990,7 @@ def send_claim(db, cid, transport=None):
         )
         _recalc_claim(db, cid)
         audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
-        return mid, "Denied", reason
+        return "Denied", reason
 
     db.execute(
         """UPDATE insurance_claims
@@ -923,19 +1004,17 @@ def send_claim(db, cid, transport=None):
         (sub_ref, now_str[:10], now_str, uid, (parsed["outcome"] or "Sent").title(), mid, cid),
     )
     audit("nphies_claim_send", "insurance_claim", cid, f"{parsed['outcome']}: {disp[:120]}")
-    return mid, "Submitted", disp
+    return "Submitted", disp
 
 
 def sync_claim_remittance(db, cid, transport=None, mode=None):
     """Fetch NPHIES PaymentReconciliation / ClaimResponse and apply payments/disallowances onto the claim."""
-    from .fields import lookups
-    from .insurance import _recalc_claim, apply_remittance, get_claim
+    from .insurance import get_claim
     c = get_claim(cid)
     back = url_for("claims.view", cid=cid) if request else None
     if c["status"] not in ("Submitted", "Partly settled"):
         raise RuleError("Remittance sync applies to Submitted or Partly settled claims.", back=back)
-    pay_modes = lookups()["payment_mode"]
-    chosen_mode = mode if mode in pay_modes else ("Bank transfer" if "Bank transfer" in pay_modes else pay_modes[0])
+    refuse_unanswered(db, "Reconciliation", claim_id=cid)
     st = settings(db)
     payer = payer_for(db, c["ins_company"])
     bid, bundle = build_poll_bundle(db, st, payer, c["submission_ref"] or c["claim_no"], focus_kind="PaymentReconciliation")
@@ -946,6 +1025,20 @@ def sync_claim_remittance(db, cid, transport=None, mode=None):
     if not ok_val:
         raise RuleError("Reconciliation poll validation failed: " + issues[0], back=back)
     msg_st, res = send_message(db, mid, transport=transport)
+    now = get_claim(cid)
+    if (now["status"], now["total_paid"], now["total_disallowed"]) != (c["status"], c["total_paid"], c["total_disallowed"]):
+        _changed_meanwhile(db, "insurance_claim", cid, c["claim_no"], mid)
+    return (mid, *_apply_remittance_response(db, now, mid, msg_st, res, mode))
+
+
+def _apply_remittance_response(db, c, mid, msg_st, res, mode=None):
+    """`c`: the claim as it is now, read after the answer came."""
+    from .fields import lookups
+    from .insurance import _recalc_claim, apply_remittance
+    cid = c["id"]
+    back = url_for("claims.view", cid=cid) if request else None
+    pay_modes = lookups()["payment_mode"]
+    chosen_mode = mode if mode in pay_modes else ("Bank transfer" if "Bank transfer" in pay_modes else pay_modes[0])
     parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
     disp = (parsed.get("disposition") or res.get("outcome_text") or "").strip()
 
@@ -965,7 +1058,7 @@ def sync_claim_remittance(db, cid, transport=None, mode=None):
             )
             _recalc_claim(db, cid)
             audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
-            return mid, "Denied", reason
+            return "Denied", reason
         raise RuleError(f"NPHIES returned error: {reason}", back=back)
 
     cbills = db.execute("SELECT * FROM insurance_claim_bills WHERE claim_id = ? ORDER BY id", (cid,)).fetchall()
@@ -1027,7 +1120,7 @@ def sync_claim_remittance(db, cid, transport=None, mode=None):
                        (round(cb["disallowed_amount"] + damt, 2), rsn, dcode, cb["id"]))
         _recalc_claim(db, cid)
         audit("nphies_claim_denied", "insurance_claim", cid, reason[:120])
-        return mid, "Denied", reason
+        return "Denied", reason
 
     if tot_paid <= 0.005 and tot_dis <= 0.005:
         raise RuleError("No payable or disallowed amounts returned in NPHIES response.", back=back)
@@ -1037,7 +1130,42 @@ def sync_claim_remittance(db, cid, transport=None, mode=None):
         f"NPHIES {parsed['resource_type']} ({disp})"[:300], parsed_lines,
     )
     db.execute("UPDATE insurance_claims SET nphies_status = 'Reconciled', nphies_msg_id = ? WHERE id = ?", (mid, cid))
-    return mid, new_status, f"Paid {tot_p:.2f}, disallowed {tot_d:.2f}"
+    return new_status, f"Paid {tot_p:.2f}, disallowed {tot_d:.2f}"
+
+
+def resend(db, mid, transport=None):
+    """Send a message again from its page. When it had no answer yet, the answer is now applied as if it had come the first time –
+    if the record still allows it."""
+    from .insurance import get_claim, get_preauth
+    m = db.execute("SELECT * FROM nphies_messages WHERE id = ?", (mid,)).fetchone()
+    if m is None:
+        abort(404)
+    status, res = send_message(db, mid, transport=transport)
+    if m["status"] != "Sent":
+        return status, res
+    if m["msg_type"] == "Eligibility":
+        e = db.execute("SELECT id FROM insurance_eligibilities WHERE message_id = ? AND status = 'Pending'", (mid,)).fetchone()
+        if e:
+            _apply_eligibility(db, e["id"], status, res)
+    elif m["preauth_id"]:
+        pa = get_preauth(m["preauth_id"])
+        if pa["status"] not in (("Draft", "Submitted", "Info requested") if m["msg_type"] == "Preauth" else ("Submitted", "Info requested")):
+            _changed_meanwhile(db, "preauth", pa["id"], pa["preauth_no"], mid)
+        if m["msg_type"] == "Communication":
+            _apply_communication(db, pa["id"], mid, status)
+        else:
+            _apply_preauth_response(db, pa, mid, res)
+        audit("nphies_resend", "preauth", pa["id"], m["message_no"])
+    elif m["claim_id"]:
+        c = get_claim(m["claim_id"])
+        if c["status"] not in (("Draft", "Submitted") if m["msg_type"] == "Claim" else ("Submitted", "Partly settled")):
+            _changed_meanwhile(db, "insurance_claim", c["id"], c["claim_no"], mid)
+        if m["msg_type"] == "Claim":
+            _apply_claim_response(db, c["id"], mid, status, res)
+        else:
+            _apply_remittance_response(db, c, mid, status, res)
+        audit("nphies_resend", "insurance_claim", c["id"], m["message_no"])
+    return status, res
 
 
 # ---------------- Eligibility routes ----------------

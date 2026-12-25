@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
+from . import dbapi
 from .db import audit, get_db
 from .modules import requires
 
@@ -216,6 +217,7 @@ def send_pending(db, now=None):
             if m["next_attempt_at"] and m["next_attempt_at"] > now.strftime("%Y-%m-%d %H:%M:%S"):
                 break  # waits its turn; later messages wait behind it
             attempts = m["attempts"] + 1
+            dbapi.outside_call(db)
             try:
                 code, text = parse_ack(mllp_send(c["host"], c["port"], m["payload"], c.get("timeout", 15)),
                                        m["control_id"])
