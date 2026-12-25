@@ -339,7 +339,8 @@ def connect(url):
     """A new connection that is closed after use; the application takes its connections from `pool.py`."""
     info = settings(url)
     options = (f"{info.pop('options', None) or ''} -c hms.time_zone={zone()} -c lock_timeout={dbapi.BUSY_SECONDS}s "
-               "-c default_transaction_isolation=read\\ committed -c client_min_messages=warning")
+               "-c default_transaction_isolation=read\\ committed -c client_min_messages=warning "
+               "-c jit=off -c max_parallel_workers_per_gather=0")  # many short questions at once: helpers cost more than they save (57d-4c)
     try:
         raw = psycopg.connect(**info, options=options.strip(), autocommit=True, row_factory=_rows,
                               prepare_threshold=None)  # statements are not prepared on the server (57d-4 rule 9)

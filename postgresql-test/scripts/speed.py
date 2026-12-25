@@ -244,7 +244,7 @@ def users(count, args):
             stop.wait(n * args.think / count if args.think else 0)
             while not stop.is_set():
                 turn += 1
-                go("page", ["/encounters/", "/patients/?q=Alharbi" + str(n), "/emr/", "/nursing/", "/billing/"][turn % 5])
+                go("page", ["/encounters/", "/patients/?q=Alharbi" + str(n), f"/emr/?doctor_id={doctors[n % len(doctors)]}", "/nursing/", "/billing/"][turn % 5])
                 what = (turn + n) % 3
                 if what == 0:
                     with lock:
