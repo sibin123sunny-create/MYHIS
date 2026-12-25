@@ -25021,6 +25021,7 @@ def test_pg_57d4a_gate(pg_two, monkeypatch):
     """Rules 1, 25: two shared saves are open at the same moment; an unmarked one waits for them, and they for it."""
     from hms import dbapi
     monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     one, two, alone = pg_two(), pg_two(), pg_two()
     one.parallel = two.parallel = True
     one.begin_write()
@@ -25040,6 +25041,7 @@ def test_pg_57d4a_deadlock_and_row_locks(pg_two, monkeypatch):
     """Rules 4, 8: a locked row makes the next save wait but not a row that refers to it; two that wait for each other end as Busy."""
     import threading
     from hms import dbapi
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     one, two = pg_two(), pg_two()
     one.parallel = two.parallel = True
     ids = [one.execute("INSERT INTO departments (name) VALUES (?)", (n,)).lastrowid for n in ("Lock A", "Lock B")]
@@ -25098,6 +25100,8 @@ def test_pg_57d4a_audit_chain_under_load(pg_two, app, monkeypatch):
     """Rules 3, 24, 26: 50 saves at once leave an unbroken chain – and without the chain's lock they don't."""
     from hms.pg import connection
     from hms.security import verify
+    from hms import dbapi
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     db = pg_two()
     db.execute("INSERT INTO compliance_settings (id) VALUES (1) ON CONFLICT DO NOTHING")
     db.commit()
