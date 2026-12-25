@@ -25767,3 +25767,28 @@ def test_pg_copy_command(app, monkeypatch):
     monkeypatch.delenv("HMS_COPY_DATABASE_URL", raising=False)
     assert "Set HMS_COPY_DATABASE_URL" in run(args=["pg-copy"]).output
     assert "Nothing in the data stands in the way" in run(args=["pg-copy", "--check"]).output
+
+
+def test_upgrade_adds_columns_older_databases_missed(app, caplog):
+    """25 Dec: recording a dose, an HR file and a rehabilitation line failed on databases made before 21 December."""
+    from hms.db import migrate, missing_columns
+    with app.app_context():
+        db = get_db()
+        assert missing_columns(db) == []
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("ALTER TABLE hr_profiles DROP COLUMN manager_id")
+        db.execute("ALTER TABLE hr_profiles DROP COLUMN probation_end")
+        db.execute("ALTER TABLE med_administrations DROP COLUMN allergy_note")
+        db.execute("DROP TABLE rehab_lines")
+        db.execute("""CREATE TABLE rehab_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, referral_id INTEGER NOT NULL REFERENCES rehab_referrals(id),
+                      service_id INTEGER NOT NULL REFERENCES services(id), units INTEGER NOT NULL, sessions INTEGER NOT NULL,
+                      order_id INTEGER NOT NULL REFERENCES service_orders(id))""")
+        db.commit()
+        assert "med_administrations.allergy_note" in missing_columns(db)
+        migrate()
+        assert missing_columns(db) == []
+        assert {r["name"]: r["notnull"] for r in db.execute("PRAGMA table_info(rehab_lines)")}["order_id"] == 0
+        db.execute("ALTER TABLE cssd_bins DROP COLUMN active")                     # one nobody added to the upgrade
+        db.commit()
+        migrate()
+        assert "cssd_bins.active" in caplog.text

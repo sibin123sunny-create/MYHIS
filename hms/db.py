@@ -59,6 +59,9 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # in schema.sql since December 2026 but not here: databases made before that never got them (found by pg-copy --check, 25 Dec)
+    ("hr_profiles", "manager_id", "INTEGER REFERENCES users(id)"), ("hr_profiles", "probation_end", "TEXT"),
+    ("med_administrations", "allergy_note", "TEXT"),
     ("dialysis_patients", "modality", "TEXT NOT NULL DEFAULT 'HD'"),  # HD / PD (peritoneal dialysis)
     ("icu_episodes", "unit", "TEXT NOT NULL DEFAULT 'ICU'"),  # ICU2: ICU / CCU / PICU
     ("icu_obs", "rhythm", "TEXT"),  # ICU2: CCU cardiac rhythm
@@ -715,6 +718,14 @@ def _privileges_from_modules(db):
         db.executemany("INSERT OR IGNORE INTO user_privileges VALUES (?, ?, ?)", grant)
 
 
+def missing_columns(db):
+    """Columns this version uses that the database doesn't have: schema.sql changes a table only when it makes it, so a new column
+    also belongs in EXTRA_COLUMNS. Compared with the structure `scripts/make_pg_schema.py` keeps."""
+    from .pg import load
+    return [f"{t}.{c}" for t, x in load()["tables"].items() if (have := dbapi.columns(db, t)) for c in x["columns"] if c not in have
+            and not x["columns"][c].get("generated")]
+
+
 def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
@@ -807,6 +818,7 @@ def migrate():
         rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
         rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
         rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
+        rebuilt |= _rebuild_for(db, "rehab_lines", "NULL while waiting for the insurer")  # no order before the insurer's approval
         rebuilt |= _rebuild_for(db, "helpdesk_tickets", "'Facilities'")  # HK-4: Facilities team on the service desk
         if had_ipd:
             rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
@@ -1372,6 +1384,9 @@ def migrate():
                       SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
                       WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
     db.commit()
+    gaps = [] if pg else missing_columns(db)
+    if gaps:
+        current_app.logger.error("The database lacks columns this version uses (add them to db.EXTRA_COLUMNS): %s", ", ".join(gaps))
     from .dr import log_restore
     log_restore(db)  # first start after a disaster-recovery restore: audit row dr_restore
 
