@@ -3181,7 +3181,20 @@ facility support inside every remaining module (E5) come later. Single sign-on n
   the HIS's own database: it goes back with `pg-copy`.
 - **Not in this stage:** single sign-on (needs the identity provider), files (scans, images) of another facility's results on the shared page (the page shows values and text),
   transfer as one linked journey (E3), books per legal entity (E4), HR per facility, local versions of masters (E5).
-- **SPEED_E2**
+- **Speed with two facilities** (`speed.py data --facilities 2`; 25 Dec; the same PC as in 57d-4c, each facility with the full year of 200,000 visits, 60,000 shared patients, users spread over
+  both; no request failed). Screens alone: visits, vital signs, pharmacy, laboratory worklists 0.03–0.08 s, name search 0.15 s, billing 0.43 s, laboratory reports 0.46 s, doctor's list 0.41 s,
+  revenue report 0.75 s (one facility: 0.3 s; read behind the facility filter among twice the rows).
+
+  | At once, one action every 5 s | Saves/s | Save: median / slowest 1 % | Page: median / slowest 1 % |
+  |---|---|---|---|
+  | 1 user | 0.1 | 0.03 s / 0.17 s | 0.13 s / 0.16 s |
+  | 10 users | 1.0 | 0.03 s / 0.34 s | 0.14 s / 0.63 s |
+  | 50 users, 4 processes | 5.1 | 0.03 s / 0.48 s | 0.15 s / 2.9 s |
+  | 100 users, 4 processes | 8.8 | 0.04 s / 2.9 s | 0.24 s / 6.8 s |
+  | 100 users, 4 processes, one action every 15 s | 4.1 | 0.04 s / 0.70 s | 0.15 s / 0.18 s |
+
+  The usual times are those of one facility; the slowest 1 % at 50 and 100 busy users are up to ten times longer (pages at 50 users 2.9 s instead of 0.29 s) and miss the vision's 2 seconds. One short run each on a
+  PC where users, server and database share 4 cores: the cause was not looked for. Repeat it on the chosen hosting, and look at the slow pages there before a second site goes live.
 
 ## Number series — every document number configurable (built 25 Dec 2026)
 
