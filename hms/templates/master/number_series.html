@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Number Series") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Number Series") }}</h1></div>
+<p class="muted">{{ tr("How each number looks and when it restarts. A change applies to new numbers only; numbers already given stay as they are.") }}</p>
+{% for area, rows in areas %}
+<section class="card">
+  <h2>{{ tr(area) }}</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Number") }}</th><th>{{ tr("Next number") }}</th><th>{{ tr("Restarts") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td>{{ tr(r.name) }}</td>
+        <td class="mono nowrap"><span dir="ltr">{{ r.example }}</span></td>
+        <td>{{ tr(resets[r.reset_every]) }}</td>
+        <td class="right">{% if can('number_series', 'edit') %}<a class="btn small ghost" href="{{ url_for('numbering.edit', key=r.key) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endfor %}
+<p class="small muted">{{ tr("Fixed by a standard and not changed here: the blood donation number (ISBT 128; the facility code is in Blood Bank Setup) and the invoice counter of ZATCA, which never restarts.") }}</p>
+{% endblock %}

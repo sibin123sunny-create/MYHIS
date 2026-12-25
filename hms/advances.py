@@ -8,7 +8,6 @@ by a supervisor (`billing:approve`). Deposits and refunds the cashier takes go o
 IP deposits stay on the IP account (ADT / IP Billing); ZATCA prepayment invoices (386) for advances against taxable
 services come with e-invoicing completion (phase 49).
 """
-from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -22,10 +21,8 @@ ADVANCE_MODE = "Advance"
 
 
 def _next(db):
-    year = date.today().year
-    last = db.execute("SELECT adv_no FROM patient_advances WHERE adv_no LIKE ? ORDER BY id DESC LIMIT 1", (f"ADV{year}-%",)).fetchone()
-    n = int(last["adv_no"].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"ADV{year}-{n:06d}"
+    from .numbering import take
+    return take(db, "advance")
 
 
 def balance(db, pid):

@@ -348,10 +348,8 @@ def issuable_problem(db, b):
 
 
 def _next(db, doc_type):
-    year = datetime.now().year
-    prefix = ("CRN" if doc_type == "381" else "TIN") + str(year)
-    r = db.execute("SELECT number FROM einvoices WHERE number LIKE ? ORDER BY number DESC LIMIT 1", (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(r['number'][len(prefix):]) + 1) if r else 1:06d}"
+    from .numbering import take
+    return take(db, "credit_note" if doc_type == "381" else "tax_invoice")
 
 
 def issue(db, bid, kind="Simplified", buyer_in=None, doc_type="388", reason=None, ref=None, portion=None, amount=None):

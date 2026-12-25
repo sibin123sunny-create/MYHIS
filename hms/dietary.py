@@ -98,13 +98,8 @@ def seed_dietary(db):
 
 
 def _next_tray_no(db):
-    year = date.today().year
-    row = db.execute(
-        "SELECT tray_no FROM diet_trays WHERE tray_no LIKE ? ORDER BY tray_no DESC LIMIT 1",
-        (f"DTY{year}%",),
-    ).fetchone()
-    seq = int(row["tray_no"][-6:]) + 1 if row else 1
-    return f"DTY{year}{seq:06d}"
+    from .numbering import take
+    return take(db, "diet_tray")
 
 
 def compute_bmi(weight_kg, height_cm):

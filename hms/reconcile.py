@@ -43,10 +43,8 @@ def match_day(db, day):
 
 
 def _next(db):
-    year = date.today().year
-    last = db.execute("SELECT deposit_no FROM bank_deposits WHERE deposit_no LIKE ? ORDER BY id DESC LIMIT 1", (f"DEP{year}-%",)).fetchone()
-    n = int(last["deposit_no"].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"DEP{year}-{n:05d}"
+    from .numbering import take
+    return take(db, "deposit")
 
 
 @bp.route("/", methods=("GET", "POST"))

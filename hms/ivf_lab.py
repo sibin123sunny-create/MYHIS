@@ -30,10 +30,8 @@ OPU_HOURS = 36  # egg collection is due about 34–36 h after the trigger
 
 
 def next_sample_no(db):
-    prefix = f"SPM{date.today().year}"
-    row = db.execute("SELECT sample_no FROM ivf_sperm_samples WHERE sample_no LIKE ? ORDER BY sample_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row['sample_no'][len(prefix):]) + 1 if row else 1):06d}"
+    from .numbering import take
+    return take(db, "ivf_sperm")
 
 
 def staff(db):

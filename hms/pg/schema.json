@@ -20796,6 +20796,53 @@
     "pk_nphies_settings": "PRIMARY KEY (id)"
    }
   },
+  "number_series": {
+   "columns": {
+    "key": {
+     "type": "text",
+     "required": true
+    },
+    "prefix": {
+     "type": "text",
+     "required": true,
+     "default": "''"
+    },
+    "date_part": {
+     "type": "text",
+     "required": true,
+     "default": "''"
+    },
+    "separator": {
+     "type": "text",
+     "required": true,
+     "default": "''"
+    },
+    "digits": {
+     "type": "bigint",
+     "required": true,
+     "default": "6"
+    },
+    "reset_every": {
+     "type": "text",
+     "required": true,
+     "default": "'Never'"
+    },
+    "next_value": {
+     "type": "bigint"
+    },
+    "period": {
+     "type": "text"
+    },
+    "updated_at": {
+     "type": "text"
+    }
+   },
+   "constraints": {
+    "ck_number_series_3ceecad1": "CHECK (date_part IN ('', 'YY', 'YYYY', 'YYMM', 'YYYYMM'))",
+    "ck_number_series_2661228a": "CHECK (reset_every IN ('Never', 'Yearly', 'Monthly'))",
+    "pk_number_series": "PRIMARY KEY (key)"
+   }
+  },
   "nurse_assignments": {
    "columns": {
     "id": {

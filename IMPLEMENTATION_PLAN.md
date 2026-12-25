@@ -2581,7 +2581,7 @@ and may have counted fewer files):
 2. **57d-2 Schema:** PostgreSQL schema, functions, triggers and migration runner. Rules below. **Built.**
 3. **57d-3 SQL port:** construct by construct, with the existing tests run on both engines. Rules below. **57d-3a (dates), 57d-3b (text searches), 57d-3c (`COLLATE`), 57d-3d (the last 49) and 57d-3e (what a real server refused) are built;** what the adapter can't see is listed at the end of the rules.
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
-   audit chain) gets explicit locks and a test with parallel requests.
+   audit chain) gets explicit locks and a test with parallel requests. **Rules written 25 Dec, see below; not started.**
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
 6. **57d-6 Operation:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
 
@@ -2914,6 +2914,106 @@ rounded amounts equal SQLite's. All statements recorded before 57d-3e were read 
 the seeds also run on PostgreSQL, the SQLite upgrades don't; (c) `INSERT … SELECT … JOIN (…) a WHERE` without `ON` is refused – 18 grants in `db.py`, two of
 them in the step `grant_hr_attendance_kiosk`, which also runs on a new database; (d) `security.drop_triggers` / `ensure_chain` use SQLite's
 trigger SQL. **For 57d-5:** set the identity counters after the copy; look for names that differ only in É / é.
+
+### Phase 57d-4 — Many users saving at once: rules (written 25 Dec 2026, not started)
+
+**Goal:** on PostgreSQL, saves that don't touch the same things run at the same time; nothing that one writer at a time protects today is lost.
+SQLite keeps its single writer and its behaviour.
+
+**What the code relies on (counted 25 Dec):** 820 POST routes, of which 699 write to the audit chain directly; 72 commit more than once; 371 `UPDATE … SET status`
+don't check the old status (60 do); about 90 document numbers are "highest + 1"; beds have no database rule against two patients.
+
+**Decided against:** removing the lock everywhere and repairing what breaks (820 routes can't be proven at once); PostgreSQL's `SERIALIZABLE` level (it needs
+automatic repeats, and a repeated view would send messages or files twice).
+
+#### 57d-4a — Foundation (no route runs in parallel yet)
+
+1. **The lock becomes a gate.** Lock 5701 is taken *exclusive* by default, *shared* by a route marked as converted. A converted route therefore only meets
+   other converted routes; everything else keeps working alone, as now. Jobs, commands and upgrades stay exclusive.
+2. **One marker**, `@parallel_save`, read in `get_db()` before the first statement. It holds for every transaction of the request. A shared lock is never raised to
+   exclusive within a transaction (two requests would wait for each other for ever).
+3. **Audit rows are written last.** On PostgreSQL `audit()` keeps user, address, time and text; `commit()` takes the chain lock, reads the last hash, inserts the
+   rows and commits. Otherwise the 699 routes would still queue behind each other for the whole save. `rollback()` drops the waiting rows, a savepoint
+   rolled back drops its own; if a row can't be written, nothing is saved. SQLite is unchanged. (`verify` follows the hashes, so gaps in the ids are harmless.)
+4. **One helper for locks**, `dbapi`-level: `db.lock("series", key)` for things and `db.lock_row(table, id)` for rows (`FOR NO KEY UPDATE`, which still lets
+   others add child rows). It opens the write transaction itself – outside one, PostgreSQL would release the lock at once. On SQLite it does nothing more
+   than that.
+5. **Fixed order**, checked by the helper in the tests: patient → visit / admission → bill or other document → bed, room or slot → stock → number series →
+   e-invoice → audit. Several of one kind in ascending id. Taking them out of order is an error in tests.
+6. **Lock first, then read.** A row read before its lock is out of date and is read again.
+7. **No outside call during a save.** Today `nphies.send_message` and the ZATCA call (20 s limit) run inside the open save, while others give up after 10 s –
+   on SQLite too. Save "sending" and commit → call → store the answer in a new transaction. A message left at "sending" is shown and can be checked
+   or sent again; it is never repeated automatically.
+8. **Busy is explained.** Waiting longer than 10 s or a deadlock (40P01) gives "Busy: nothing was saved. Please try again." as page or JSON, with
+   the form's text kept where the browser keeps it, and is logged without patient data. No automatic repeat.
+9. **Connection pool** (a connection costs about 0.12 s here): one per process, as many as the web server's threads plus two. A returned connection is rolled
+   back; a broken one is thrown away; the clock setting is renewed when the PC's offset changes. Written in-house (small) unless `psycopg_pool` proves
+   better; the reason goes in `ARCHITECTURE.md` §2. Prepared statements stay off until `pytest --postgres` passes with them on.
+
+#### 57d-4b — The shared areas, then the busiest routes
+
+10. **Numbers:** done by *Number series* (25 Dec): one row per series, updated first, so it is locked until the commit. Still to lock: queue tokens per
+    doctor and day, and the blood donation number.
+11. **Numbers don't run out.** The highest is found by length, then text. **Defect today, on SQLite too:** after `MRN…99999` the next patient gets `MRN…100000`, and
+    every later one the same number, so registration stops for the rest of the year (reproduced 25 Dec). The six-digit series have the
+    same limit at 999,999. **Fixed 25 Dec** with *Number series*.
+12. **The database is the last guard:** unique indexes for `payments.receipt_no` and token per doctor and day, after a check that existing data has no pairs (if
+    it has, the upgrade says so and goes on without the index).
+13. **Stock:** lock store + item, for all lines of a document in ascending order, before looking for batches; also for receipts, returns, transfers and cancelled bills.
+    `issue_fefo` must refuse when `stock_out` says no (today it ignores the answer). A batch can't go below zero: a condition in the UPDATE, checked by `rowcount`.
+14. **Bills and money:** lock the bill before reading it in `recalc`, payments, discounts, refunds and line cancellation; the patient for advances; the company
+    for its credit limit; the cashier shift before closing it (a payment can't slip into a closed shift).
+15. **Beds:** lock the bed, then read its state again, for admission, transfer, return and cleaning; the room as well where the rule on men and women applies. A unique
+    index "one open stay per bed" is added only if held and temporary stays allow it – checked first.
+16. **Slots and rooms:** lock doctor + day (appointments, tokens), theatre + day and surgeon + day, dialysis chair + day, IVF and rehabilitation rooms. Time overlaps can't be
+    stopped by a simple unique index.
+17. **Changes of status:** each converted route locks the document or names the old status in the UPDATE and checks `rowcount`. The second user gets "already done by
+    someone else", not a second result. Medicines given, blood issued, results authorised and approvals come first.
+18. **E-invoices:** lock before reading the last counter and hash, held until the commit: no gap and no double (ZATCA).
+19. **More than one commit:** a converted route has one, or each part is complete by itself and takes its locks again. The 72 are listed in the test, so a new one is noticed.
+20. **Order of conversion:** patient registration and check-in; appointments; vital signs, notes and MAR; EMR orders and prescriptions; dispensing; laboratory steps;
+    payments; admission and transfer. Each group is merged on its own. The rest may stay exclusive for good: rarely used screens gain nothing.
+
+#### 57d-4c — Speed
+
+21. **Indexes for sorted lists:** the generator declares indexes on dates with `NULLS FIRST`, so one index serves both directions of today's order. Search on names, MRN and phone:
+    trigram indexes (`pg_trgm`), only where the plan shows they are used.
+22. **Measured, not assumed:** made-up data in the size of one busy hospital year. For 1, 10, 50 and 100 users: saves per second, median and slowest 1 %, before and after. The
+    figures go in this plan. Target: common screens under 2 seconds (vision).
+
+#### Tests
+
+23. **Real parallel saves:** two or more connections start together at a barrier; one test per area of rules 10–18, on PostgreSQL.
+24. **A test must be able to fail:** each is also run with the lock helper switched off and must then show the fault. Otherwise it proves nothing.
+25. **They really overlap:** one test shows two unrelated converted saves open at the same moment, another that an unconverted one waits.
+26. **The audit chain** is verified after every parallel test, and once after 50 saves at once.
+27. The full suite on SQLite, `pytest --postgres` with the pool on, and once with every route marked as converted (finds hidden reliance on order).
+
+**Done when:** the parallel tests pass and fail without their locks, both suites pass, and the figures of rule 22 are recorded. **Not in 57d-4:** several
+application servers (sign-in limits kept in memory and uploads on disk: 57d-6), copying data (57d-5), facilities (E2).
+
+## Number series — every document number configurable (built 25 Dec 2026)
+
+**Asked:** MRN, IP number, invoice number and every other number configurable, in line with systems used in Saudi Arabia. **Also fixes** 57d-4 rule 11:
+after `MRN…99999` every later patient got the same number.
+
+1. One engine (`hms/numbering.py`) makes all 97 numbers; nothing else counts "highest + 1" (a test searches the code).
+2. Master → *Number Series* (menu `number_series` view / edit, granted by hand): prefix, year or month, separator, digits, restart (never / yearly / monthly),
+   next number (to continue from an older system), preview; every change is audited old → new.
+3. A change applies to new numbers only. The count goes on in the new format unless a next number is typed; it can only be raised.
+4. A number never repeats and never runs out: beyond its digits it gets longer; a number already present (copied or typed in) is stepped over.
+5. Refused: a yearly restart without the year, a monthly one without the month, a prefix used by another series of the same column, more than 20 characters
+   (bar codes), signs other than A–Z, 0–9.
+6. The number is taken inside the save: a failed save uses none. On PostgreSQL the series' row is locked, so two users can't get one number (test
+   `test_pg_two_users_never_get_one_number`, which fails without the lock). This replaces the advisory lock of 57d-4 rule 10.
+7. **MRN:** a new hospital starts with eight digits from 10000001, no year, never restarted (one number for life; no leading zero that Excel drops). A hospital that
+   already has patients keeps its format until someone changes it. This is the common practice we know of; no official Saudi format was found.
+8. **Tax invoices / credit notes:** ZATCA asks for a unique number in sequence and prescribes no format (Detailed Guidelines for E-Invoicing, 2.14; VAT Implementing
+   Regulations art. 53). After the first one the next number can't be typed. The counter value (ICV) and hash are not configurable.
+9. Fixed by standard: blood donation number (ISBT 128). Not series: queue token per doctor and day, copies of a CSSD set, codes typed by staff (items, assets of
+   a vendor …); the vendor code is only suggested.
+
+**Later:** with several facilities (E2) each facility gets its own rows for visits, bills and stock, and one shared MRN series.
 
 ## Phase 57c — HL7 v2 interface hand-off to an integration engine — done
 

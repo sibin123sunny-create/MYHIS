@@ -1336,6 +1336,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/emr/order-sets/encounter/<int:eid>` | `ordersetuse.pick` | emr_patients | Use an order set on an editable visit (consult): active sets, matching diagnoses then department first; `set_id` shows its lines ticked. |
 | POST | `/emr/order-sets/encounter/<int:eid>/apply` | `ordersetuse.apply` | emr_patients | Apply the ticked lines (consult): set_id, line_id list, priority_<line>; services as one requisition via `orders.place_services` (IP: posted to the IP account), medicines via `emr.check_prescription` (alerting ones left out and named). |
 | GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET | `/master/number-series/` | `numbering.index` | number_series | Every number series with its next number and restart. |
+| GET,POST | `/master/number-series/<key>` | `numbering.edit` | number_series | One series; POST previews or saves (edit) prefix, date, separator, digits, restart, next number. |
 | GET,POST | `/master/encounter-types/` | `enctypes.index` | encounter_types | Encounter types list; POST adds one (create). Name, runs as OP / ER, follow-up flag, order, active. |
 | GET,POST | `/master/encounter-types/<int:tid>` | `enctypes.index` | encounter_types | Edit an encounter type (edit); OP / ER can't change once it has visits. |
 | GET | `/master/deleted/` | `recycle.index` | recycle_bin | Index |

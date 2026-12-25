@@ -36,10 +36,8 @@ REQ_SQL = """SELECT r.*, p.full_name AS patient_name, p.mrn, p.gender, p.date_of
 
 
 def next_request_no(db):
-    prefix = f"SRQ{date.today().year}"
-    row = db.execute("SELECT request_no FROM ot_requests WHERE request_no LIKE ? ORDER BY request_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row[0][len(prefix):]) + 1) if row else 1:06d}"
+    from .numbering import take
+    return take(db, "ot_request")
 
 
 def get_request(rid):

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{{ tr(s.name) }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr(s.name) }}</h1></div>
+{% if note %}<p class="muted">{{ tr(note) }}</p>{% endif %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <p>{{ tr("Next number now:") }} <strong class="mono" dir="ltr">{{ now }}</strong></p>
+  {% if preview %}<p class="flash info">{{ tr("With these settings (not saved yet):") }} <strong class="mono" dir="ltr">{{ preview|join(", ") }} …</strong></p>{% endif %}
+  <label>{{ tr("Prefix") }} <input name="prefix" value="{{ form.prefix }}" maxlength="6" class="mono" dir="ltr"></label>
+  <label>{{ tr("Date in the number") }}
+    <select name="date_part">{% for k, l in date_parts.items() %}<option value="{{ k }}" {{ 'selected' if form.date_part == k }}>{{ tr(l) }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Separator before the count") }}
+    <select name="separator">{% for k, l in separators.items() %}<option value="{{ k }}" {{ 'selected' if form.separator == k }}>{{ tr(l) if not k else l }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Digits") }} <input type="number" name="digits" value="{{ form.digits if form.digits is not none }}" min="3" max="10" required>
+    <span class="small muted">{{ tr("When the digits are used up the number gets longer; it never repeats.") }}</span></label>
+  <label>{{ tr("Restart at 1") }}
+    <select name="reset_every">{% for k, l in resets.items() %}<option value="{{ k }}" {{ 'selected' if form.reset_every == k }}>{{ tr(l) }}</option>{% endfor %}</select></label>
+  <label>{{ tr("Next number") }} <input type="number" name="next_value" value="{{ form.next_value or '' }}" min="1" step="1">
+    <span class="small muted">{{ tr("Only the count, e.g. to continue from your previous system. Empty: the count goes on.") }}</span></label>
+  <div class="form-actions">
+    <a class="btn ghost" href="{{ url_for('numbering.index') }}">{{ tr("Cancel") }}</a>
+    {% if can('number_series', 'edit') %}
+    <button class="btn" name="action" value="preview">{{ tr("Preview") }}</button>
+    <button class="btn primary" name="action" value="save">{{ tr("Save") }}</button>
+    {% endif %}
+  </div>
+</form>
+{% endblock %}

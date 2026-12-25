@@ -117,7 +117,7 @@ def test_register_patient_and_search(client, app):
     assert r.status_code == 302
     with app.app_context():
         p = get_db().execute("SELECT * FROM patients WHERE last_name = 'Person'").fetchone()
-        assert p["mrn"].startswith(f"MRN{date.today().year}")
+        assert p["mrn"].isdigit() and len(p["mrn"]) == 8
     assert "Test Person" in client.get("/patients/?q=9811112222").get_data(as_text=True)
 
 
@@ -766,7 +766,7 @@ def test_book_unregistered_then_register_at_checkin(client, app):
     with app.app_context():
         a = get_db().execute("SELECT * FROM appointments WHERE id = ?", (aid,)).fetchone()
         p = get_db().execute("SELECT * FROM patients WHERE id = ?", (a["patient_id"],)).fetchone()
-    assert a["status"] == "Checked-in" and p["mrn"].startswith("MRN") and p["full_name"] == "Walk In Caller"
+    assert a["status"] == "Checked-in" and p["mrn"].isdigit() and p["full_name"] == "Walk In Caller"
     assert "Unregistered" not in client.get(f"/appointments/{aid}").get_data(as_text=True)
 
 
@@ -4361,7 +4361,7 @@ def test_post_requests_take_the_write_lock_before_reading(app):
         with pytest.raises(sqlite3.OperationalError, match="locked"):
             other.execute("INSERT INTO departments (name) VALUES ('Racing write')")  # a second writer waits
         other.close()
-        assert mrn.startswith("MRN")
+        assert mrn.isdigit()
     with app.test_request_context("/patients/", method="GET"):
         assert not get_db().in_transaction  # reads never lock
 
@@ -7242,7 +7242,7 @@ def test_er_quick_registration_board_and_identify(client, app):
         p = db.execute("SELECT * FROM patients WHERE full_name = 'Unknown Male ~30'").fetchone()
         e = db.execute("SELECT * FROM encounters WHERE patient_id = ?", (p["id"],)).fetchone()
         bill = db.execute("SELECT * FROM bills WHERE encounter_id = ?", (e["id"],)).fetchone()
-    assert p["unidentified"] == 1 and p["estimated_age"] == 1 and p["mrn"].startswith("MRN")
+    assert p["unidentified"] == 1 and p["estimated_age"] == 1 and p["mrn"].isdigit()
     assert (e["encounter_type"], e["er_bay"], e["er_arrival_mode"], e["payer_type"]) == ("ER", "Resus 1", "Ambulance", "Self pay")
     assert e["encounter_no"].startswith("ER") and bill is not None
     # a bay holds one open ER visit
@@ -21866,14 +21866,14 @@ def test_fo2_blocks_leave_affected_bookings_and_hospital_cancel(client, app):
 def test_fo3_waitlist_offer_book_hold_and_expiry(client, app):
     login(client)
     t = token(client, "/front-office/waitlist")
-    entry = {"_csrf": t, "mrn": "MRN202600002", "doctor_id": "1", "earliest_date": str(date.today()),
+    entry = {"_csrf": t, "mrn": "10000002", "doctor_id": "1", "earliest_date": str(date.today()),
              "latest_date": str(FO_DAY + timedelta(days=5)), "time_pref": "Any", "priority": "Routine"}
     assert "Added to the waitlist." in client.post("/front-office/waitlist/new", data=entry, follow_redirects=True).get_data(as_text=True)
     # rule 2: one waiting entry per patient and doctor; no past latest date; urgent needs the reason
     assert "already on the waitlist" in client.post("/front-office/waitlist/new", data=entry, follow_redirects=True).get_data(as_text=True)
-    assert "latest date can" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "MRN202600003",
+    assert "latest date can" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "10000003",
                                             "latest_date": str(date.today() - timedelta(days=1))}, follow_redirects=True).get_data(as_text=True)
-    assert "reason it is urgent" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "MRN202600003", "priority": "Urgent"},
+    assert "reason it is urgent" in client.post("/front-office/waitlist/new", data={**entry, "mrn": "10000003", "priority": "Urgent"},
                                                 follow_redirects=True).get_data(as_text=True)
     # rule 3: a cancelled future booking tells the clerk who it suits
     _fo_book(client, 3, 1, FO_DAY, "09:30")
@@ -21896,7 +21896,7 @@ def test_fo3_waitlist_offer_book_hold_and_expiry(client, app):
         a = db.execute("SELECT * FROM appointments WHERE id = ?", (w["appointment_id"],)).fetchone()
     assert w["status"] == "Booked" and a["patient_id"] == 2 and a["appt_time"] == "09:30"
     # the hold lapses back to Waiting; past the latest date the entry expires; removal needs a reason
-    client.post("/front-office/waitlist/new", data={**entry, "_csrf": t, "mrn": "MRN202600004"})
+    client.post("/front-office/waitlist/new", data={**entry, "_csrf": t, "mrn": "10000004"})
     with app.app_context():
         w2 = get_db().execute("SELECT id FROM appointment_waitlist WHERE patient_id = 4").fetchone()[0]
     client.post(f"/front-office/waitlist/{w2}/offer", data={"_csrf": t, "doctor_id": "1", "appt_date": str(FO_DAY), "appt_time": "10:00"})
@@ -21921,11 +21921,11 @@ def test_fo4_family_links_both_sides_register_member_policy_and_merge(client, ap
     login(client)
     t = token(client, "/patients/1")
     # rule 1: stored once, shown from both sides with the reverse relation; no self-link, no duplicate pair
-    assert "Family member linked." in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "MRN202600003", "relation": "Father"},
+    assert "Family member linked." in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "10000003", "relation": "Father"},
                                                   follow_redirects=True).get_data(as_text=True)
-    assert "themselves" in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "MRN202600001", "relation": "Brother"},
+    assert "themselves" in client.post("/front-office/family/1/add", data={"_csrf": t, "mrn": "10000001", "relation": "Brother"},
                                        follow_redirects=True).get_data(as_text=True)
-    assert "already linked" in client.post("/front-office/family/3/add", data={"_csrf": t, "mrn": "MRN202600001", "relation": "Son"},
+    assert "already linked" in client.post("/front-office/family/3/add", data={"_csrf": t, "mrn": "10000001", "relation": "Son"},
                                            follow_redirects=True).get_data(as_text=True)
     # rule 2: both patient pages show the family
     p1 = client.get("/patients/1").get_data(as_text=True)
@@ -22004,9 +22004,9 @@ def test_fo5_restricted_records_care_team_break_glass_and_report(client, app):
     # rule 3: the access report lists the opening and the views; CSV is audited
     relogin(client, "admin", "admin-pass-123")
     html = client.get("/front-office/restricted-access").get_data(as_text=True)
-    assert "Patient collapsed at reception" in html and "MRN202600002" in html
+    assert "Patient collapsed at reception" in html and "10000002" in html
     csv = client.get("/front-office/restricted-access?format=csv").get_data(as_text=True)
-    assert "Break the glass" in csv and "MRN202600002" in csv
+    assert "Break the glass" in csv and "10000002" in csv
     # rule 4: VIP never changes clinical order – the appointment list stays in time order
     _fo_book(client, 3, 1, FO_DAY, "10:00")
     _fo_book(client, 1, 1, FO_DAY, "09:00")
@@ -22021,7 +22021,7 @@ def test_fo6_referral_bookings_no_show_block_and_override(client, app):
     login(client)
     t = token(client, "/front-office/referrals")
     valid = str(FO_DAY + timedelta(days=3))
-    ref = {"_csrf": t, "mrn": "MRN202600004", "source": "External", "referring_facility": "King Fahad Hospital",
+    ref = {"_csrf": t, "mrn": "10000004", "source": "External", "referring_facility": "King Fahad Hospital",
            "external_ref": "EXT-77", "reason": "Cardiology opinion", "valid_until": valid, "to_doctor_id": "1", "max_bookings": "1"}
     # rule 1: an external referral needs the letter (checked file); booking against it within validity, once
     assert "Upload the referral letter" in client.post("/front-office/referrals/new", data=ref, follow_redirects=True).get_data(as_text=True)
@@ -22308,7 +22308,7 @@ def test_r1_report_builder_catalogue_only_pii_privilege_save_and_csv(client, app
     relogin(client, "biuser")
     t = token(client, "/reports/bi/builder")
     html = client.post("/reports/bi/builder", data={**base, "_csrf": t, "columns": "mrn"}).get_data(as_text=True)
-    assert "need the Confidential privilege" in html and "MRN202600001" not in html
+    assert "need the Confidential privilege" in html and "10000001" not in html
     assert "access to that dataset" in client.post("/reports/bi/builder", data={**base, "_csrf": t, "dataset": "bills", "group": "payer"}).get_data(as_text=True)
     assert client.post("/reports/bi/builder", data={**base, "_csrf": t, "group": "gender", "format": "csv"}).status_code == 403
     # saving: private by default, owner only edits
@@ -22320,7 +22320,7 @@ def test_r1_report_builder_catalogue_only_pii_privilege_save_and_csv(client, app
     assert client.get(f"/reports/bi/builder?rid={rid}").status_code == 404           # not shared
     t = token(client, "/reports/bi/builder")
     csv = client.post("/reports/bi/builder", data={**base, "_csrf": t, "columns": ["mrn", "patient"], "format": "csv"}).get_data(as_text=True)
-    assert "MRN202600001" in csv
+    assert "10000001" in csv
     with app.app_context():
         assert get_db().execute("SELECT COUNT(*) FROM audit_log WHERE entity = 'bi_report' AND action = 'export'").fetchone()[0] == 1
     assert client.post("/reports/bi/builder", data={**base, "_csrf": t, "group": "gender", "format": "print"}).status_code == 200
@@ -22393,13 +22393,13 @@ def test_bi_pages_in_arabic(app, client):
 
 # ---------------- P-1 … P-6 patient portal ----------------
 
-def _portal_code(client, app, mrn="MRN202600001"):
+def _portal_code(client, app, mrn="10000001"):
     t = token(client, "/front-office/portal/")
     html = client.post("/front-office/portal/", data={"_csrf": t, "mrn": mrn, "id_checked": "1"}).get_data(as_text=True)
     return re.search(r'<strong class="mono">([A-Z0-9]{8})</strong>', html).group(1)
 
 
-def _portal_open(app, mrn="MRN202600001", pw="portal-pass-2026"):
+def _portal_open(app, mrn="10000001", pw="portal-pass-2026"):
     """Activate and sign in on a fresh browser (no staff session). Returns the client."""
     staff = app.test_client()
     login(staff)
@@ -22418,7 +22418,7 @@ def test_p1_portal_activation_code_lockout_idle_and_separate_from_staff(client, 
     login(client)
     t = token(client, "/front-office/portal/")
     # rule 1: the code is issued only after the ID is checked in person; shown once on the page, never flashed
-    assert "ID document in person" in client.post("/front-office/portal/", data={"_csrf": t, "mrn": "MRN202600001"},
+    assert "ID document in person" in client.post("/front-office/portal/", data={"_csrf": t, "mrn": "10000001"},
                                                   follow_redirects=True).get_data(as_text=True)
     code = _portal_code(client, app)
     with client.session_transaction() as s:
@@ -22430,7 +22430,7 @@ def test_p1_portal_activation_code_lockout_idle_and_separate_from_staff(client, 
     # rule 2: activation needs MRN + date of birth + the code, a strong password and the privacy notice
     p = app.test_client()
     t = token(p, "/portal/activate")
-    base = {"_csrf": t, "mrn": "MRN202600001", "date_of_birth": dob, "password": "portal-pass-2026", "confirm_password": "portal-pass-2026",
+    base = {"_csrf": t, "mrn": "10000001", "date_of_birth": dob, "password": "portal-pass-2026", "confirm_password": "portal-pass-2026",
             "accept_privacy": "1"}
     assert "don&#39;t match" in p.post("/portal/activate", data={**base, "code": "WRONG123"}, follow_redirects=True).get_data(as_text=True)
     assert "don&#39;t match" in p.post("/portal/activate", data={**base, "code": code, "date_of_birth": "1901-01-01"},
@@ -22440,14 +22440,14 @@ def test_p1_portal_activation_code_lockout_idle_and_separate_from_staff(client, 
     # rule 3: five failed sign-ins lock the account for 15 minutes
     t = token(p, "/portal/login")
     for _ in range(5):
-        p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "wrong-password"})
-    assert "Too many failed attempts" in p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"},
+        p.post("/portal/login", data={"_csrf": t, "login_id": "10000001", "password": "wrong-password"})
+    assert "Too many failed attempts" in p.post("/portal/login", data={"_csrf": t, "login_id": "10000001", "password": "portal-pass-2026"},
                                                 follow_redirects=True).get_data(as_text=True)
     with app.app_context():
         db = get_db()
         db.execute("UPDATE portal_accounts SET locked_until = NULL")
         db.commit()
-    assert p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"}).headers["Location"].endswith("/portal/")
+    assert p.post("/portal/login", data={"_csrf": t, "login_id": "10000001", "password": "portal-pass-2026"}).headers["Location"].endswith("/portal/")
     assert "Arun Kumar" in p.get("/portal/").get_data(as_text=True)
     # rule 4: the portal sign-in never opens staff pages; idle 15 minutes signs out
     assert p.get("/patients/").status_code == 302
@@ -22460,7 +22460,7 @@ def test_p1_portal_activation_code_lockout_idle_and_separate_from_staff(client, 
     t = token(client, "/front-office/portal/")
     client.post(f"/front-office/portal/{aid}/status", data={"_csrf": t, "status": "Locked", "reason": "Lost phone"})
     t = token(p, "/portal/login")
-    assert "Incorrect sign-in" in p.post("/portal/login", data={"_csrf": t, "login_id": "MRN202600001", "password": "portal-pass-2026"},
+    assert "Incorrect sign-in" in p.post("/portal/login", data={"_csrf": t, "login_id": "10000001", "password": "portal-pass-2026"},
                                          follow_redirects=True).get_data(as_text=True)
 
 
@@ -22630,14 +22630,14 @@ def test_i3_icu_monitor_feed_device_key_and_nurse_validation(client, app):
     app.config["ICU_DEVICE_KEYS"] = ["monitor-key-0123456789abcdef"]
     iid, t = _icu_episode_with(client, app)
     feed = app.test_client()
-    body = {"mrn": "MRN202600001", "observed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "device": "Bed 3 monitor",
+    body = {"mrn": "10000001", "observed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "device": "Bed 3 monitor",
             "values": {"heart_rate": 92, "spo2": 96, "map": 300}}
     # rule: a device key is needed; no staff sign-in, no form token
     assert feed.post("/icu/bundles/feed", json=body, as_script=False).status_code == 401
     assert feed.post("/icu/bundles/feed", json=body, headers={"X-Device-Key": "wrong-key-0123456789abcdef"}, as_script=False).status_code == 401
     r = feed.post("/icu/bundles/feed", json=body, headers={"X-Device-Key": "monitor-key-0123456789abcdef"}, as_script=False)
     assert r.status_code == 201 and r.get_json()["status"] == "Pending"
-    assert feed.post("/icu/bundles/feed", json={**body, "mrn": "MRN202600002"}, headers={"X-Device-Key": "monitor-key-0123456789abcdef"},
+    assert feed.post("/icu/bundles/feed", json={**body, "mrn": "10000002"}, headers={"X-Device-Key": "monitor-key-0123456789abcdef"},
                      as_script=False).status_code == 404
     with app.app_context():
         rid = get_db().execute("SELECT id, values_json FROM icu_device_readings").fetchone()
@@ -22964,8 +22964,8 @@ def test_claims_denial_analytics_and_masked_names_on_printed_lists(client, app):
     # FO-5 rule 5: lists that leave the department show a restricted patient's initials only
     with app.test_request_context():
         from flask import render_template_string
-        assert render_template_string("{{ list_name('Arun Kumar', 'MRN202600001') }}") == "A. K."
-        assert render_template_string("{{ list_name('Meera Nair', 'MRN202600002') }}") == "Meera Nair"
+        assert render_template_string("{{ list_name('Arun Kumar', '10000001') }}") == "A. K."
+        assert render_template_string("{{ list_name('Meera Nair', '10000002') }}") == "Meera Nair"
 
 
 def test_portal_discharge_summary_survey_nps_and_pro_with_self_harm_alert(client, app):
@@ -23843,7 +23843,7 @@ def test_dbapi_translated_searches_find_the_same():
     import sql_report
     old, new = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
     sql_report.add_functions(new)
-    texts = ["Ahmed Al-Farsi", "AHMED", "ahmed ali", "محمد العتيبي", "MRN2026000123", "ADV2026-0001", "50% dextrose", "50 mg", "a_b", "axb",
+    texts = ["Ahmed Al-Farsi", "AHMED", "ahmed ali", "محمد العتيبي", "100000123", "ADV2026-0001", "50% dextrose", "50 mg", "a_b", "axb",
              "C:\\temp", "C:temp", "line one\nline two", "(x) [y] .*", "", None, "É. coli", "0501234567"]
     patterns = ["%ahmed%", "AHMED%", "%AL-farsi", "%العتيبي%", "mrn2026%", "ADV2026-%", "%50%%", "%50\\%%", "a_b", "%\\%", "C:\\TEMP", "%one%two%",
                 "%.*%", "%[y]%", "%", "", "_", None, "%coli", "05%"]
@@ -23864,7 +23864,7 @@ def test_dbapi_translated_case_blind_matches():
     import sql_report
     old, new = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
     sql_report.add_functions(new)
-    texts = ["Paracetamol", "PARACETAMOL", "paracetamol ", "MRN2026000123", "mrn2026000123", "محمد", "a_b", "A%", "50 mg", "", None, "0501234567"]
+    texts = ["Paracetamol", "PARACETAMOL", "paracetamol ", "100000123", "mrn2026000123", "محمد", "a_b", "A%", "50 mg", "", None, "0501234567"]
     for t in texts:
         for p in texts:
             for op in ("=", "!="):
@@ -24574,3 +24574,199 @@ def test_pg_connection_no_backup_yet(app, monkeypatch, tmp_path):
     with app.app_context(), pytest.raises(RuntimeError, match="don't support PostgreSQL"):
         copy_database(str(tmp_path / "copy.sqlite"))
     assert not (tmp_path / "copy.sqlite").exists()
+
+
+# ---------------------------------------------------------------- Master → Number Series (hms/numbering.py)
+
+def ns_add_patient(db, mrn):
+    db.execute("INSERT INTO patients (mrn, first_name, last_name, full_name, gender) VALUES (?, 'A', 'B', 'A B', 'Male')", (mrn,))
+
+
+def ns_set(db, key, **cols):
+    db.execute(f"UPDATE number_series SET {', '.join(k + ' = ?' for k in cols)} WHERE key = ?", [*cols.values(), key])
+
+
+def ns_save(client, key, **data):
+    form = {"_csrf": token(client, f"/master/number-series/{key}"), "prefix": "", "date_part": "", "separator": "", "digits": "8",
+            "reset_every": "Never", "next_value": "", "action": "save", **data}
+    return client.post(f"/master/number-series/{key}", data=form, follow_redirects=True).get_data(as_text=True)
+
+
+def test_numbers_never_run_out_or_repeat(app):
+    """Before, MRN…99999 was followed by MRN…100000 for every later patient: registration stopped for the rest of the year."""
+    from hms.numbering import peek, take
+    y = date.today().year
+    with app.app_context():
+        db = get_db()
+        ns_set(db, "mrn", prefix="MRN", date_part="YYYY", digits=5, reset_every="Yearly", next_value=None, period=None)
+        ns_add_patient(db, f"MRN{y}99999")
+        got = []
+        for _ in range(3):
+            got.append(take(db, "mrn"))
+            ns_add_patient(db, got[-1])
+        assert got == [f"MRN{y}100000", f"MRN{y}100001", f"MRN{y}100002"]
+        ns_add_patient(db, f"MRN{y}100003")  # a row copied in from elsewhere is stepped over
+        assert peek(db, "mrn") == peek(db, "mrn") == f"MRN{y}100004" == take(db, "mrn")
+        ns_set(db, "order", next_value=999999, period=str(y))
+        assert [take(db, "order") for _ in range(2)] == [f"ORD{y}999999", f"ORD{y}1000000"]
+
+
+def test_numbers_restart_and_failed_saves(app):
+    from hms.numbering import take
+    today = date.today()
+    with app.app_context():
+        db = get_db()
+        assert take(db, "journal") == f"JV{today.year}-000001"
+        db.commit()
+        assert take(db, "journal") == f"JV{today.year}-000002"
+        db.rollback()  # the save failed: its number is free again
+        assert take(db, "journal") == f"JV{today.year}-000002"
+        ns_set(db, "journal", next_value=500, period=str(today.year - 1))  # last year's count
+        assert take(db, "journal") == f"JV{today.year}-000001"
+        ns_set(db, "grn", date_part="YYMM", reset_every="Monthly", next_value=77, period="2020-01")
+        assert take(db, "grn") == f"GRN{today:%y%m}000001"
+        ns_set(db, "claim", date_part="", reset_every="Never", next_value=500, period="")
+        assert take(db, "claim") == "CLM000500"
+
+
+def test_every_number_series_works(app):
+    """Each series names a real table and column, fits the labels and differs from the others of its column."""
+    from hms.numbering import MAX_LENGTH, SERIES, take
+    with app.app_context():
+        db = get_db()
+        seen = set()
+        for key, s in SERIES.items():
+            number = take(db, key)
+            assert number and len(number) <= MAX_LENGTH and (s["table"], s["col"], number) not in seen, key
+            seen.add((s["table"], s["col"], number))
+        assert db.execute("SELECT COUNT(*) FROM number_series").fetchone()[0] == len(SERIES)
+
+
+def test_no_number_is_made_outside_the_series():
+    from pathlib import Path
+    from hms.numbering import BY_PLACE, SERIES
+    calls = 0
+    for path in sorted(Path("hms").rglob("*.py")):
+        src = path.read_text(encoding="utf-8")
+        for m in re.finditer(r"\b(?:next_no|doc_no|_next)\(db, ?[\"'](\w+)[\"'], ?[\"'](\w+)[\"'], ?[\"'](\w+)[\"']", src):
+            place = (m[2], m[3], m[1]) if (m[2], m[3], m[1]) in BY_PLACE else (m[1], m[2], m[3])
+            assert place in BY_PLACE, f"{path}: {m[0]}"
+            calls += 1
+        for key in re.findall(r"\btake\(db, \"(\w+)\"", src):
+            assert key in SERIES, f"{path}: {key}"
+        if path.name not in ("numbering.py",):
+            assert not re.search(r"\+ 1 if (row|last|r) else 1\):0\d", src), f"{path} makes a number by hand"
+            for fn in re.findall(r"def _?next_?\w*\(db.*?(?=\ndef |\n@|\Z)", src, re.S):
+                assert "date.today().year" not in fn or "take(" in fn, f"{path}: {fn[:60]}"
+    assert calls > 70
+
+
+def test_number_series_setup_page(app, client):
+    y = date.today().year
+    login(client)
+    page = client.get("/master/number-series/").get_data(as_text=True)
+    assert "Inpatient admission (IP number)" in page and f"IP{y}000001" in page and "10000005" in page  # four demo patients
+    assert "RCT26-0001" not in page
+    seen = ns_save(client, "receipt", prefix="rct", date_part="YY", separator="-", digits="4", reset_every="Yearly", action="preview")
+    assert f"RCT{y % 100}-0001, RCT{y % 100}-0002" in seen
+    with app.app_context():
+        assert get_db().execute("SELECT digits FROM number_series WHERE key = 'receipt'").fetchone()[0] == 6  # a preview saves nothing
+    assert f"The next number is ADM{y % 100}00042." in ns_save(client, "visit_ip", prefix="ADM", date_part="YY", digits="5",
+                                                                reset_every="Yearly", next_value="42")
+    # the count goes on in the new format when no next number is typed
+    assert "The next number is P10000005." in ns_save(client, "mrn", prefix="P")
+    with app.app_context():
+        from hms.db import next_mrn
+        assert next_mrn(get_db()) == "P10000005"
+        log = get_db().execute("SELECT detail FROM audit_log WHERE entity = 'number_series' ORDER BY id DESC LIMIT 1").fetchone()[0]
+        assert log == "mrn: 10000005 → P10000005, Never → Never"
+
+
+def test_number_series_refuses_unsafe_settings(app, client):
+    login(client)
+    assert "must contain the year, or" in ns_save(client, "bill", prefix="INV", reset_every="Yearly")
+    assert "must contain the year and month" in ns_save(client, "bill", prefix="INV", date_part="YYYY", reset_every="Monthly")
+    assert "already used by: Pharmacy invoice" in ns_save(client, "bill", prefix="PHM", date_part="YYYY")
+    assert "up to 6 capital letters" in ns_save(client, "bill", prefix="IN V%")
+    assert "Digits: 3 to 10" in ns_save(client, "bill", prefix="INV", digits="2")
+    assert "needs a prefix or a date" in ns_save(client, "mrn", separator="-")
+    assert "is already used. Enter a higher number" in ns_save(client, "mrn", next_value="10000002")
+    with app.app_context():
+        db = get_db()
+        ns_set(db, "mrn", next_value=10000500)
+        db.commit()
+    assert "can only be raised" in ns_save(client, "mrn", next_value="10000300")
+    assert "The next number is 20000000." in ns_save(client, "mrn", next_value="20000000")
+    assert client.get("/master/number-series/unknown").status_code == 404
+
+
+def test_tax_invoice_sequence_cannot_be_set_after_the_first(app, client):
+    y = date.today().year
+    login(client)
+    tin = {"prefix": "TIN", "date_part": "YYYY", "digits": "6", "reset_every": "Yearly"}
+    assert f"The next number is TIN{y}000100." in ns_save(client, "tax_invoice", **tin, next_value="100")  # continued from an older system
+    bid = zat_bill_of_appt(client, app, 1)
+    zat_enable(client)
+    zat_issue(client, bid)
+    with app.app_context():
+        e = get_db().execute("SELECT number, icv FROM einvoices").fetchone()
+        assert (e["number"], e["icv"]) == (f"TIN{y}000100", 1)  # ZATCA's own counter is not configurable
+    assert "unbroken sequence" in ns_save(client, "tax_invoice", **tin, next_value="500")
+    # the look may change; the count goes on without a gap
+    assert f"The next number is HSP{y}000101." in ns_save(client, "tax_invoice", **{**tin, "prefix": "HSP"})
+
+
+def test_number_series_needs_the_privilege(app, client):
+    from werkzeug.security import generate_password_hash
+    with app.app_context():
+        db = get_db()
+        uid = db.execute("""INSERT INTO users (username, full_name, password_hash, role, user_type, modules)
+                            VALUES ('nsview', 'NS View', ?, 'receptionist', 'Normal User', 'master')""",
+                         (generate_password_hash("ns-view-pass-1"),)).lastrowid
+        db.execute("INSERT INTO user_privileges (user_id, menu, action) VALUES (?, 'number_series', 'view')", (uid,))
+        db.commit()
+    login(client)
+    relogin(client, "nsview", "ns-view-pass-1")
+    page = client.get("/master/number-series/").get_data(as_text=True)
+    assert "Number Series" in page and "/master/number-series/mrn" not in page
+    form = client.get("/master/number-series/mrn").get_data(as_text=True)
+    assert 'value="save"' not in form
+    t = re.search(r'name="_csrf" value="([^"]+)"', form)[1]
+    assert client.post("/master/number-series/mrn", data={"_csrf": t, "digits": "9"}).status_code == 403
+
+
+def test_existing_hospital_keeps_its_mrn_format(app):
+    """An upgrade changes no format: a database with patients gets the old MRN look and goes on from its highest number."""
+    from hms.numbering import seed, take
+    y = date.today().year
+    with app.app_context():
+        db = get_db()
+        ns_add_patient(db, f"MRN{y}00041")
+        db.execute("DELETE FROM number_series")
+        seed(db)
+        assert take(db, "mrn") == f"MRN{y}00042"
+
+
+def test_pg_two_users_never_get_one_number(pg_two):
+    """57d-4 rules 10, 24: the series' own row is enough, also without the one-writer lock (which this test leaves out)."""
+    import threading
+    from hms.numbering import seed, take
+    first = pg_two()
+    seed(first)
+    first.commit()
+    got, problems = [], []
+
+    def work(con):
+        try:
+            for _ in range(15):
+                con._run("BEGIN")
+                got.append(take(con, "order"))
+                con.commit()
+        except Exception as e:  # shown by the assertion below
+            problems.append(e)
+    threads = [threading.Thread(target=work, args=(pg_two(),)) for _ in range(4)]
+    [th.start() for th in threads]
+    [th.join() for th in threads]
+    assert not problems and len(set(got)) == 60 and max(got).endswith("000060")
+    first.execute("DELETE FROM number_series")
+    first.commit()

@@ -35,10 +35,8 @@ END_STATES = {"Frozen": "Freeze", "Discarded": "Discard", "Arrested": "Arrested"
 
 
 def next_cycle_no(db):
-    prefix = f"IVF{date.today().year}"
-    row = db.execute("SELECT cycle_no FROM ivf_cycles WHERE cycle_no LIKE ? ORDER BY cycle_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row['cycle_no'][len(prefix):]) + 1 if row else 1):06d}"
+    from .numbering import take
+    return take(db, "ivf_cycle")
 
 
 CYCLE_SQL = """SELECT c.*, cp.couple_no, cp.status AS couple_status, f.full_name AS female_name, f.mrn AS female_mrn,

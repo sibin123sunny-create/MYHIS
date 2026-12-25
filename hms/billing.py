@@ -29,16 +29,13 @@ BILL_TYPES = ["Consultation", "Services", "Pharmacy", "IP", "IVF", "Dialysis", "
 PAYMENT_CHANNELS = ("mada", "Apple Pay", "STC Pay")
 
 
-PREFIX = {"Consultation": "INV", "Services": "INV", "Pharmacy": "PHM", "IP": "IPB", "IVF": "IVB", "Dialysis": "DLB",
-          "Ambulance": "AMB"}
+BILL_SERIES = {"Consultation": "bill", "Services": "bill", "Pharmacy": "bill_pharmacy", "IP": "bill_ip", "IVF": "bill_ivf",
+               "Dialysis": "bill_dialysis", "Ambulance": "bill_ambulance"}
 
 
-def next_bill_no(db, year=None, bill_type="Consultation"):
-    prefix = f"{PREFIX[bill_type]}{year or date.today().year}"
-    row = db.execute("SELECT bill_no FROM bills WHERE bill_no LIKE ? ORDER BY bill_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    seq = int(row["bill_no"][len(prefix):]) + 1 if row else 1
-    return f"{prefix}{seq:06d}"
+def next_bill_no(db, bill_type="Consultation"):
+    from .numbering import take
+    return take(db, BILL_SERIES[bill_type])
 
 
 def consultation_line(db, e):

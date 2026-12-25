@@ -21,7 +21,7 @@
     <div class="fld"><label for="ir-loc">{{ tr("Exact location") }}</label>
       <input id="ir-loc" name="location" maxlength="150" value="{{ form.location or '' }}" placeholder="{{ tr('e.g. Male Ward, bed M-04 / corridor near lift 2') }}"></div>
     <div class="fld"><label for="ir-mrn">{{ tr("Patient MRN (if a patient was involved)") }}</label>
-      <input id="ir-mrn" name="mrn" maxlength="30" value="{{ form.mrn or '' }}" placeholder="{{ tr('e.g. MRN202600012') }}"></div>
+      <input id="ir-mrn" name="mrn" maxlength="30" value="{{ form.mrn or '' }}" placeholder="{{ tr('e.g. 10000012') }}"></div>
     <div class="fld"><label for="ir-harm">{{ tr("Harm") }}<span class="star">*</span></label>
       <select id="ir-harm" name="harm" required>{% for h in harms %}<option value="{{ h }}" {{ 'selected' if form.harm == h }}>{{ tr(h) }}</option>{% endfor %}</select>
       <p class="small muted">{{ tr("Severe harm or death is a sentinel event: the quality team is alerted.") }}</p></div>

@@ -5,7 +5,7 @@ monthly Kt/V & URR adequacy trending, and RO water-quality QC logs.
 Menu `dialysis` (view / create / edit / print), granted by hand.
 """
 import math
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -82,13 +82,8 @@ def seed_dialysis(db):
 
 
 def _next_session_no(db):
-    year = date.today().year
-    row = db.execute(
-        "SELECT session_no FROM dialysis_sessions WHERE session_no LIKE ? ORDER BY session_no DESC LIMIT 1",
-        (f"HD{year}%",),
-    ).fetchone()
-    seq = int(row["session_no"][-6:]) + 1 if row else 1
-    return f"HD{year}{seq:06d}"
+    from .numbering import take
+    return take(db, "dialysis_session")
 
 
 def chair_problem(serology_status, zone, unknown_chair=0):

@@ -465,7 +465,7 @@ MESSAGE_MODULES = ("i18n", "errors", "auth", "users", "dashboard", "patients", "
                    # 55b-5b: insurance, reports, quality, privacy
                    "insurance", "nphies", "reports", "incidents", "infection", "kpis", "privacy", "retention",
                    # 55b-5c: setup screens
-                   "master", "services", "drugs", "clinical_master", "vitals_master", "form_templates", "encounter_types",
+                   "master", "services", "drugs", "clinical_master", "vitals_master", "form_templates", "encounter_types", "numbering",
                    "price_lists", "codesets", "einvoice", "settings", "users", "employees", "doctors", "identity",
                    "recycle", "inventory", "inv_master", "purchase", "receiving", "payables", "stock", "vendors",
                    "consignment", "diag_master", "interactions",
@@ -692,12 +692,12 @@ def screen_texts(modules=None):
 
 def setup_texts():
     """Values of the setup screens shown through tr() (55b-5c)."""
-    from . import encounter_types, form_templates, inv_master, inventory, purchase, stock, vitals_master
+    from . import encounter_types, form_templates, inv_master, inventory, numbering, purchase, stock, vitals_master
     from .modules import USER_TYPES
     return (set(inventory.ITEM_TYPES) | set(inventory.PAYMENT_MODES) | set(inventory.STATUS_CLASS)
             | set(inv_master.STORE_TYPES) | set(vitals_master.INPUT_TYPES.values()) | set(form_templates.TYPES.values())
             | set(form_templates.VISIT_TYPES.values()) | set(form_templates.GENDERS) | set(form_templates.AGE_UNITS)
-            | set(form_templates.ELEMENTS.values()) | set(encounter_types.BASE_TYPES.values()) | set(stock.ADJ_REASONS)
+            | set(form_templates.ELEMENTS.values()) | set(encounter_types.BASE_TYPES.values()) | numbering.screen_texts() | set(stock.ADJ_REASONS)
             | set(stock.REQ_TABS) | set(purchase.PRIORITIES) | set(purchase.PR_TABS) | set(purchase.RFQ_TABS)
             | set(purchase.PO_TABS) | set(USER_TYPES) | {"Active", "Inactive"})
 

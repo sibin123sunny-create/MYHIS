@@ -33,10 +33,8 @@ ONBOARDING = ["Contract documented on Qiwa", "Registered with GOSI", "Medical in
 
 
 def _next(db, prefix, table, col):
-    year = date.today().year
-    last = db.execute(f"SELECT {col} FROM {table} WHERE {col} LIKE ? ORDER BY id DESC LIMIT 1", (f"{prefix}{year}-%",)).fetchone()
-    n = int(last[col].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"{prefix}{year}-{n:04d}"
+    from .numbering import next_no
+    return next_no(db, table, col, prefix)
 
 
 def vacancy(db, position_id, ignore_req=0):

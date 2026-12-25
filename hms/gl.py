@@ -112,10 +112,8 @@ def period_problem(db, day):
 
 
 def _next(db):
-    year = date.today().year
-    last = db.execute("SELECT voucher_no FROM gl_journals WHERE voucher_no LIKE ? ORDER BY id DESC LIMIT 1", (f"JV{year}-%",)).fetchone()
-    n = int(last["voucher_no"].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"JV{year}-{n:06d}"
+    from .numbering import take
+    return take(db, "journal")
 
 
 def create_journal(db, day, narration, lines, source=None, source_id=None, post=False, user_id=None):

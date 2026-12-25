@@ -160,10 +160,9 @@ def pacs_link(st, order, mrn):
 
 
 def next_no(db, table, col, prefix):
-    prefix = f"{prefix}{date.today().year}"
-    row = db.execute(f"SELECT {col} FROM {table} WHERE {col} LIKE ? ORDER BY {col} DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row[0][len(prefix):]) + 1 if row else 1):06d}"
+    """The next number of a series (Master → Number Series); `prefix` only names the series."""
+    from . import numbering
+    return numbering.next_no(db, table, col, prefix)
 
 
 # ---------------- billed orders ----------------

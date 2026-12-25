@@ -1121,6 +1121,8 @@ def migrate():
                       SELECT user_id, 'nursing_indent', action FROM user_privileges
                       WHERE menu = 'nursing_mar' AND action IN ('view', 'create', 'print')""")
     from .encounter_types import seed_types
+    from .numbering import seed as seed_numbers
+    seed_numbers(db)
     seed_types(db)  # Normal, Emergency, Follow Up, Dental, Ophthalmology on first start
     if not had_enc_types:
         from .encounter_types import upgrade as upgrade_enc_types
@@ -1452,12 +1454,8 @@ def finite_float(raw):
 
 
 def next_mrn(db):
-    year = date.today().year
-    row = db.execute(
-        "SELECT mrn FROM patients WHERE mrn LIKE ? ORDER BY mrn DESC LIMIT 1", (f"MRN{year}%",)
-    ).fetchone()
-    seq = int(row["mrn"][-5:]) + 1 if row else 1
-    return f"MRN{year}{seq:05d}"
+    from .numbering import take
+    return take(db, "mrn")
 
 
 BACKUP_PREFIX = "hms-"

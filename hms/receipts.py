@@ -7,7 +7,6 @@ printing is audited). Discount authority: `discount_authority` gives a user a ma
 `compliance_settings.discount_authority_required` is on. Refunds above `compliance_settings.cash_refund_limit`
 (default SAR 5,000) can't be paid in cash (Saudi hospital practice: cheque / bank transfer).
 """
-from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -21,11 +20,8 @@ DEFAULT_CASH_REFUND_LIMIT = 5000
 
 
 def _next(db, prefix):
-    year = date.today().year
-    like = f"{prefix}{year}-%"
-    last = db.execute("SELECT receipt_no FROM payments WHERE receipt_no LIKE ? ORDER BY id DESC LIMIT 1", (like,)).fetchone()
-    n = int(last["receipt_no"].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"{prefix}{year}-{n:06d}"
+    from .numbering import take
+    return take(db, {"RCT": "receipt", "RFV": "refund"}[prefix])
 
 
 def number_payments(db, bid):

@@ -6,7 +6,6 @@ vouchers above the fund's single-voucher limit need finance approval first. A re
 vouchers not yet replenished; finance approves it (not the custodian) and the cash goes back up to the imprest. A cash
 count at any time compares cash counted with imprest − unreplenished vouchers (difference needs a note).
 """
-from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -22,10 +21,8 @@ VOUCHER_STATUSES = ["Pending approval", "Approved", "Rejected", "Replenished"]
 
 
 def _next(db, prefix, table, col):
-    year = date.today().year
-    last = db.execute(f"SELECT {col} FROM {table} WHERE {col} LIKE ? ORDER BY id DESC LIMIT 1", (f"{prefix}{year}-%",)).fetchone()
-    n = int(last[col].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"{prefix}{year}-{n:05d}"
+    from .numbering import next_no
+    return next_no(db, table, col, prefix)
 
 
 def cash_in_hand(db, fid):

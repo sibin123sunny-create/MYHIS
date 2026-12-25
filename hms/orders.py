@@ -8,7 +8,6 @@ Ordered services are *unbilled* until the front office bills them (Billing → N
 patient and tick the services) at the Service Master price. The doctor can cancel an order (reason
 required) while it is unbilled; a billed order needs its invoice cancelled in Billing first, which
 puts the order back to unbilled."""
-from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -25,10 +24,8 @@ MAX_QTY = 99
 
 
 def next_order_no(db):
-    prefix = f"ORD{date.today().year}"
-    row = db.execute("SELECT order_no FROM service_orders WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row['order_no'][len(prefix):]) + 1 if row else 1):06d}"
+    from .numbering import take
+    return take(db, "order")
 
 
 def patient_orders(db, pid):

@@ -5158,3 +5158,8 @@ No development commits on 12 and 13 Dec.
 - The 30 statements PostgreSQL refused are corrected and blank values keep today's order (57d-3e): full suite on the translated SQL 497 of 497, affected tests in normal mode 167 of 167, and the PostgreSQL 19 server refuses none of the statements. The server check is now part of the test suite.
 - PostgreSQL tables, functions, triggers and upgrades built (57d-2): generated from today's SQLite structure, 536 tables, proven equal on the test server; dates and rounding answer like SQLite. The HIS still runs on SQLite.
 - The HIS runs on PostgreSQL on the test server (57d-1b): 420 of its tests pass there, also with every unsorted answer reversed; 90 are skipped (SQLite file, old versions, backups). Full suite on SQLite 510 of 510. Production stays on SQLite until backup and recovery support PostgreSQL (57d-6).
+
+## 25 Dec 2026
+
+- Rules for many users saving at once on PostgreSQL written (57d-4, 27 rules in three parts); no code changed. Two defects of today's system found while checking: patient numbers stop working after 99,999 registrations in a year, and calls to NPHIES / ZATCA hold up everyone's saves.
+- Every document number (97: MRN, IP number, invoices, receipts, samples …) can now be configured under Master → Number Series; numbers no longer run out or repeat. New hospitals get an eight-digit MRN for life; existing ones keep theirs.

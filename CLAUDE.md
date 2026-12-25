@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **105**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **106**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -151,7 +151,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 510 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 520 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -259,6 +259,12 @@ The module list further down is the full target roadmap; this section records wh
   (SCFHS, BLS / ACLS) · AMB-4 transfer record & handover (MOH IFCT, RSTP, CBAHI PT) · AMB-5 charges & vehicle stock ·
   AMB-6 maintenance, fuel, Istimara / insurance / Fahas, Najm accidents, disinfection · AMB-7 KPIs – `IMPLEMENTATION_PLAN.md`
   → *AMB – Full Ambulance & Fleet module*.
+- **Number series (25 Dec, built by Claude Code; user: "every number should be configurable"):** `numbering.py` (blueprint `numbering`
+  /master/number-series, menu `number_series` view / edit in Master, granted by hand): every document number comes from `numbering.take(db, key)`
+  (or `diagnostics.next_no` / `inventory.doc_no`, which find the series by table, column and original prefix); one row per series in `number_series`.
+  **A new number = a line in `numbering.AREAS` + Arabic name; never count "highest + 1" by hand** (test `test_no_number_is_made_outside_the_series`).
+  Never rely on a number's look (prefix, year, length). New databases: MRN 8 digits from 10000001, never restarted; hospitals with patients keep their format.
+  Not configurable: blood DIN, ZATCA ICV. Rules: `IMPLEMENTATION_PLAN.md` → *Number series*.
 - **Remote monitoring (TM-3) and home-care routing (HHC-4), 23 Dec – built by Claude Code** (user: "Develop TM-3",
   then "Develop Home-care routing (HHC-4) after TM-3"), rules in `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4*:
   - **TM-3** `rpm.py` (blueprint `rpm` /telemedicine/monitoring on menu `telemedicine`): `tm_rpm_enrolments` (consent
@@ -1347,7 +1353,7 @@ The module list further down is the full target roadmap; this section records wh
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 86 % built on 23 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
-Menus granted by hand (only admin has them on upgrade): `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `number_series`, `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary`, `dialysis`, `ambulance` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).

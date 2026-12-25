@@ -7,7 +7,7 @@ Monthly (or any period) statements group the company's unpaid corporate bills (C
 the company's payment is allocated to the statement's bills oldest first (payments with `payer = 'Company'`, so
 patient receipts and cashier shifts leave them out). Ageing by due date (0–30, 31–60, 61–90, 90+).
 """
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
@@ -40,11 +40,8 @@ def credit_problem(db, cid):
 
 
 def _next(db):
-    year = date.today().year
-    last = db.execute("SELECT statement_no FROM corporate_statements WHERE statement_no LIKE ? ORDER BY id DESC LIMIT 1",
-                      (f"CST{year}-%",)).fetchone()
-    n = int(last["statement_no"].rsplit("-", 1)[1]) + 1 if last else 1
-    return f"CST{year}-{n:05d}"
+    from .numbering import take
+    return take(db, "statement")
 
 
 def ageing(db, cid):

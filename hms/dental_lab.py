@@ -32,10 +32,8 @@ TRYIN_RESULTS = {"Approved": "Approved – finish it", "Adjust": "Adjust and try
 
 
 def next_no(db):
-    prefix = f"DLO{date.today().year}"
-    row = db.execute("SELECT order_no FROM dental_lab_orders WHERE order_no LIKE ? ORDER BY order_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row['order_no'][len(prefix):]) + 1 if row else 1):06d}"
+    from .numbering import take
+    return take(db, "dental_lab")
 
 
 def event(db, oid, what, note=None):

@@ -279,7 +279,7 @@ instance/             dev database, uploads, logs (never committed)
 ## 06 · Next step
 
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
-> Its numbered rules still have to be written.
+> Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); next is 57d-4a.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
 > NULL order in `ORDER BY`, numbers used as conditions. 57d-1b needs a PostgreSQL test
 > server and `psycopg` (user / IT); hosting and the module freeze are still open. The entries below are older.
@@ -4117,3 +4117,15 @@ Don't start these until the user says so.
 - **Tests:** PostgreSQL 420 passed, 90 skipped; the same with unsorted answers reversed; full SQLite suite in normal mode 510 of 510 (1:12:32).
 - **Not proven:** many users at once and speed (57d-4), copying real data (57d-5), backup (57d-6); screens no test opens.
 - **Next:** 57d-4.
+- **25 Dec:** rules for 57d-4 written (no code changed). Defect found and reproduced: after `MRN…99999` every new patient gets the same number, so
+  registration stops (rule 11). NPHIES and ZATCA are called while a save is open (rule 7).
+
+## 106 · Every number configurable (number series) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** "MRNO, IP Number and other details like invoice number (every number should be configurable). Fix them according to existing systems (Saudi Market)".
+- **Built** on branch `feat/number-series` (uncommitted, together with the 57d-4 rules): `hms/numbering.py`, table `number_series` (537 tables), menu Master → Number Series,
+  two templates, Arabic texts; about 20 hand-made number functions now call it. Rules and decisions: `IMPLEMENTATION_PLAN.md` → *Number series*.
+- **Fixed:** patient numbers repeated after 99,999 in a year; the other series after 999,999.
+- **Tests changed:** fixed `MRN2026…` texts became the new eight-digit MRN (they would have failed from 1 January 2027). Ten new tests. Results (25 Dec): full suite on SQLite 520 passed (1:14:37); on PostgreSQL 19 429 passed, 91 skipped (0:18:04).
+- **Existing databases** keep their formats; the MRN can be switched on the new page.
+- **Next:** 57d-4a.

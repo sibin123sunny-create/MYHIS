@@ -29,10 +29,8 @@ TRAITS = ("blood_group", "height_cm", "weight_kg", "complexion", "eye_colour", "
 
 
 def next_donor_no(db):
-    prefix = f"DNR{date.today().year}"
-    row = db.execute("SELECT donor_code FROM ivf_donors WHERE donor_code LIKE ? ORDER BY donor_code DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    return f"{prefix}{(int(row['donor_code'][len(prefix):]) + 1 if row else 1):06d}"
+    from .numbering import take
+    return take(db, "ivf_donor")
 
 
 def get_donor(did):

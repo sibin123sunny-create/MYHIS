@@ -36,11 +36,8 @@ def seed_type(db):
 
 
 def next_couple_no(db):
-    prefix = f"CPL{date.today().year}"
-    row = db.execute("SELECT couple_no FROM ivf_couples WHERE couple_no LIKE ? ORDER BY couple_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    seq = int(row["couple_no"][len(prefix):]) + 1 if row else 1
-    return f"{prefix}{seq:06d}"
+    from .numbering import take
+    return take(db, "ivf_couple")
 
 
 COUPLE_COLS = """c.*, f.full_name AS female_name, f.mrn AS female_mrn, f.date_of_birth AS female_dob,

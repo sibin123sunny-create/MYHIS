@@ -685,6 +685,8 @@ MODULES = {
              "endpoints": ["master.clinics"], "actions": ["view", "create", "edit"]},
             {"key": "encounter_types", "label": "Encounter Types", "endpoint": "enctypes.index",
              "blueprints": ["enctypes"], "actions": ["view", "create", "edit"]},
+            {"key": "number_series", "label": "Number Series", "endpoint": "numbering.index", "blueprints": ["numbering"],
+             "actions": ["view", "edit"]},
             {"key": "dental_master", "label": "Dental Setup", "endpoint": "dentalmaster.setup",
              "blueprints": ["dentalmaster"], "actions": ["view", "create", "edit"]},
             {"key": "vital_params", "label": "Vitals", "endpoint": "vitalmaster.params",

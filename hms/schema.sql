@@ -2912,6 +2912,19 @@ CREATE TABLE IF NOT EXISTS dr_copies (
 );
 CREATE INDEX IF NOT EXISTS ix_dr_copies_bundle ON dr_copies(bundle, target);
 
+-- Master → Number Series (hms/numbering.py): the look and the next value of every document number
+CREATE TABLE IF NOT EXISTS number_series (
+    key         TEXT    PRIMARY KEY,                       -- numbering.SERIES
+    prefix      TEXT    NOT NULL DEFAULT '',
+    date_part   TEXT    NOT NULL DEFAULT '' CHECK (date_part IN ('', 'YY', 'YYYY', 'YYMM', 'YYYYMM')),
+    separator   TEXT    NOT NULL DEFAULT '',
+    digits      INTEGER NOT NULL DEFAULT 6,
+    reset_every TEXT    NOT NULL DEFAULT 'Never' CHECK (reset_every IN ('Never', 'Yearly', 'Monthly')),
+    next_value  INTEGER,                                   -- NULL: found from the existing numbers at first use
+    period      TEXT,                                      -- the year / month next_value belongs to
+    updated_at  TEXT
+);
+
 -- Background job worker (phase 57b, hms/jobs.py)
 CREATE TABLE IF NOT EXISTS scheduled_jobs (
     key           TEXT    PRIMARY KEY,                     -- jobs.JOBS

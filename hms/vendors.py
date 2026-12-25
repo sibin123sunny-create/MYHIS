@@ -113,10 +113,8 @@ def edit(vid=None):
             flash(f"{d['name']} saved.", "success")
             return redirect(url_for("vendors.view", vid=vid))
     if not vid and not current.get("code"):
-        n = db.execute("SELECT COUNT(*) FROM vendors").fetchone()[0] + 1
-        while db.execute("SELECT 1 FROM vendors WHERE code = ?", (f"V{n:04d}",)).fetchone():
-            n += 1
-        current["code"] = f"V{n:04d}"
+        from .numbering import peek
+        current["code"] = peek(db, "vendor")
     return render_template("inv/vendor_form.html", current=current, vid=vid)
 
 

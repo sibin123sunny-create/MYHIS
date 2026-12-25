@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 534 tables, 40 domains |
+| Size today | 537 tables, 40 domains |
 | Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter, SQL port, schema and connection built; tests only until 57d-6). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -1031,6 +1031,12 @@ encounter type are in `doctor_fees`; `consultation_fee` keeps the first type's f
 | consultation_fee | REAL | no | 0 |  |
 | active | INTEGER | no | 1 |  |
 | clinic_id | INTEGER | yes |  | → clinics |
+
+#### `number_series`
+
+One row per number series (`numbering.SERIES`, 97): `key` (primary key), `prefix`, `date_part` ('', YY, YYYY, YYMM, YYYYMM), `separator`, `digits`,
+`reset_every` (Never / Yearly / Monthly), `next_value` (empty: found from the existing numbers at first use), `period` (year / month it belongs to),
+`updated_at`. Changed only by `numbering.take` and Master → Number Series (audited).
 
 #### `encounter_types`
 

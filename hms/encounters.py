@@ -24,12 +24,9 @@ VISIT_TYPES = ["New", "Follow-up"]
 FOLLOW_UP_DAYS = 14  # a visit to the same doctor within this many days is a follow-up
 
 
-def next_encounter_no(db, etype, year=None):
-    prefix = f"{etype}{year or date.today().year}"
-    row = db.execute("SELECT encounter_no FROM encounters WHERE encounter_no LIKE ? ORDER BY encounter_no DESC LIMIT 1",
-                     (prefix + "%",)).fetchone()
-    seq = int(row["encounter_no"][len(prefix):]) + 1 if row else 1
-    return f"{prefix}{seq:06d}"
+def next_encounter_no(db, etype):
+    from .numbering import take
+    return take(db, f"visit_{etype.lower()}")
 
 
 def next_token(db, doctor_id):
@@ -607,6 +604,6 @@ def backfill(db):
                    department_id, clinic_id, visit_type, chief_complaint, notes, status, encounter_at, closed_at,
                    created_by)
                VALUES (?, 'OP', ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, ?, ?)""",
-            (next_encounter_no(db, "OP", a["appt_date"][:4]), a["patient_id"], a["id"], a["doctor_id"],
+            (next_encounter_no(db, "OP"), a["patient_id"], a["id"], a["doctor_id"],
              a["department_id"], a["clinic_id"], a["reason"], a["notes"], "Open" if still_open else "Closed",
              at, None if still_open else at, a["created_by"]))
