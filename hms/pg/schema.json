@@ -26357,6 +26357,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "scope": {
+     "type": "text",
+     "required": true,
+     "default": "'Restricted record'"
     }
    },
    "constraints": {
@@ -26594,6 +26599,45 @@
     "fk_patient_family_links_related_patient_id": "FOREIGN KEY (related_patient_id) REFERENCES \"patients\" (id)",
     "fk_patient_family_links_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
     "pk_patient_family_links": "PRIMARY KEY (id)"
+   }
+  },
+  "patient_identifiers": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "patient_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "issuer": {
+     "type": "text",
+     "required": true
+    },
+    "identifier": {
+     "type": "text",
+     "required": true
+    },
+    "deleted": {
+     "type": "bigint",
+     "required": true,
+     "default": "0"
+    },
+    "created_by": {
+     "type": "bigint"
+    },
+    "created_at": {
+     "type": "text",
+     "required": true,
+     "default": "now_local()"
+    }
+   },
+   "constraints": {
+    "fk_patient_identifiers_patient_id": "FOREIGN KEY (patient_id) REFERENCES \"patients\" (id)",
+    "fk_patient_identifiers_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
+    "pk_patient_identifiers": "PRIMARY KEY (id)"
    }
   },
   "patient_indent_lines": {
@@ -33627,6 +33671,7 @@
   "ix_patient_advances_patient_id": "CREATE INDEX \"ix_patient_advances_patient_id\" ON \"patient_advances\" (patient_id)",
   "ix_patient_family_links_patient_id": "CREATE INDEX \"ix_patient_family_links_patient_id\" ON \"patient_family_links\" (patient_id)",
   "ix_patient_family_links_related_patient_id": "CREATE INDEX \"ix_patient_family_links_related_patient_id\" ON \"patient_family_links\" (related_patient_id)",
+  "ix_patient_identifiers_patient_id": "CREATE INDEX \"ix_patient_identifiers_patient_id\" ON \"patient_identifiers\" (patient_id)",
   "ix_patient_photos_patient_id": "CREATE INDEX \"ix_patient_photos_patient_id\" ON \"patient_photos\" (patient_id)",
   "ix_patient_surveys_patient_id": "CREATE INDEX \"ix_patient_surveys_patient_id\" ON \"patient_surveys\" (patient_id)",
   "ix_payer_contract_rules_contract_id": "CREATE INDEX \"ix_payer_contract_rules_contract_id\" ON \"payer_contract_rules\" (contract_id)",

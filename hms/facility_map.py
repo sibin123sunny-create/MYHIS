@@ -11,7 +11,7 @@ SHARED = {
         "one system",
     # the person: one identity, one set of safety facts (rules 12, 13)
     "patients patient_allergies allergy_reactions patient_documents patient_photos patient_insurance patient_family_links patient_merges "
-    "patient_privacy_consents patient_isolations patient_access_breaks portal_accounts portal_activation_codes portal_settings":
+    "patient_identifiers patient_privacy_consents patient_isolations patient_access_breaks portal_accounts portal_activation_codes portal_settings":
         "one patient record",
     "privacy_notices privacy_purposes privacy_breaches retention_rules retention_runs": "privacy is a duty of the group",
     # code sets and standards: changed under group governance (rule 18; local versions come with E2-4)

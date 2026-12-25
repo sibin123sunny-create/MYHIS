@@ -6,10 +6,10 @@
 <form method="get" class="toolbar"><label>{{ tr("From") }}</label><input type="date" name="start" value="{{ start }}"><label>{{ tr("To") }}</label><input type="date" name="end" value="{{ end }}"><button class="btn">{{ tr("Show") }}</button></form>
 <section class="card"><h2>{{ tr("Break the glass") }}</h2><div class="table-wrap"><table>
 <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("User") }}</th><th>{{ tr("Reason") }}</th><th>{{ tr("Note") }}</th></tr></thead>
-<tbody>{% for b in breaks %}<tr><td>{{ b.at[:16] }}</td><td class="mono">{{ b.mrn }}</td><td>{{ b.user_name }}</td><td>{{ tr(b.reason) }}</td><td>{{ b.note }}</td></tr>
+<tbody>{% for b in breaks %}<tr><td>{{ b.at[:16] }}</td><td class="mono">{{ b.mrn }}</td><td>{{ b.user_name }}</td><td>{{ tr(b.reason) }}</td><td>{% if b.scope == 'Other facilities' %}<span class="badge">{{ tr('Other facilities') }}</span> {% endif %}{{ b.note }}</td></tr>
 {% else %}<tr><td colspan="5" class="muted">{{ tr("None in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 <section class="card"><h2>{{ tr("Views of restricted records") }}</h2><div class="table-wrap"><table>
 <thead><tr><th>{{ tr("When") }}</th><th>{{ tr("Patient") }}</th><th>{{ tr("Level") }}</th><th>{{ tr("User") }}</th></tr></thead>
-<tbody>{% for v in views %}<tr><td>{{ v.at[:16] }}</td><td class="mono">{{ v.mrn }}</td><td>{{ tr(v.restricted) }}</td><td>{{ v.user_name }}</td></tr>
+<tbody>{% for v in views %}<tr><td>{{ v.at[:16] }}</td><td class="mono">{{ v.mrn }}</td><td>{% if v.entity == 'patient_other_facilities' %}{{ tr('Other facilities') }}{% else %}{{ tr(v.restricted) }}{% endif %}</td><td>{{ v.user_name }}</td></tr>
 {% else %}<tr><td colspan="4" class="muted">{{ tr("None in the period.") }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% endblock %}

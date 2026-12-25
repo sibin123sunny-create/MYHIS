@@ -121,9 +121,15 @@ def med_generics(db, m):
 
 
 def active_meds(db, pid, exclude_id=None):
-    return db.execute("""SELECT id, drug, generic_id, start_date FROM medications
-                         WHERE patient_id = ? AND status = 'Active' AND deleted = 0 AND id != ?
-                         ORDER BY start_date, id""", (pid, exclude_id or 0)).fetchall()
+    """At every facility of the group. `shown`: the medicine, with the facility when it isn't this one."""
+    from . import sites
+    with sites.everywhere(db):
+        rows = db.execute("""SELECT m.id, m.drug, m.generic_id, m.start_date, m.facility_id, f.name AS facility FROM medications m
+                             LEFT JOIN facilities f ON f.id = m.facility_id
+                             WHERE m.patient_id = ? AND m.status = 'Active' AND m.deleted = 0 AND m.id != ?
+                             ORDER BY m.start_date, m.id""", (pid, exclude_id or 0)).fetchall()
+    here = sites.here()
+    return [{**dict(r), "shown": f"{r['drug']} ({r['facility']})" if here and r["facility_id"] != here else r["drug"]} for r in rows]
 
 
 def check(db, pid, generic_id=None, text=None, exclude_id=None):
@@ -144,16 +150,16 @@ def check(db, pid, generic_id=None, text=None, exclude_id=None):
                     key = ("dup", m["id"])
                     if key not in seen:
                         seen.add(key)
-                        out.append({"kind": "Duplicate", "severity": "Duplicate", "with": m["drug"], "reason": True,
+                        out.append({"kind": "Duplicate", "severity": "Duplicate", "with": m["shown"], "reason": True,
                                     "text": f"Same medicine: {', '.join(sorted(s.title() for s in same))} is already in "
-                                            f"{m['drug']} (since {m['start_date']}).",
+                                            f"{m['shown']} (since {m['start_date']}).",
                                     "advice": "Stop one of them, or give the reason to prescribe both."})
                 elif gen["drug_class"] and old["drug_class"] and gen["drug_class"].lower() == old["drug_class"].lower():
                     key = ("cls", m["id"])
                     if key not in seen:
                         seen.add(key)
-                        out.append({"kind": "Duplicate", "severity": "Duplicate", "with": m["drug"], "reason": True,
-                                    "text": f"Same drug class ({gen['drug_class']}) as {m['drug']} (since {m['start_date']}).",
+                        out.append({"kind": "Duplicate", "severity": "Duplicate", "with": m["shown"], "reason": True,
+                                    "text": f"Same drug class ({gen['drug_class']}) as {m['shown']} (since {m['start_date']}).",
                                     "advice": "Two medicines of one class rarely add benefit: check it is intended."})
                 for r in rules:
                     hit = ((side_matches(r["a_type"], r["a_value"], gen) and side_matches(r["b_type"], r["b_value"], old)) or
@@ -161,9 +167,9 @@ def check(db, pid, generic_id=None, text=None, exclude_id=None):
                     key = ("int", r["id"], m["id"])
                     if hit and key not in seen:
                         seen.add(key)
-                        out.append({"kind": "Interaction", "severity": r["severity"], "with": m["drug"],
+                        out.append({"kind": "Interaction", "severity": r["severity"], "with": m["shown"],
                                     "reason": r["severity"] in NEEDS_REASON,
-                                    "text": f"{r['severity']} interaction with {m['drug']}: {r['effect']}",
+                                    "text": f"{r['severity']} interaction with {m['shown']}: {r['effect']}",
                                     "advice": r["advice"] or ""})
     order = {"Contraindicated": 0, "Major": 1, "Duplicate": 2, "Moderate": 3, "Minor": 4}
     return sorted(out, key=lambda a: order.get(a["severity"], 9))

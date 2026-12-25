@@ -85,7 +85,7 @@ MODULES = {
             {"key": "noshow_report", "label": "No-shows", "endpoint": "fo.noshows",
              "endpoints": ["fo.noshows", "fo.noshow_override"], "actions": ["view", "edit", "override"]},
             {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
-             "blueprints": ["patients"], "endpoints": ["fo.family_add", "fo.family_remove", "fo.family_policy", "fo.restrict"],
+             "blueprints": ["patients"], "endpoints": ["fo.family_add", "fo.family_remove", "fo.family_policy", "fo.restrict", "fo.identifier_add", "fo.identifier_remove"],
              "actions": ["view", "create", "edit", "delete", "print", "restrict"]},
             {"key": "portal_admin", "label": "Patient Portal", "endpoint": "portaladmin.admin", "blueprints": ["portaladmin"],
              "actions": ["view", "create", "edit"]},
@@ -503,7 +503,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc", "prodoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "groupchart", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc", "prodoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},

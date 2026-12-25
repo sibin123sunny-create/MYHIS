@@ -112,12 +112,16 @@ def upgrade(db, any_locale=False, schema=None, steps=None):
         gone = {f"ix_{t}_day" for t in schema["tables"]} & indexes - set(schema["indexes"])  # 57d-4c's indexes, no help behind the facility filter (E2-1)
         for name in sorted(gone):
             run(f'DROP INDEX "{name}"', f"index {name} removed")
-        guarded = {r[0] for r in db.execute("SELECT tablename FROM pg_policies WHERE schemaname = current_schema() AND policyname = 'facility'")}
+        guarded = {r[0] for r in db.execute("SELECT tablename FROM pg_policies WHERE schemaname = current_schema() AND policyname = 'facility_read'")}
         for table, t in schema["tables"].items():
             if "facility_id" in t["columns"] and table not in guarded and not schema.get("open"):  # open: while a copy fills the tables  # rule 4: also for the owner of the tables
-                own = "facility_id = ANY ((SELECT visible_facilities())::bigint[])"
+                own, read = (f"facility_id = ANY ((SELECT {f}())::bigint[])" for f in ("visible_facilities", "readable_facilities"))
                 run(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY', f"facility filter {table}")
-                db.execute(f'CREATE POLICY facility ON "{table}" USING ({own}) WITH CHECK ({own})')
+                db.execute(f'DROP POLICY IF EXISTS facility ON "{table}"')  # E2-1: one policy for everything
+                db.execute(f'CREATE POLICY facility_read ON "{table}" FOR SELECT USING ({read})')
+                db.execute(f'CREATE POLICY facility_add ON "{table}" FOR INSERT WITH CHECK ({own})')
+                db.execute(f'CREATE POLICY facility_change ON "{table}" FOR UPDATE USING ({own}) WITH CHECK ({own})')
+                db.execute(f'CREATE POLICY facility_remove ON "{table}" FOR DELETE USING ({own})')
         for name, sql in schema["indexes"].items():
             if name not in indexes:
                 run(sql, f"index {name}")

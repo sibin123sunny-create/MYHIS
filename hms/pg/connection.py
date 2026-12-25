@@ -221,6 +221,27 @@ class Connection(dbapi.Savepoints):
         self._run("SELECT set_config('hms.facility', %s, false), set_config('hms.facilities', %s, false)",
                   (str(facility or ""), "{" + ",".join(str(int(f)) for f in facilities) + "}"))
 
+    @contextmanager
+    def reading(self, facilities):
+        """E2-3: inside this block the rows of `facilities` can be read as well, not changed. For one patient's record and safety checks."""
+        inside, before = self.in_transaction, self._readable
+        self._set_readable("{" + ",".join(str(int(f)) for f in facilities) + "}")
+        try:
+            yield
+        finally:
+            try:
+                self._set_readable(before or "")
+            except dbapi.Error:
+                if not inside:
+                    raise
+                self._readable = before or ""  # the save failed: undoing it sets this
+
+    def _set_readable(self, value):
+        self._run("SELECT set_config('hms.readable', %s, false)", (value,))
+        self._readable = value
+
+    _readable = None  # never widened on this connection
+
     def number_on(self, table):
         """After a row with a given id: the next id follows it (SQLite does this by itself)."""
         self._run(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT MAX(id) FROM {table}))")
@@ -307,6 +328,8 @@ class Connection(dbapi.Savepoints):
         self._audit, self._held = [], ()
         if self.raw is not CLOSED and not self.raw.closed and self.in_transaction:
             self._run("ROLLBACK")
+        if self._readable is not None and self.raw is not CLOSED and not self.raw.closed:
+            self._set_readable(self._readable)  # a save begun inside `reading` and undone after it would bring the wide view back
 
     def close(self):
         raw = self.raw

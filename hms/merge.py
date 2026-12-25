@@ -45,6 +45,7 @@ MOVE = [
     ("hl7_messages", "patient_id", "HL7 messages"),
     ("helpdesk_tickets", "patient_id", "Helpdesk tickets"),
     ("appointment_waitlist", "patient_id", "Waitlist entries"),
+    ("patient_identifiers", "patient_id", "Numbers in other systems"),
     ("patient_family_links", "patient_id", "Family links"),
     ("patient_family_links", "related_patient_id", "Family links (as relative)"),
     ("patient_access_breaks", "patient_id", "Break-the-glass openings"),

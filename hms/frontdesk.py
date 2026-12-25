@@ -310,6 +310,11 @@ def may_open(db, patient_id):
         return True
     if can("patients", "restrict") or in_care_team(db, patient_id, g.user):
         return True
+    return broke_glass(db, patient_id)
+
+
+def broke_glass(db, patient_id):
+    """This user gave a reason for this patient in the last 8 hours."""
     return db.execute(f"""SELECT 1 FROM patient_access_breaks WHERE patient_id = ? AND user_id = ?
                           AND at >= datetime('now', 'localtime', '-{BREAK_HOURS} hours')""",
                       (patient_id, g.user["id"])).fetchone() is not None
@@ -351,6 +356,9 @@ def helpers():
     def family_of(pid):
         return family(get_db(), pid)
 
+    def patient_identifiers(pid):
+        return identifiers(get_db(), pid)
+
     def no_show_state(pid):
         return no_show_block(get_db(), pid)
     def relations():
@@ -370,7 +378,7 @@ def helpers():
             g._restricted_keys = cache
         return mask_name(name) if (mrn and mrn in cache) or (encounter_no and encounter_no in cache) else name
     return {"fo_family": family_of, "fo_no_show": no_show_state, "fo_mask": mask_name, "fo_relations": relations,
-            "visit_referral": visit_referral, "list_name": list_name}
+            "visit_referral": visit_referral, "list_name": list_name, "patient_identifiers": patient_identifiers}
 
 
 # ---------------- pages: FO-1 / FO-2 schedules ----------------
@@ -784,6 +792,46 @@ def family_add(pid):
     return redirect(url_for("patients.view", pid=pid))
 
 
+def identifiers(db, pid):
+    """The patient's numbers in earlier systems or at hospitals that joined the group (E2-3 rule 15)."""
+    return db.execute("SELECT * FROM patient_identifiers WHERE patient_id = ? AND deleted = 0 ORDER BY issuer, id", (pid,)).fetchall()
+
+
+@bp.route("/identifiers/<int:pid>/add", methods=("POST",))
+@requires("patients", "edit")
+def identifier_add(pid):
+    db = get_db()
+    if db.execute("SELECT 1 FROM patients WHERE id = ? AND deleted = 0", (pid,)).fetchone() is None:
+        abort(404)
+    issuer, value = _text(request.form, "issuer", 80), _text(request.form, "identifier", 40)
+    taken = db.execute("""SELECT p.mrn FROM patient_identifiers i JOIN patients p ON p.id = i.patient_id
+                          WHERE lower(i.issuer) = lower(?) AND lower(i.identifier) = lower(?) AND i.deleted = 0""", (issuer, value)).fetchone()
+    if not issuer or not value:
+        flash("Enter the hospital or system and the patient's number there.", "error")
+    elif taken:
+        flash(f"This number already belongs to {taken['mrn']}. If both are the same person, use Merge Records.", "error")
+    else:
+        db.execute("INSERT INTO patient_identifiers (patient_id, issuer, identifier, created_by) VALUES (?, ?, ?, ?)", (pid, issuer, value, g.user["id"]))
+        audit("identifier_add", "patient", pid, f"{issuer}: {value}")
+        db.commit()
+        flash("Number added. The patient can be found by it.", "success")
+    return redirect(url_for("patients.view", pid=pid))
+
+
+@bp.route("/identifiers/link/<int:iid>/remove", methods=("POST",))
+@requires("patients", "edit")
+def identifier_remove(iid):
+    db = get_db()
+    r = db.execute("SELECT * FROM patient_identifiers WHERE id = ? AND deleted = 0", (iid,)).fetchone()
+    if r is None:
+        abort(404)
+    db.execute("UPDATE patient_identifiers SET deleted = 1 WHERE id = ?", (iid,))
+    audit("identifier_remove", "patient", r["patient_id"], f"{r['issuer']}: {r['identifier']}")
+    db.commit()
+    flash("Number removed.", "success")
+    return redirect(url_for("patients.view", pid=r["patient_id"]))
+
+
 @bp.route("/family/link/<int:lid>/remove", methods=("POST",))
 @requires("patients", "edit")
 def family_remove(lid):
@@ -893,7 +941,10 @@ def break_glass(pid):
         abort(404)
     from .auth import safe_path
     nxt = safe_path(request.values.get("next"), url_for("patients.view", pid=pid))
-    if not p["restricted"] or may_open(db, pid):
+    other = request.values.get("scope") == "other"  # E2-3: the patient's records at other facilities
+    if other:
+        from .groupchart import may_read
+    if may_read(db, pid) if other else may_open(db, pid):
         return redirect(nxt)
     if request.method == "POST":
         reason = request.form.get("reason")
@@ -901,13 +952,13 @@ def break_glass(pid):
         if reason not in BREAK_REASONS or not note:
             flash("Choose the reason and explain why you need this record.", "error")
         else:
-            bid = db.execute("INSERT INTO patient_access_breaks (patient_id, user_id, reason, note) VALUES (?, ?, ?, ?)",
-                             (pid, g.user["id"], reason, note)).lastrowid
+            bid = db.execute("INSERT INTO patient_access_breaks (patient_id, user_id, reason, note, scope) VALUES (?, ?, ?, ?, ?)",
+                             (pid, g.user["id"], reason, note, "Other facilities" if other else "Restricted record")).lastrowid
             audit("break_glass", "patient", pid, f"{reason}: {note}")
             db.commit()
             flash("Access granted for 8 hours and recorded for the privacy officer.", "warning")
             return redirect(nxt)
-    return render_template("frontdesk/break_glass.html", p=p, reasons=BREAK_REASONS, nxt=nxt)
+    return render_template("frontdesk/break_glass.html", p=p, reasons=BREAK_REASONS, nxt=nxt, other=other)
 
 
 @bp.route("/restricted-access")
@@ -919,9 +970,9 @@ def access_report():
     breaks = db.execute("""SELECT b.*, p.mrn, p.full_name, u.full_name AS user_name FROM patient_access_breaks b
                            JOIN patients p ON p.id = b.patient_id JOIN users u ON u.id = b.user_id
                            WHERE date(b.at) BETWEEN ? AND ? ORDER BY b.at DESC""", (start, end)).fetchall()
-    views = db.execute("""SELECT a.at, a.entity_id AS pid, p.mrn, p.full_name, p.restricted, u.full_name AS user_name
+    views = db.execute("""SELECT a.at, a.entity, a.entity_id AS pid, p.mrn, p.full_name, p.restricted, u.full_name AS user_name
                           FROM audit_log a JOIN patients p ON p.id = a.entity_id JOIN users u ON u.id = a.user_id
-                          WHERE a.action = 'view' AND a.entity = 'patient' AND p.restricted IS NOT NULL
+                          WHERE a.action = 'view' AND ((a.entity = 'patient' AND p.restricted IS NOT NULL) OR a.entity = 'patient_other_facilities')
                           AND date(a.at) BETWEEN ? AND ? ORDER BY a.at DESC LIMIT 1000""", (start, end)).fetchall()
     if request.args.get("format") == "csv":
         from .security import csv_writer
@@ -929,9 +980,9 @@ def access_report():
         w = csv_writer(buf)
         w.writerow(["When", "Kind", "MRN", "Patient", "User", "Reason", "Note"])
         for b in breaks:
-            w.writerow([b["at"], "Break the glass", b["mrn"], b["full_name"], b["user_name"], b["reason"], b["note"]])
+            w.writerow([b["at"], "Break the glass", b["mrn"], b["full_name"], b["user_name"], b["reason"], f"{b['scope']}: {b['note']}"])
         for v in views:
-            w.writerow([v["at"], "View", v["mrn"], v["full_name"], v["user_name"], "", ""])
+            w.writerow([v["at"], "View" if v["entity"] == "patient" else "View of other facilities", v["mrn"], v["full_name"], v["user_name"], "", ""])
         audit("export", "restricted_access", None, f"{start}..{end}")
         db.commit()
         return Response("\ufeff" + buf.getvalue(), mimetype="text/csv; charset=utf-8",

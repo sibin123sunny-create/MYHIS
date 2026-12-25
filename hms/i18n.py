@@ -447,7 +447,7 @@ def variable_texts():
 
 
 # Modules whose messages (flash / RuleError / abort texts) must have Arabic: grows slice by slice (55b-1, 55b-2 …).
-MESSAGE_MODULES = ("i18n", "errors", "sites", "auth", "users", "dashboard", "patients", "appointments", "encounters", "billing",
+MESSAGE_MODULES = ("i18n", "errors", "sites", "groupchart", "auth", "users", "dashboard", "patients", "appointments", "encounters", "billing",
                    "fields", "orders", "merge", "nphies_fhir",
                    # 55b-3: ward and front line
                    "nursing", "nursing_shift", "mar", "intake_output", "er", "ews", "pharmacy", "indents",

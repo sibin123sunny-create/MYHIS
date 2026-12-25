@@ -130,6 +130,7 @@ def anonymise(db, pid, by=None):
             os.remove(path)
     db.execute("DELETE FROM patient_photos WHERE patient_id = ?", (pid,))
     db.execute("DELETE FROM patient_documents WHERE patient_id = ?", (pid,))
+    db.execute("DELETE FROM patient_identifiers WHERE patient_id = ?", (pid,))
     db.execute(f"UPDATE patient_insurance SET {', '.join(f'{c} = NULL' for c in INSURANCE_IDS)} WHERE patient_id = ?", (pid,))
     db.execute("UPDATE patient_privacy_consents SET guardian_name = NULL WHERE patient_id = ?", (pid,))
     db.execute("UPDATE nphies_messages SET request_json = NULL, response_json = NULL WHERE patient_id = ?", (pid,))

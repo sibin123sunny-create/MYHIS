@@ -26,7 +26,7 @@ def take(url):
             return db
         try:  # one question: is it alive? It forgets its facility (E2). The clock is set again, for a change to or from summer time
             # after a switch-over an old connection may lead to a server that no longer accepts saves (57d-6)
-            if raw.execute("SELECT set_config('hms.time_zone', %s, false), pg_is_in_recovery(), set_config('hms.facility', '', false), set_config('hms.facilities', '{}', false)", (connection.zone(),)).fetchone()[1]:
+            if raw.execute("SELECT set_config('hms.time_zone', %s, false), pg_is_in_recovery(), set_config('hms.facility', '', false), set_config('hms.facilities', '{}', false), set_config('hms.readable', '', false)", (connection.zone(),)).fetchone()[1]:
                 raw.close()
                 continue
         except psycopg.Error:  # the server restarted or the line was cut

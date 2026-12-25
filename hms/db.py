@@ -62,6 +62,7 @@ ALL_MODULES = "front_office,master,personnel"
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
     ("user_sessions", "working_facility", "INTEGER"),  # E2-2: chosen at sign-in, changed in the header
+    ("patient_access_breaks", "scope", "TEXT NOT NULL DEFAULT 'Restricted record'"),  # E2-3
     ("audit_log", "facility", "INTEGER"),              # E2-2 rule 11: empty while there is one facility
     # in schema.sql since December 2026 but not here: databases made before that never got them (found by pg-copy --check, 25 Dec)
     ("hr_profiles", "manager_id", "INTEGER REFERENCES users(id)"), ("hr_profiles", "probation_end", "TEXT"),

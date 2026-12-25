@@ -38,6 +38,7 @@
 </div>
 
 {% if can('privacy_consents') %}{% include "privacy/_banner.html" %}{% endif %}
+{% include "emr/_other_facilities.html" %}
 {% include "frontdesk/_patient_panel.html" %}
 {% if p.allergies %}<div class="alert">{{ tr("⚠ Allergies:") }} {{ p.allergies }}</div>{% endif %}
 {% set cpl = couple_for_patient(p.id) %}

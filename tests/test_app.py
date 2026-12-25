@@ -26119,6 +26119,9 @@ def test_facilities_nothing_leaks(client, app, two_sites):
             leaks.append(ep)
         if r.status_code >= 500:
             broken.append(ep)
+    for ep, r in every_get(client, app, 1):  # the shared patient's own pages: his rows of B stay out of them
+        if MARK.encode() in r.data and ep != "privacy.export":  # answers a privacy request for the whole group (own privilege, audited)
+            leaks.append(f"{ep} of patient 1")
     print("shown at B:", len(seen), "| leaks at A:", leaks, "| errors at A:", broken)
     assert not leaks and not broken
     assert rows_of(two_sites) == before
@@ -26132,3 +26135,84 @@ def test_facilities_nothing_leaks(client, app, two_sites):
     changed = [t for t in after if before[t] != after[t]]
     print("POST answers at B:", dict(answers), "| changed there:", len(changed))
     assert len(changed) > 40, changed
+
+
+def test_linked_identifiers(client, app):
+    """E2-3 rule 15: a number of an earlier system finds the patient; one number belongs to one patient."""
+    login(client)
+    add = lambda pid, **d: client.post(f"/front-office/identifiers/{pid}/add", data={"_csrf": token(client, "/patients/new"), **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Number added." in add(1, issuer="Old City Hospital", identifier="OC-7781")
+    assert "OC-7781" in client.get("/patients/1").get_data(as_text=True)
+    mrn = in_db(app, "SELECT mrn FROM patients WHERE id = 1")[0][0]
+    assert mrn in client.get("/patients/?q=OC-7781").get_data(as_text=True)
+    assert f"already belongs to {mrn}" in add(2, issuer="old city hospital", identifier="oc-7781")
+    assert "Enter the hospital or system" in add(2, issuer="", identifier="5")
+    iid = in_db(app, "SELECT id FROM patient_identifiers")[0][0]
+    client.post(f"/front-office/identifiers/link/{iid}/remove", data={"_csrf": token(client, "/patients/new")})
+    assert mrn not in client.get("/patients/?q=OC-7781").get_data(as_text=True).split("<tbody")[-1]
+    assert client.get("/emr/other-facilities/1").status_code == 404  # one facility: there are no others
+
+
+def test_facilities_one_chart(client, app, two_sites):
+    """E2-3 rules 12 to 14 and 20: one patient at two facilities."""
+    eid = enc_id(check_in(client, 1))  # at the first facility
+    with app.app_context():
+        db = get_db()
+        pid, doc = db.execute("SELECT patient_id, doctor_id FROM encounters WHERE id = ?", (eid,)).fetchone()
+        gen = db.execute("SELECT id, name FROM drug_generics ORDER BY id LIMIT 1").fetchone()
+        db.execute("INSERT INTO medications (patient_id, encounter_id, drug, generic_id, status, facility_id) VALUES (?, ?, 'Alphadrug 5 mg', ?, 'Active', 1)", (pid, eid, gen["id"]))
+        db.execute("INSERT INTO ob_pregnancies (patient_id, status, facility_id) VALUES (?, 'Active', 1)", (pid,))
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description, facility_id) VALUES (?, ?, 'E11.9', 'Diabetes at Alpha', 1)""", (eid, pid))
+        brq = db.execute("INSERT INTO bb_requests (request_no, patient_id, encounter_id, doctor_id, indication, facility_id) VALUES ('BRQX', ?, ?, ?, 'Anaemia', 1)", (pid, eid, doc)).lastrowid
+        for no, at in (("BBSX1", "2026-01-01 08:00:00"), ("BBSX2", "2026-01-02 08:00:00")):
+            db.execute("INSERT INTO bb_patient_samples (taken_by_name, sample_no, patient_id, request_id, taken_at, abo_group, rh_d, status, facility_id) VALUES ('Nurse', ?, ?, ?, ?, 'A', 'Positive', 'Authorised', 1)", (no, pid, brq, at))
+        db.commit()
+    work_at(client, two_sites)
+    # the chart here: only the notice that something exists, and where
+    chart = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
+    assert "Records at other facilities" in chart and "active pregnancy" in chart and "Alphadrug" not in chart and "Diabetes at Alpha" not in chart
+    # not in the care team here: a reason first, then read-only, and recorded
+    url = f"/emr/other-facilities/{pid}"
+    r = client.get(url)
+    assert r.status_code == 302 and "break-glass" in r.headers["Location"] and "scope=other" in r.headers["Location"]
+    ask = client.get(r.headers["Location"]).get_data(as_text=True)
+    assert "belong to other facilities" in ask
+    from hms.frontdesk import BREAK_REASONS
+    r = client.post(r.headers["Location"], data={"_csrf": token(client, "/patients/new"), "scope": "other", "reason": BREAK_REASONS[0], "note": "New here", "next": url})
+    assert r.headers["Location"].endswith(url)
+    page = client.get(url).get_data(as_text=True)
+    assert "Alphadrug 5 mg" in page and "Diabetes at Alpha" in page
+    assert in_db(app, "SELECT scope FROM patient_access_breaks")[0][0] == "Other facilities"
+    assert in_db(app, "SELECT COUNT(*) FROM audit_log WHERE action = 'view' AND entity = 'patient_other_facilities'")[0][0] == 1
+    assert "Other facilities" in client.get("/front-office/restricted-access").get_data(as_text=True)
+    # rule 13: the safety checks see the other facility's records, and say where
+    with app.test_request_context():
+        from flask import g
+        from hms import interactions, sites
+        from hms.blood_bank import patient_group
+        from hms.blood_bank.requests import history_conflict
+        db = get_db()
+        db.see(two_sites, [two_sites])
+        g.several_facilities, g.facility = True, {"id": two_sites}
+        assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 0
+        hit = interactions.check(db, pid, generic_id=gen["id"])
+        assert any(a["kind"] == "Duplicate" and "Alphadrug 5 mg (" in a["text"] for a in hit), hit
+        group = patient_group(db, pid)
+        assert group["abo"] == "A" and group["confirmed"] and "BBSX2" in history_conflict(db, pid, "O", "Positive")
+        # reading is all it allows, also when the save fails inside it
+        with sites.everywhere(db):
+            assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 1
+            assert db.execute("UPDATE medications SET status = 'Stopped'").rowcount == 0
+        db.rollback()
+        db.begin_write()
+        with pytest.raises(Exception):
+            with sites.everywhere(db):
+                db.execute("SELECT no_such_column FROM medications")
+        db.rollback()
+        assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 0
+    assert "already recorded at" in client.get(f"/obstetrics/patient/{pid}/new").get_data(as_text=True)
+    # merging moves the rows of both facilities
+    work_at(client, two_sites)
+    other = in_db(app, "SELECT MIN(id) FROM patients WHERE id != ? AND deleted = 0 AND gender = (SELECT gender FROM patients WHERE id = ?)", (pid, pid))[0][0]
+    r = client.post("/patients/merge/", data={"_csrf": token(client, "/patients/new"), "keep": other, "dup": pid, "reason": "Same person", "confirm": "1"}, follow_redirects=True)
+    assert in_db(app, "SELECT patient_id FROM medications WHERE drug = 'Alphadrug 5 mg'")[0][0] == other, r.get_data(as_text=True)[-3000:]

@@ -263,6 +263,8 @@ def create_app(test_config=None):
         app.register_blueprint(bp)
     from . import sites
     sites.register(app)
+    from . import groupchart
+    groupchart.register(app)
     from .pg import data as pg_data
     pg_data.register_cli(app)  # flask pg-copy [--check]
     retention.register_cli(app)  # flask retention-run [--apply]

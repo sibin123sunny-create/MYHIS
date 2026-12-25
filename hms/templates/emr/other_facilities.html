@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% import "notes/_form.html" as nf with context %}
+{% block title %}{{ p.full_name }} · {{ tr("Records at other facilities") }}{% endblock %}
+{% macro at(fid) %}{% set f = r.names[fid] %}<span class="badge">{{ (f.name_ar if lang() == 'ar') or f.name }}</span>{% endmacro %}
+{% block content %}
+<div class="head"><div><h1>{{ tr("Records at other facilities") }}</h1>
+  <p class="muted">{{ p.full_name }} · <span class="mono">{{ p.mrn }}</span> · {{ tr("Read only. Every opening of this page is recorded.") }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('emr.chart', pid=p.id) }}">{{ tr("Back to the chart") }}</a></div></div>
+
+<section class="card"><h2>{{ tr("Visits") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Date") }}</th><th>{{ tr("Facility") }}</th><th>{{ tr("Visit") }}</th><th>{{ tr("Doctor") }}</th><th>{{ tr("Diagnoses") }}</th></tr></thead>
+<tbody>{% for v in r.visits %}<tr><td>{{ v.encounter_at|nice_date }}</td><td>{{ at(v.facility_id) }}</td><td><span class="mono">{{ v.encounter_no }}</span> {{ v.encounter_type_name or v.encounter_type }}</td><td>{{ v.doctor_name }}</td>
+<td>{% for d in dx.get(v.id, []) %}<div><span class="mono">{{ d.code }}</span> {{ d.description }} <span class="muted small">{{ tr(d.certainty) }}</span></div>{% endfor %}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("None") }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="card"><h2>{{ tr("Medicines") }}</h2><div class="table-wrap"><table>
+<thead><tr><th>{{ tr("Medicine") }}</th><th>{{ tr("Facility") }}</th><th>{{ tr("Dose") }}</th><th>{{ tr("Since") }}</th><th>{{ tr("Status") }}</th></tr></thead>
+<tbody>{% for m in r.medicines %}<tr><td>{{ m.drug }}</td><td>{{ at(m.facility_id) }}</td><td>{{ [m.dose, m.route, m.frequency, m.duration]|select|join(' · ') }}</td><td>{{ m.start_date|nice_date }}</td><td>{{ tr(m.status) }}</td></tr>
+{% else %}<tr><td colspan="5" class="muted">{{ tr("None") }}</td></tr>{% endfor %}</tbody></table></div></section>
+
+<section class="card"><h2>{{ tr("Results") }}</h2>
+{% for x in r.results %}<details><summary>{{ x.authorised_at|nice_date }} · {{ x.service_name }} {{ at(x.facility_id) }}</summary>
+<div class="table-wrap"><table><tbody>{% for v in vals.get(x.id, []) %}<tr><td>{{ v.name }}</td><td><strong>{{ v.value or '—' }}</strong> {{ v.unit or '' }}</td><td>{{ v.flag or '' }}</td><td class="muted">{{ v.ref_range or '' }}</td></tr>
+{% else %}<tr><td class="muted">{{ tr("Ask the other facility for the report text or images.") }}</td></tr>{% endfor %}</tbody></table></div></details>
+{% else %}<p class="muted">{{ tr("None") }}</p>{% endfor %}</section>
+
+<section class="card"><h2>{{ tr("Discharge summaries") }}</h2>
+{% for s in r.summaries %}<details><summary>{{ (s.discharged_at or s.verified_at)|nice_date }} {{ at(s.facility_id) }}</summary>
+{% for label, text in [(tr("Diagnoses"), s.diagnoses), (tr("Course in hospital"), s.course), (tr("Procedures"), s.procedures), (tr("Medicines on discharge"), s.medications), (tr("Follow-up"), s.follow_up)] if text %}<p><strong>{{ label }}</strong><br><span class="pre">{{ text }}</span></p>{% endfor %}</details>
+{% else %}<p class="muted">{{ tr("None") }}</p>{% endfor %}</section>
+
+<section class="card"><h2>{{ tr("Notes") }}</h2>
+{% for x in notes %}<details><summary>{{ x.n.recorded_at|nice_date }} · {{ x.n.template_name }} · {{ x.n.by_name or '—' }} {{ at(x.n.facility_id) }}</summary>
+{% for h in x.structure %}{{ nf.heading(h, x.vals, 'view', show_conf) }}{% endfor %}</details>
+{% else %}<p class="muted">{{ tr("None") }}</p>{% endfor %}</section>
+
+<section class="card"><h2>{{ tr("Reports") }}</h2><div class="table-wrap"><table><tbody>
+{% for x in r.reports %}<tr><td>{{ x.report_date|nice_date }}</td><td>{{ at(x.facility_id) }}</td><td>{{ x.title }}</td><td class="pre">{{ x.result or '' }}</td></tr>
+{% else %}<tr><td class="muted">{{ tr("None") }}</td></tr>{% endfor %}</tbody></table></div></section>
+<p class="muted small">{{ tr("Up to %(n)s of the newest entries of each kind are shown.", n=limit) }}</p>
+{% endblock %}

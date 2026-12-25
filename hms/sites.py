@@ -4,6 +4,7 @@ On PostgreSQL every connection starts blind: it sees no row of an owned table (`
 which facilities it may see. SQLite holds one facility and has no filter; a second one is refused there.
 """
 import re
+from contextlib import contextmanager
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 from flask import has_request_context
@@ -51,8 +52,30 @@ def apply(db):
     row = _working(db)
     g.facility = dict(row) if row else None
     if row:
-        db.see(row["id"], [row["id"]])
+        db.see(row["id"], all_ids(db) if request.endpoint in WHOLE_GROUP else [row["id"]])
     # else blind: nobody is signed in, or the login may not work anywhere (`choose` says so)
+
+
+# Pages that act for the whole group (rule 6): a merge that left another facility's visits behind would split the patient's record.
+WHOLE_GROUP = {"merge.page", "merge.undo", "retention.index", "retention.run", "privacy.export", "gl.postings", "dr.run", "jobs.run"}
+
+
+@contextmanager
+def everywhere(db):
+    """Read the records of every facility, closed ones too: one patient's record or a safety check (E2-3), never a list."""
+    ids = g.get("all_facilities") if db.engine == "postgresql" else None
+    if db.engine == "postgresql" and ids is None:
+        ids = g.all_facilities = all_ids(db)
+    if not ids or len(ids) == 1:
+        yield
+        return
+    with db.reading(ids):
+        yield
+
+
+def here():
+    """The facility of this request; None with one facility, in jobs and commands."""
+    return g.facility["id"] if g.get("several_facilities") and g.get("facility") else None
 
 
 def _working(db):

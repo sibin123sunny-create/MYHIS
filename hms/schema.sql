@@ -7931,8 +7931,20 @@ CREATE TABLE IF NOT EXISTS patient_access_breaks (
     user_id     INTEGER NOT NULL REFERENCES users(id),
     reason      TEXT    NOT NULL,
     note        TEXT    NOT NULL,
-    at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    scope       TEXT    NOT NULL DEFAULT 'Restricted record'  -- or 'Other facilities' (E2-3)
 );
+-- E2-3: the patient's numbers in earlier systems and at hospitals that joined the group; searchable.
+CREATE TABLE IF NOT EXISTS patient_identifiers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    issuer      TEXT    NOT NULL,
+    identifier  TEXT    NOT NULL,
+    deleted     INTEGER NOT NULL DEFAULT 0,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_patient_identifiers_patient_id ON patient_identifiers(patient_id);
 CREATE INDEX IF NOT EXISTS ix_patient_access_breaks_patient_id ON patient_access_breaks(patient_id, at);
 
 -- FO-6: referrals appointments are booked against (internal from a doctor, or external with the letter).

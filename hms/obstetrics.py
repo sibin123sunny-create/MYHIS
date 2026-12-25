@@ -255,6 +255,10 @@ def new_pregnancy(patient_id):
         db.commit()
         flash("Pregnancy episode created.", "success")
         return redirect(url_for("obstetrics.pregnancy_view", pid=pid))
+    from .groupchart import elsewhere
+    for f in elsewhere(db, patient_id):
+        if f["pregnancy"]:
+            flash(f"An active pregnancy is already recorded at {f['name']}. Read that record before you start a new one.", "warning")
     empty = {k: "" for k in ("lmp_date", "edd_date", "gravida", "para", "abortus", "living", "notes")}
     return render_template("obstetrics/pregnancy_new.html", pt=pt, form=empty, today=date.today().isoformat())
 

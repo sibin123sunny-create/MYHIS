@@ -1,0 +1,12 @@
+{# E2-3: the patient has records at other facilities of the group. Says that they exist and where, nothing more. Needs p. #}
+{% set others = other_facilities(p.id) %}
+{% if others %}
+<div class="flash warning" role="status">🏥 <strong>{{ tr("Records at other facilities") }}</strong>
+  {% for o in others %}<div>{{ (o.name_ar if lang() == 'ar') or o.name }}: {{ tr("visits") }} {{ o.visits }}{% if o.last_visit %} ({{ tr("last") }} {{ o.last_visit|nice_date }}){% endif %}
+    {%- if o.admitted %} · <strong>{{ tr("admitted there now") }}</strong>{% endif %}
+    {%- if o.medicines %} · {{ tr("active medicines") }} {{ o.medicines }}{% endif %}
+    {%- if o.critical %} · <strong>{{ tr("critical result waiting") }}</strong>{% endif %}
+    {%- if o.pregnancy %} · {{ tr("active pregnancy") }}{% endif %}</div>{% endfor %}
+  {% if can('emr_patients', 'view') %}<a class="btn small" href="{{ url_for('groupchart.page', pid=p.id) }}">{{ tr("Read these records") }}</a>{% endif %}
+</div>
+{% endif %}

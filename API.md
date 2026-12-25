@@ -679,6 +679,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/front-office/family/<int:pid>/add` | `fo.family_add` | patients (edit) | FO-4 link a relative by MRN (relation from the list, guarantor flag); no self-link or duplicate pair. |
 | POST | `/front-office/family/link/<int:lid>/remove` | `fo.family_remove` | patients (edit) | Remove a family link (audited). |
 | POST | `/front-office/family/link/<int:lid>/policy` | `fo.family_policy` | patients (edit) | Copy the insurance holder's valid policy to a dependant (spouse / child). |
+| POST | `/front-office/identifiers/<int:pid>/add` | `fo.identifier_add` | patients (edit) | E2-3 the patient's number in an earlier system; found by the patient search. |
+| POST | `/front-office/identifiers/link/<int:iid>/remove` | `fo.identifier_remove` | patients (edit) | Remove such a number (audited). |
 | POST | `/front-office/restrict/<int:pid>` | `fo.restrict` | patients (restrict) | FO-5 set a record VIP / Confidential / not restricted, with a reason (audited old → new). |
 | GET,POST | `/front-office/break-glass/<int:pid>` | `fo.break_glass` | signed in | Open a restricted record outside the care team: reason + note, logged (patient_access_breaks) for 8 hours. |
 | GET | `/front-office/restricted-access` | `fo.access_report` | restricted_access (view) | Break-the-glass openings and views of restricted records by date; format=csv (formula-safe, audited). |
@@ -1337,6 +1339,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/emr/order-sets/encounter/<int:eid>` | `ordersetuse.pick` | emr_patients | Use an order set on an editable visit (consult): active sets, matching diagnoses then department first; `set_id` shows its lines ticked. |
 | POST | `/emr/order-sets/encounter/<int:eid>/apply` | `ordersetuse.apply` | emr_patients | Apply the ticked lines (consult): set_id, line_id list, priority_<line>; services as one requisition via `orders.place_services` (IP: posted to the IP account), medicines via `emr.check_prescription` (alerting ones left out and named). |
 | GET,POST | `/master/complaints/<int:cid>` | `clinicalmaster.complaints` | chief_complaints | Complaints |
+| GET | `/emr/other-facilities/<int:pid>` | `groupchart.page` | emr_patients | E2-3 one patient's records at the other facilities, read only; care team or a reason (8 hours). |
 | GET | `/admin/facilities/` | `sites.index` | facilities | The group's facilities, and why a further one can't be made yet. |
 | GET,POST | `/admin/facilities/new` | `sites.edit` | facilities | New facility (edit; PostgreSQL and `HMS_MULTI_FACILITY=yes`). |
 | GET,POST | `/admin/facilities/<int:fid>` | `sites.edit` | facilities | Edit or close a facility (edit). |
