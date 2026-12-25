@@ -14544,5 +14544,17 @@
   "Number added. The patient can be found by it.": "أُضيف الرقم. يمكن العثور على المريض به.",
   "Number removed.": "تمت إزالة الرقم.",
   "This number already belongs to {0}. If both are the same person, use Merge Records.": "هذا الرقم يعود بالفعل إلى {0}. إذا كانا الشخص نفسه فاستخدم دمج السجلات.",
-  "An active pregnancy is already recorded at {0}. Read that record before you start a new one.": "يوجد حمل نشط مسجّل بالفعل في {0}. اقرأ ذلك السجل قبل بدء سجل جديد."
+  "An active pregnancy is already recorded at {0}. Read that record before you start a new one.": "يوجد حمل نشط مسجّل بالفعل في {0}. اقرأ ذلك السجل قبل بدء سجل جديد.",
+  "May change what all facilities share (services, medicines, prices, lists), as far as the privileges below allow": "يمكنه تغيير ما تشترك فيه جميع المنشآت (الخدمات والأدوية والأسعار والقوائم) بقدر ما تسمح به الصلاحيات أدناه",
+  "Edit legal entity": "تعديل الكيان القانوني",
+  "New legal entity": "كيان قانوني جديد",
+  "Legal entities": "الكيانات القانونية",
+  "The tax invoices of its facilities must show this number.": "يجب أن تُظهر الفواتير الضريبية لمنشآته هذا الرقم.",
+  "Enter the company's legal name.": "أدخل الاسم القانوني للشركة.",
+  "Another legal entity has this name.": "يوجد كيان قانوني آخر بهذا الاسم.",
+  "Legal entity saved.": "تم حفظ الكيان القانوني.",
+  "Prefix: up to 10 capital letters or digits, no spaces.": "البادئة: حتى 10 أحرف لاتينية كبيرة أو أرقام دون مسافات.",
+  "This number belongs to the whole group. Only who may change what all facilities share can change it.": "هذا الرقم يخص المجموعة كلها. لا يغيّره إلا من يُسمح له بتغيير ما تشترك فيه جميع المنشآت.",
+  "The VAT number must be that of the facility's legal entity ({0}: {1}). Change it under Facilities first.": "يجب أن يكون الرقم الضريبي هو رقم الكيان القانوني للمنشأة ({0}: {1}). غيّره أولاً في المنشآت.",
+  "Another facility of the group uses this number. Every blood bank has its own (ISBT 128).": "تستخدم منشأة أخرى في المجموعة هذا الرقم. لكل بنك دم رقمه الخاص (ISBT 128)."
 }

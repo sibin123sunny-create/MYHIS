@@ -56,5 +56,6 @@ PER_FACILITY = {
     "helpdesk_sla": "priority", "inv_stores": "name", "ip_buildings": "name", "ip_stations": "name", "ip_wards": "name", "moh_returns": "period",
     "mort_slots": "code", "ot_theatres": "name", "rehab_rooms": "name", "hk_areas": "name", "amb_staff": "user_id",
     "diag_settings": "section", "bb_settings": "id", "einvoice_settings": "id", "fac_settings": "id", "frontdesk_settings": "id",
+    "einvoices": "icv",  # one invoice counter and hash chain per facility (E2-4)
     "gov_settings": "id", "lab_qc_settings": "id", "nphies_settings": "id", "ot_tariff": "id",
 }

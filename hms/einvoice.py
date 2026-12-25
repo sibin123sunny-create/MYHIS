@@ -564,6 +564,12 @@ def index():
         d["vat_rate"] = rate
         if d["vat_number"] and vat_number_problem(d["vat_number"]):
             raise RuleError(vat_number_problem(d["vat_number"]), back=url_for("einvoice.index"))
+        if g.get("several_facilities") and d["vat_number"]:
+            own = db.execute("SELECT e.name, e.vat_number FROM facilities f JOIN legal_entities e ON e.id = f.legal_entity_id WHERE f.id = ?",
+                             (g.facility["id"],)).fetchone()
+            if own["vat_number"] != d["vat_number"]:
+                raise RuleError(f"The VAT number must be that of the facility's legal entity ({own['name']}: {own['vat_number'] or 'none entered'}). "
+                                "Change it under Facilities first.", back=url_for("einvoice.index"))
         if d["postal_code"] and not (len(d["postal_code"]) == 5 and d["postal_code"].isdigit()):
             raise RuleError("The postal code has 5 digits.", back=url_for("einvoice.index"))
         if d["enabled"]:

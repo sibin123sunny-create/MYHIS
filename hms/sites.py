@@ -73,6 +73,21 @@ def everywhere(db):
         yield
 
 
+@contextmanager
+def one_facility(db, f):
+    """For the worker and commands: this block works at facility `f` like a signed-in user would; the whole group again after it."""
+    before = g.get("several_facilities"), g.get("facility")
+    db.see(f["id"], [f["id"]])
+    g.several_facilities, g.facility = True, dict(f)
+    try:
+        yield
+    finally:
+        g.several_facilities, g.facility = before
+        if db.in_transaction:
+            db.rollback()  # the caller's save failed or was forgotten: the view can't change inside it
+        whole_group(db)
+
+
 def here():
     """The facility of this request; None with one facility, in jobs and commands."""
     return g.facility["id"] if g.get("several_facilities") and g.get("facility") else None
@@ -158,6 +173,7 @@ def save_places(db, uid, form):
         return
     here = g.facility["id"]
     if g.user["role"] == "admin":
+        db.execute("UPDATE users SET group_editor = ? WHERE id = ?", (1 if form.get("group_editor") else 0, uid))
         wanted = {f["id"] for f, _have in places(db, uid)} & {int(x) for x in form.getlist("places") if x.isdigit()}
         db.execute("DELETE FROM user_facilities WHERE user_id = ? AND facility IN (SELECT id FROM facilities WHERE active = 1)", (uid,))
     else:
@@ -244,6 +260,41 @@ def edit(fid):
                            entities=db.execute("SELECT id, name FROM legal_entities WHERE active = 1 ORDER BY name").fetchall())
 
 
+@bp.route("/entity/new", methods=("GET", "POST"), defaults={"eid": None})
+@bp.route("/entity/<int:eid>", methods=("GET", "POST"))
+@requires("facilities", "edit")
+def entity(eid):
+    """A company of the group: the seller on its facilities' tax invoices."""
+    from .db import audit, get_db
+    from .einvoice import vat_number_problem
+    db = get_db()
+    row = db.execute("SELECT * FROM legal_entities WHERE id = ?", (eid,)).fetchone() if eid else None
+    if eid and row is None:
+        abort(404)
+    form = dict(row) if row else {}
+    if request.method == "POST":
+        new = {k: request.form.get(k, "").strip()[:150] or None for k in ("name", "name_ar", "cr_number", "vat_number")}
+        errors = [] if new["name"] else ["Enter the company's legal name."]
+        if new["vat_number"] and vat_number_problem(new["vat_number"]):
+            errors.append(vat_number_problem(new["vat_number"]))
+        if new["name"] and db.execute("SELECT 1 FROM legal_entities WHERE lower(name) = lower(?) AND id IS DISTINCT FROM ?", (new["name"], eid)).fetchone():
+            errors.append("Another legal entity has this name.")
+        if not errors:
+            if row:
+                db.execute(f"UPDATE legal_entities SET {', '.join(k + ' = ?' for k in new)} WHERE id = ?", [*new.values(), eid])
+            else:
+                eid = db.execute(f"INSERT INTO legal_entities (group_id, {', '.join(new)}) VALUES ((SELECT MIN(id) FROM org_groups), ?, ?, ?, ?)",
+                                 list(new.values())).lastrowid
+            audit("update" if row else "create", "legal_entity", eid, new["name"])
+            db.commit()
+            flash("Legal entity saved.", "success")
+            return redirect(url_for("sites.index"))
+        for e in errors:
+            flash(e, "error")
+        form = {**form, **new}
+    return render_template("admin/entity_form.html", f=form, eid=eid)
+
+
 @bp.route("/work-at", methods=("POST",))
 def switch():
     """Any signed-in user: another of the own facilities (header)."""
@@ -277,6 +328,8 @@ def register(app):
 
     @app.context_processor
     def inject():
+        if g.get("several_facilities") and g.get("user") is None and g.get("facility"):  # a sheet printed by the worker
+            return {"working_facility": g.facility, "my_facilities": []}
         if not g.get("several_facilities") or g.get("user") is None:
             return {"working_facility": None, "my_facilities": []}
         from .db import get_db

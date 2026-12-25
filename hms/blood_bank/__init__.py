@@ -303,8 +303,10 @@ def next_din(db, today=None):
     """Next donation identification number: FIN (5) + 2-digit year + 6-digit sequence (per FIN and year)."""
     fin = facility_code(db)
     prefix = fin + (today or date.today()).strftime("%y")
-    last = db.execute("SELECT MAX(din) FROM bb_collections WHERE din LIKE ? AND length(din) = 13",
-                      (prefix + "%",)).fetchone()[0]
+    from ..sites import everywhere
+    with everywhere(db):  # until each facility has its own number they share the placeholder
+        last = db.execute("SELECT MAX(din) FROM bb_collections WHERE din LIKE ? AND length(din) = 13",
+                          (prefix + "%",)).fetchone()[0]
     seq = int(last[7:]) + 1 if last else 1
     if seq > 999999:
         raise ValueError("ISBT 128 donation numbers for this year are used up.")

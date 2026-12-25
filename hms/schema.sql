@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS users (
     designation   TEXT,
     phone         TEXT,
     email         TEXT,
-    can_login     INTEGER NOT NULL DEFAULT 1
+    can_login     INTEGER NOT NULL DEFAULT 1,
+    group_editor  INTEGER NOT NULL DEFAULT 0   -- may change the masters all facilities share (E2-4)
 );
 
 CREATE TABLE IF NOT EXISTS departments (

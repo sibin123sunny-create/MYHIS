@@ -24,4 +24,12 @@
   </table>
   </div>
 </section>
+<section class="card">
+  <div class="head small-head"><h2>{{ tr("Legal entities") }}</h2>{% if can('facilities', 'edit') %}<a class="btn small" href="{{ url_for('sites.entity') }}">{{ tr("New legal entity") }}</a>{% endif %}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Legal name") }}</th><th>{{ tr("VAT number") }}</th><th>{{ tr("CR number") }}</th><th></th></tr></thead>
+    <tbody>{% for e in entities %}<tr><td>{{ (e.name_ar if lang() == 'ar') or e.name }}</td><td class="mono">{{ e.vat_number or '—' }}</td><td class="mono">{{ e.cr_number or '—' }}</td>
+      <td class="right">{% if can('facilities', 'edit') %}<a class="btn small ghost" href="{{ url_for('sites.entity', eid=e.id) }}">{{ tr("Edit") }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
 {% endblock %}

@@ -1343,6 +1343,8 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/admin/facilities/` | `sites.index` | facilities | The group's facilities, and why a further one can't be made yet. |
 | GET,POST | `/admin/facilities/new` | `sites.edit` | facilities | New facility (edit; PostgreSQL and `HMS_MULTI_FACILITY=yes`). |
 | GET,POST | `/admin/facilities/<int:fid>` | `sites.edit` | facilities | Edit or close a facility (edit). |
+| GET,POST | `/admin/facilities/entity/new` | `sites.entity` | facilities | New legal entity (edit). |
+| GET,POST | `/admin/facilities/entity/<int:eid>` | `sites.entity` | facilities | Edit a legal entity: names, VAT and CR number (edit). |
 | POST | `/admin/facilities/work-at` | `sites.switch` | signed in | Work at another of the own facilities. |
 | GET | `/master/number-series/` | `numbering.index` | number_series | Every number series with its next number and restart. |
 | GET,POST | `/master/number-series/<key>` | `numbering.edit` | number_series | One series; POST previews or saves (edit) prefix, date, separator, digits, restart, next number. |

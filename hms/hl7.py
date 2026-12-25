@@ -62,6 +62,11 @@ def facility():
     return current_app.config.get("HL7_FACILITY") or os.environ.get("HMS_HL7_FACILITY") or "HAYAH"
 
 
+def sender():
+    """MSH-4. With several facilities its code is added (E2-4); the MRN (PID-3) belongs to the group."""
+    return f"{facility()}-{g.facility['code']}" if g.get("several_facilities") and g.get("facility") else facility()
+
+
 # ---------------------------------------------------------------- building messages
 
 def esc(v):
@@ -125,7 +130,7 @@ def location(db, admission_id):
 def build(db, event, control_id, patient, enc=None, admission=None, orders=(), channel=None):
     mtype, trigger, struct, _fam = EVENTS[event]
     now = ts()
-    msh = seg("MSH", "^~\\&", "HAYAH", esc(facility()), esc((channel or {}).get("receiving_app", "")),
+    msh = seg("MSH", "^~\\&", "HAYAH", esc(sender()), esc((channel or {}).get("receiving_app", "")),
               esc((channel or {}).get("receiving_facility", "")), now, "", f"{mtype}^{trigger}^{struct}", control_id,
               "P", VERSION, "", "", "AL", "NE", "", "UNICODE UTF-8")
     segs = [msh]

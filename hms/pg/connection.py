@@ -220,6 +220,7 @@ class Connection(dbapi.Savepoints):
             raise dbapi.OperationalError("the facility can't change during a save")
         self._run("SELECT set_config('hms.facility', %s, false), set_config('hms.facilities', %s, false)",
                   (str(facility or ""), "{" + ",".join(str(int(f)) for f in facilities) + "}"))
+        self.facility = facility
 
     @contextmanager
     def reading(self, facilities):
@@ -241,6 +242,7 @@ class Connection(dbapi.Savepoints):
         self._readable = value
 
     _readable = None  # never widened on this connection
+    facility = None  # of new rows; None: not chosen, or the whole group
 
     def number_on(self, table):
         """After a row with a given id: the next id follows it (SQLite does this by itself)."""

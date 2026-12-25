@@ -271,6 +271,14 @@ def bags(bid=None):
                            bag_systems=BAG_SYSTEMS, bag_items=bag_items, products=products_list, bb_stores=bb_stores)
 
 
+def used_elsewhere(db, fin):
+    from ..sites import everywhere, here
+    if not here():
+        return False
+    with everywhere(db):
+        return db.execute("SELECT 1 FROM bb_settings WHERE facility_code = ? AND facility_id != ?", (fin, here())).fetchone() is not None
+
+
 @bp.route("/settings", methods=("GET", "POST"))
 @requires("bb_master", "view")
 def settings():
@@ -286,6 +294,8 @@ def settings():
             flash("Enter the facility number as one letter and four digits (e.g. W1234).", "error")
         elif source not in RESULT_SOURCES:
             flash("Choose where donor test results are entered.", "error")
+        elif fin != PLACEHOLDER_FIN and used_elsewhere(db, fin):
+            flash("Another facility of the group uses this number. Every blood bank has its own (ISBT 128).", "error")
         else:
             db.execute("""UPDATE bb_settings SET facility_code = ?, result_source = ?, updated_at = datetime('now', 'localtime'),
                           updated_by = ? WHERE id = 1""", (fin, source, g.user["id"]))

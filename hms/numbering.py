@@ -10,7 +10,9 @@ from datetime import date
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
 from .db import audit, get_db
-from .modules import require, requires
+from .facility_map import owned
+from .modules import group_editor, require, requires
+from .sites import everywhere
 
 bp = Blueprint("numbering", __name__, url_prefix="/master/number-series")
 
@@ -159,13 +161,27 @@ NOTES = {
 }
 
 
+def group_wide(key):
+    """Numbers of shared records (MRN, employees, ledger …): one series for the whole group."""
+    return not owned(SERIES[key]["table"])
+
+
+def row_key(db, key):
+    """The series' row for the facility of this connection (E2-4): `visit_ip` at the first facility, `visit_ip@2` at another."""
+    return key if group_wide(key) or db.facility in (None, 1) else f"{key}@{db.facility}"
+
+
 def seed(db):
     """At every start: a row for each series that has none. Existing hospitals keep today's format; a database without
-    patients starts with the recommended MRN."""
+    patients starts with the recommended MRN. A further facility starts with its code before every prefix (rule 16)."""
     have = {r["key"] for r in db.execute("SELECT key FROM number_series")}
-    for key, s in SERIES.items():
+    code = db.execute("SELECT code FROM facilities WHERE id = ?", (db.facility,)).fetchone() if db.facility not in (None, 1) else None
+    for name, s in SERIES.items():
+        key = row_key(db, name)
         if key in have:
             continue
+        if key != name:
+            s = {**s, "prefix": code["code"] + s["prefix"]}
         v = (s["prefix"], s["date_part"], s["separator"], s["digits"], s["reset_every"], None)
         if key == "mrn" and not db.execute("SELECT 1 FROM patients LIMIT 1").fetchone():
             v = NEW_MRN
@@ -189,15 +205,18 @@ def _period(r, day):
 
 
 def _used(db, s, number):
-    return db.execute(f"SELECT 1 FROM {s['table']} WHERE {s['col']} = ? LIMIT 1", (number,)).fetchone() is not None
+    with everywhere(db):  # a number is unique in the whole group
+        return db.execute(f"SELECT 1 FROM {s['table']} WHERE {s['col']} = ? LIMIT 1", (number,)).fetchone() is not None
 
 
 def _free(db, s, r, value, day):
     """The first value from `value` on that is above every number of the same look (rows copied in or typed by hand)."""
     while True:
         number, start = text(r, value, day), head(r, day)
-        for row in db.execute(f"SELECT {s['col']} FROM {s['table']} WHERE {s['col']} LIKE ? AND length({s['col']}) = ? "
-                              f"ORDER BY {s['col']} DESC", (start + "%", len(number))):
+        with everywhere(db):
+            rows = db.execute(f"SELECT {s['col']} FROM {s['table']} WHERE {s['col']} LIKE ? AND length({s['col']}) = ? "
+                              f"ORDER BY {s['col']} DESC LIMIT 500", (start + "%", len(number))).fetchall()
+        for row in rows:
             tail = row[0][len(start):]
             if tail.isascii() and tail.isdigit():
                 value = max(value, int(tail) + 1)
@@ -217,6 +236,7 @@ def _next_value(db, s, r, day):
 def take(db, key):
     """The next number of a series; part of the caller's transaction."""
     s, day = SERIES[key], date.today()
+    key = row_key(db, key)
     db.series_taken(key)
     # The update comes first: on PostgreSQL it holds the row, so the value read next can't be given twice.
     if not db.execute("UPDATE number_series SET next_value = next_value WHERE key = ?", (key,)).rowcount:
@@ -229,7 +249,7 @@ def take(db, key):
 
 def peek(db, key, r=None):
     """What the next number would be; takes nothing."""
-    r, day = r or db.execute("SELECT * FROM number_series WHERE key = ?", (key,)).fetchone(), date.today()
+    r, day = r or db.execute("SELECT * FROM number_series WHERE key = ?", (row_key(db, key),)).fetchone(), date.today()
     return text(r, _next_value(db, SERIES[key], r, day), day)
 
 
@@ -242,8 +262,8 @@ def next_no(db, table, col, prefix):
 
 def problems_of(db, key, d, current):
     s, errors = SERIES[key], []
-    if not re.fullmatch(r"[A-Z0-9]{0,6}", d["prefix"]):
-        errors.append("Prefix: up to 6 capital letters or digits, no spaces.")
+    if not re.fullmatch(r"[A-Z0-9]{0,10}", d["prefix"]):
+        errors.append("Prefix: up to 10 capital letters or digits, no spaces.")
     if d["date_part"] not in DATE_PARTS or d["reset_every"] not in RESETS or d["separator"] not in SEPARATORS:
         errors.append("Choose the date, the separator and the restart from the lists.")
         return errors
@@ -258,11 +278,10 @@ def problems_of(db, key, d, current):
         errors.append("A separator needs a prefix or a date before it.")
     if len(text(d, 1, date.today())) > MAX_LENGTH:
         errors.append(f"The number is longer than {MAX_LENGTH} characters: it would not fit on bar-code labels.")
-    for other, o in SERIES.items():
-        if other != key and (o["table"], o["col"]) == (s["table"], s["col"]):
-            row = db.execute("SELECT prefix FROM number_series WHERE key = ?", (other,)).fetchone()
-            if row and row["prefix"] == d["prefix"]:
-                errors.append(f"This prefix is already used by: {o['name']}.")
+    for row in db.execute("SELECT key, prefix FROM number_series WHERE key != ?", (row_key(db, key),)).fetchall():  # also of other facilities
+        o = SERIES.get(row["key"].split("@")[0])
+        if o and (o["table"], o["col"]) == (s["table"], s["col"]) and row["prefix"] == d["prefix"]:
+            errors.append(f"This prefix is already used by: {o['name']}.")
     if errors or d["next_value"] is None:
         return errors
     if key in TAX and db.execute(
@@ -286,7 +305,8 @@ def _changed(d, current):
 def index():
     db = get_db()
     rows = {r["key"]: r for r in db.execute("SELECT * FROM number_series")}
-    areas = [(area, [{**s, **dict(rows[s["key"]]), "example": peek(db, s["key"], rows[s["key"]])}
+    mine = {key: rows[row_key(db, key)] for key in SERIES}
+    areas = [(area, [{**s, **dict(mine[s["key"]]), "key": s["key"], "example": peek(db, s["key"], mine[s["key"]])}
                      for s in SERIES.values() if s["area"] == area]) for area in AREAS]
     return render_template("master/number_series.html", areas=areas, resets=RESETS)
 
@@ -297,10 +317,13 @@ def edit(key):
     if key not in SERIES:
         abort(404)
     db, s = get_db(), SERIES[key]
-    current = db.execute("SELECT * FROM number_series WHERE key = ?", (key,)).fetchone()
+    row = row_key(db, key)
+    current = db.execute("SELECT * FROM number_series WHERE key = ?", (row,)).fetchone()
     form, preview = {**dict(current), "next_value": None}, None
     if request.method == "POST":
         require("number_series", "edit")
+        if group_wide(key) and not group_editor():
+            abort(403, "This number belongs to the whole group. Only who may change what all facilities share can change it.")
         f = request.form
         typed = f.get("next_value", "").strip()
         form = {"prefix": f.get("prefix", "").strip().upper(), "date_part": f.get("date_part", ""), "separator": f.get("separator", ""),
@@ -323,8 +346,8 @@ def edit(key):
             else:
                 old, now = peek(db, key, current), text(new, new["next_value"], day)
                 db.execute(f"""UPDATE number_series SET {', '.join(k + ' = ?' for k in new)}, updated_at = datetime('now', 'localtime')
-                               WHERE key = ?""", [*new.values(), key])
-                audit("update", "number_series", None, f"{key}: {old} → {now}, {current['reset_every']} → {new['reset_every']}")
+                               WHERE key = ?""", [*new.values(), row])
+                audit("update", "number_series", None, f"{row}: {old} → {now}, {current['reset_every']} → {new['reset_every']}")
                 db.commit()
                 flash(f"Saved. The next number is {now}.", "success")
                 return redirect(url_for("numbering.index"))

@@ -38,6 +38,7 @@
   <h2>{{ tr("Facilities") }}</h2>
   <p class="small muted">{{ tr("Where this login may work. The privileges below apply to the facility you are working at now.") }}</p>
   {% for f, have in places %}<label class="check"><input type="checkbox" name="places" value="{{ f.id }}" {{ 'checked' if have }} {{ 'disabled' if not can_grant_admin }}> {{ (f.name_ar if lang() == 'ar') or f.name }}</label>{% endfor %}
+  {% if can_grant_admin %}<label class="check"><input type="checkbox" name="group_editor" value="1" {{ 'checked' if u.group_editor }}> {{ tr("May change what all facilities share (services, medicines, prices, lists), as far as the privileges below allow") }}</label>{% endif %}
   {% endif %}
   {% if can_grant_admin %}
   <label class="check"><input type="checkbox" name="is_admin" value="1" id="isAdmin" {{ 'checked' if u.is_admin }}> {{ tr("Administrator: every privilege in every module") }}</label>

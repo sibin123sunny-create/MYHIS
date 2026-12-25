@@ -11494,7 +11494,7 @@
     "ck_einvoices_63a751c4": "CHECK (kind IN ('Simplified', 'Standard'))",
     "uq_einvoices_number": "UNIQUE (number)",
     "uq_einvoices_uuid": "UNIQUE (uuid)",
-    "uq_einvoices_icv": "UNIQUE (icv)",
+    "uq_einvoices_icv_per_facility": "UNIQUE (facility_id, icv)",
     "fk_einvoices_ref_einvoice_id": "FOREIGN KEY (ref_einvoice_id) REFERENCES \"einvoices\" (id)",
     "fk_einvoices_issued_by": "FOREIGN KEY (issued_by) REFERENCES \"users\" (id)",
     "pk_einvoices": "PRIMARY KEY (id)"
@@ -32342,6 +32342,11 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "group_editor": {
+     "type": "bigint",
+     "required": true,
+     "default": "0"
     },
     "mfa_secret": {
      "type": "text"

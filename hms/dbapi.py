@@ -150,6 +150,7 @@ class Savepoints:
 
 class Connection(Savepoints, sqlite3.Connection):
     engine = "sqlite"
+    facility = 1  # SQLite holds one (E2)
 
     def begin_write(self):
         """Take the write lock now, before the first read (views read then write: document numbers, stock, the audit

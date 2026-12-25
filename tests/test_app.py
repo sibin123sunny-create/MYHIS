@@ -24705,7 +24705,7 @@ def test_number_series_refuses_unsafe_settings(app, client):
     assert "must contain the year, or" in ns_save(client, "bill", prefix="INV", reset_every="Yearly")
     assert "must contain the year and month" in ns_save(client, "bill", prefix="INV", date_part="YYYY", reset_every="Monthly")
     assert "already used by: Pharmacy invoice" in ns_save(client, "bill", prefix="PHM", date_part="YYYY")
-    assert "up to 6 capital letters" in ns_save(client, "bill", prefix="IN V%")
+    assert "up to 10 capital letters" in ns_save(client, "bill", prefix="IN V%")
     assert "Digits: 3 to 10" in ns_save(client, "bill", prefix="INV", digits="2")
     assert "needs a prefix or a date" in ns_save(client, "mrn", separator="-")
     assert "is already used. Enter a higher number" in ns_save(client, "mrn", next_value="10000002")
@@ -26216,3 +26216,97 @@ def test_facilities_one_chart(client, app, two_sites):
     other = in_db(app, "SELECT MIN(id) FROM patients WHERE id != ? AND deleted = 0 AND gender = (SELECT gender FROM patients WHERE id = ?)", (pid, pid))[0][0]
     r = client.post("/patients/merge/", data={"_csrf": token(client, "/patients/new"), "keep": other, "dup": pid, "reason": "Same person", "confirm": "1"}, follow_redirects=True)
     assert in_db(app, "SELECT patient_id FROM medications WHERE drug = 'Alphadrug 5 mg'")[0][0] == other, r.get_data(as_text=True)[-3000:]
+
+
+def test_facilities_numbers_and_shared_masters(client, app, two_sites):
+    """E2-4 rules 16 to 18: own numbers with the code, one MRN series, own seller and counter, shared masters need the group right."""
+    from hms import numbering
+    a = in_db(app, "SELECT encounter_no FROM encounters WHERE id = ?", (enc_id(check_in(client, 1)),))[0][0]
+    mrn_before = in_db(app, "SELECT next_value FROM number_series WHERE key = 'mrn'")[0][0]
+    work_at(client, two_sites)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM number_series WHERE key LIKE '%@%'").fetchone()[0] == sum(not numbering.group_wide(k) for k in numbering.SERIES)
+        assert db.execute("SELECT COUNT(*) FROM number_series WHERE key LIKE 'mrn%'").fetchone()[0] == 1
+        db.see(two_sites, [two_sites])
+        db.begin_write()
+        for k in numbering.SERIES:  # every series works there, fits a bar code and never gives a number of the first facility
+            no = numbering.take(db, k)
+            assert len(no) <= numbering.MAX_LENGTH and (numbering.group_wide(k) or no.startswith("B")), (k, no)
+        db.rollback()
+    page = client.get("/master/number-series/").get_data(as_text=True)
+    assert "BOP" in page
+    t = token(client, "/master/number-series/visit_op")
+    mine = in_db(app, "SELECT * FROM number_series WHERE key = 'visit_op'")[0]
+    r = client.post("/master/number-series/visit_op", data={"_csrf": t, "prefix": "OP", "date_part": "YYYY", "separator": "", "digits": "6",
+                                                            "reset_every": "Yearly", "next_value": "", "action": "save"})
+    assert "already used by" in r.get_data(as_text=True)  # rule 16: never the pattern of another facility
+    assert in_db(app, "SELECT * FROM number_series WHERE key = 'visit_op'")[0] == mine
+    # the MRN goes on in the one series of the group
+    client.post("/patients/new", data={"_csrf": token(client, "/patients/new"), "first_name": "Badr", "last_name": "Two", "gender": "Male",
+                                       "date_of_birth": "1990-01-01", "phone": "0512345678", "nationality": "Saudi Arabia"})
+    if in_db(app, "SELECT COUNT(*) FROM patients WHERE first_name = 'Badr'")[0][0]:
+        assert in_db(app, "SELECT next_value FROM number_series WHERE key = 'mrn'")[0][0] != mrn_before
+    # legal entity and seller (rule 17)
+    client.post("/admin/facilities/entity/new", data={"_csrf": token(client, "/admin/facilities/entity/new"), "name": "Bravo Co", "vat_number": "300000000000003"})
+    eid = in_db(app, "SELECT id FROM legal_entities WHERE name = 'Bravo Co'")[0][0]
+    client.post(f"/admin/facilities/{two_sites}", data={"_csrf": token(client, f"/admin/facilities/{two_sites}"), "code": "B", "kind": "Hospital",
+                                                        "name": "Bravo Hospital", "legal_entity_id": eid, "active": "1"})
+    r = client.post("/master/e-invoicing/", data={"_csrf": token(client, "/master/e-invoicing/"), "vat_rate": "15", "vat_number": "310000000000003"}, follow_redirects=True)
+    assert "legal entity (Bravo Co: 300000000000003)" in r.get_data(as_text=True)
+    client.post("/master/e-invoicing/", data={"_csrf": token(client, "/master/e-invoicing/"), "vat_rate": "15", "vat_number": "300000000000003"})
+    assert in_db(app, "SELECT facility_id, vat_number FROM einvoice_settings WHERE vat_number = '300000000000003'") == [(two_sites, "300000000000003")]
+    # blood bank: each its own number
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET facility_code = 'A1234' WHERE facility_id = 1")
+        db.commit()
+    r = client.post("/master/blood-bank/settings", data={"_csrf": token(client, "/master/blood-bank/settings"), "facility_code": "A1234", "result_source": "Laboratory"}, follow_redirects=True)
+    assert "Another facility of the group uses this number" in r.get_data(as_text=True)
+    assert "Bravo Hospital" in client.get("/ambulance/reports/print").get_data(as_text=True)
+    # rule 18: a login of one facility reads the shared masters, only the group right changes them
+    uid = make_user(client, app, "bravo.user", privs=("services:view", "services:create", "patients:view"))
+    uid = in_db(app, "SELECT id FROM users WHERE username = 'bravo.user'")[0][0]
+    other = app.test_client()
+    login(other, "bravo.user", "secret-pass-1")
+    assert other.get("/master/services/").status_code == 403  # may not work anywhere yet
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO user_facilities (user_id, facility) VALUES (?, ?)", (uid, two_sites))
+        db.commit()
+    other = app.test_client()
+    login(other, "bravo.user", "secret-pass-1")
+    save = lambda: other.post("/master/services/", data={"_csrf": token(other, "/master/services/")}).status_code
+    assert other.get("/master/services/").status_code == 200 and save() == 403
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET group_editor = 1 WHERE id = ?", (uid,))
+        db.commit()
+    assert save() != 403
+
+
+def test_facilities_jobs_and_downtime(client, app, two_sites, tmp_path):
+    """E2 rules 6 and 21: every job sees both facilities; one downtime sheet each, with its own patients only."""
+    from hms import downtime, jobs
+    app.config["DOWNTIME_DIR"] = str(tmp_path)
+    made, left = fill_facility(two_sites)
+    assert not left
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET status = 'Open', encounter_type = 'ER', encounter_no = 'ZQXVISIT' WHERE id = ?", (THERE,))
+        db.commit()
+        paths = downtime.exports()
+        assert [os.path.basename(p).rsplit("-", 1)[1] for p in paths] == ["H1.html", "B.html"]
+        first, second = (open(p, encoding="utf-8").read() for p in paths)
+        assert get_db().execute("SELECT COUNT(*) FROM encounters WHERE facility_id = ?", (two_sites,)).fetchone()[0] == 1  # the whole group again
+        assert get_db().facility is None
+        assert "ZQXVISIT" not in first
+        assert "ZQXVISIT" in second
+        assert "Bravo Hospital" in second and "Bravo Hospital" not in first
+    with app.app_context():
+        for key in jobs.JOBS:
+            if key == "dr_bundle":  # made and checked in the backup tests
+                continue
+            jobs.run_job(get_db(), key, "test")
+        runs = [tuple(x) for x in get_db().execute("SELECT job_key, ok, message FROM job_runs")]
+        assert len(runs) >= 2 and all(ok for _k, ok, _m in runs), runs
