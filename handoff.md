@@ -278,6 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+> **Newest (25 Dec, section 111):** the foundation for several facilities (E2) is built. Next needs the user: hosting, the questions to ZATCA and CHI, the identity provider; then E3 (pilot with two sites).
+
 > **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; 57d-6 (backup and recovery on PostgreSQL, section 110) too; next the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
 
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
@@ -4183,3 +4185,20 @@ Don't start these until the user says so.
 - **Results:** RESULTS_110
 - **Open:** the live servers (hosting decision of the user).
 - **Next:** multiple facilities: rules, then build.
+
+## 111 · Several facilities in one system (E2) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** step 6 of "Do 1 to 6 automatically". Rules, what was tested first, decisions and what is left out: `IMPLEMENTATION_PLAN.md` → *Stage E2*. For the hospital: `README.md`, *Several hospitals in one system*.
+- **Built:** ownership map and row protection (`hms/facility_map.py`, `hms/pg/`), working facility and privileges per facility, Facilities page (`hms/sites.py`), one patient's records of all
+  facilities (`hms/groupchart.py`), linked identifiers, group-wide safety checks, numbers / seller / invoice counter / blood bank number / downtime sheet per facility, public pages, backup and restore of a group.
+- **Off** unless PostgreSQL and `HMS_MULTI_FACILITY=yes`; with one facility nothing changes.
+- **What failed on the way (keep in mind):**
+  - The row filter switches function indexes off → `dbapi.with_day_ranges` adds a plain text range; indexes `ix_<table>_when` start with the facility.
+  - A save begun inside `sites.everywhere` and undone later also undid the *end* of the wide view: the connection stayed open to other facilities. `rollback` now always sets it again.
+  - A backup of two facilities broke on `UNIQUE` / `id = 1` rules of the SQLite file → `dbapi.keys_per_facility`.
+  - The worker shares one connection with the downtime sheet: without `sites.one_facility` the sheet mixed the sites.
+  - The error page itself failed after a refused statement on PostgreSQL (`errors.server_error` now rolls back first).
+- **Tests:** 12 new (`test_facilities_*`, `test_every_table_has_an_owner`, `test_day_ranges_…`, `test_pg_facility_filter`, `test_linked_identifiers`), 571 in all. Most need `--postgres`.
+- **Results:** RESULTS_111
+- **Open:** single sign-on; ZATCA (invoicing units) and CHI (provider identity) before a second facility is used; mixed setup pages (E5); files of other facilities' results.
+- **Next:** E3, when hosting and the first two sites are decided.

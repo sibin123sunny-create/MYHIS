@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 537 tables, 40 domains |
+| Size today | 542 tables, 41 domains |
 | Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter, SQL port, schema and connection built; real use after the steps in `README.md`, *Moving to PostgreSQL*). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -6367,6 +6367,19 @@ Requested / Approved / Rejected / Not covered / Notify (ER) / Notified / Cash; a
 unapproved units become a Rejected order). `patient_insurance.eligibility_status` (Eligible / Ineligible / Not
 verified / Error), `eligibility_note`, `eligibility_at` – added in `db.migrate` after `ensure_schema` (the table is
 created there, not in `schema.sql`).
+
+#### Organisation and facilities (E2, 25 Dec)
+
+`org_groups` (`name`, `name_ar`) → `legal_entities` (`group_id`, names, `cr_number`, `vat_number`, `active`) → `facilities` (`legal_entity_id`, `code` 1–4 characters, `kind`, names,
+`licence_no`, address, `city`, `phone`, `active`). `user_facilities` (`user_id`, `facility`): where a login may work; administrators work everywhere.
+`patient_identifiers` (`patient_id`, `issuer`, `identifier`, `deleted`): numbers in earlier systems, searchable.
+
+**Ownership:** `hms/facility_map.py` lists the tables the group shares, with the reason; **every other table carries `facility_id`** (SQLite: always 1; PostgreSQL: default
+`here()`, the working facility). On PostgreSQL row-level security (`facility_read`, `facility_add`, `facility_change`, `facility_remove`, forced also for the tables' owner) shows and accepts only the
+connection's facilities. `PER_FACILITY` names the keys that are unique per facility there. A new table is entered in the map or gets the column (test `test_every_table_has_an_owner`).
+
+Added columns: `users.group_editor` (may change shared masters), `user_sessions.working_facility`, `audit_log.facility` (part of the hash only when set),
+`patient_access_breaks.scope` (Restricted record / Other facilities). `number_series.key` is `visit_op` at the first facility and `visit_op@2` at another.
 
 #### Front office gaps (FO-1 … FO-6, 23 Dec)
 

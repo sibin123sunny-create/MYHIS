@@ -3157,6 +3157,32 @@ facility support inside every remaining module (E5) come later. Single sign-on n
 
 **Built in this order**, each part tested and merged before the next. A second facility can be added only when 19 to 21 pass.
 
+### Built (25 Dec 2026) and the decisions taken on the way
+
+- **Where:** `hms/facility_map.py` (ownership of every table, keys per facility), `hms/sites.py` (working facility, whole group, one facility, public pages, the
+  Facilities page), `hms/groupchart.py` (records at other facilities), `hms/pg/` (policies, `reading`), `numbering.row_key`.
+- **Off by default:** a second facility needs PostgreSQL **and** `HMS_MULTI_FACILITY=yes`. With one facility nothing looks or works differently.
+- **Four policies per owned table** (read, add, change, remove): reading can be widened for one patient's record (`sites.everywhere`), changing never.
+- **Rule 6:** pages that act for the whole group are listed in `sites.WHOLE_GROUP` (merge, retention, privacy export, ledger sweep, bundle, run a job).
+- **Rule 13:** interactions, duplicate therapy and blood group read every facility and name it. Critical results, admission and an active pregnancy elsewhere are announced on
+  the chart. A doctor's time booked at one facility is taken at the others.
+- **Rule 15:** the duplicate queue is the existing one on *Merge Records*: patients are shared, so it already covers all sites.
+- **Rule 16:** the first facility keeps its numbers; every further one starts with its code before each prefix (`BOP2026000001`). MRN, HR, ledger, vendor and contract
+  numbers have one series for the group.
+- **Rule 17, changed:** the invoice counter and hash chain run **per facility**, as each facility is its own invoicing unit; the VAT number must be that of its legal
+  entity. *To confirm with ZATCA* (units, branches, VAT group) before a second facility issues invoices.
+- **Rule 18, simplified:** no local versions yet. Shared masters (`modules.GROUP_MENUS`) are read everywhere and changed only by administrators and logins with
+  *May change what all facilities share*. Pages that mix shared lists with local rooms (Bed Master is local; Diagnostics Setup, Stores & Taxes, OT Tariff, CSSD and Blood Bank Setup
+  are mixed) need the group right too, until E5 splits them.
+- **Rule 19:** `test_facilities_nothing_leaks` puts a marked row into every owned table of B, opens every GET page at A with B's ids and as the shared patient, and tries every POST
+  twice. Control: the same pages show the mark at B and the same POSTs change B. With the read or the change policy switched off it fails. One exception on purpose: the patient's data export
+  (privacy request, own privilege) covers the group.
+- **A backup of several facilities** needs keys per facility in the SQLite file too (`dbapi.keys_per_facility`); the first try stopped with an error. Such a file can't be used as
+  the HIS's own database: it goes back with `pg-copy`.
+- **Not in this stage:** single sign-on (needs the identity provider), files (scans, images) of another facility's results on the shared page (the page shows values and text),
+  transfer as one linked journey (E3), books per legal entity (E4), HR per facility, local versions of masters (E5).
+- **SPEED_E2**
+
 ## Number series — every document number configurable (built 25 Dec 2026)
 
 **Asked:** MRN, IP number, invoice number and every other number configurable, in line with systems used in Saudi Arabia. **Also fixes** 57d-4 rule 11:
