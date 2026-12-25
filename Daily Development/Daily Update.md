@@ -5166,3 +5166,7 @@ No development commits on 12 and 13 Dec.
 - Groundwork for many users saving at once (57d-4a): nobody waits any more while NPHIES or ZATCA is answering; a clear "not saved, try again" page when the system is busy; on PostgreSQL connections are used again and audit rows are written at the end of each save. Saves still run one at a time.
 - **NPHIES:** a pre-authorisation or claim changes only when the payer's decision is in the answer. Not reached, refused, unreadable or empty answers leave it as it was
   (before: Rejected / Denied, or even Approved / paid). 5 new tests.
+- **Many users at once (57d-4b, PostgreSQL):** 40 busy screens now save side by side; only saves for the same patient or the same stock item wait for each other.
+- **Speed (57d-4c, PostgreSQL):** with a hospital year of made-up data several daily lists took 7–15 seconds; now under 0.7. 100 users at once: a save typically 0.03 s, a page 0.2 s on one PC.
+- **Data copy (57d-5):** `pg-copy` moves the data to PostgreSQL and compares every value.
+- **Fixed in today's system:** on databases made before 21 December, recording a dose, an HR file with a manager and a rehabilitation referral failed (columns missing after the upgrade).

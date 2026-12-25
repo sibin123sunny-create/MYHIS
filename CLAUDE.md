@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **108**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **109**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -68,7 +68,7 @@ The module list further down is the full target roadmap; this section records wh
   `COLLATE`).
 - Many users at once (57d-4a): never call another system (NPHIES, ZATCA, a network address) while a save is open: commit, `dbapi.outside_call(db)`, call, store the
   answer, read the record again before changing it (`nphies.send_message` commits). A payer's record changes only when the answer holds the decision (`nphies.fate_of`); a failed, empty or unreadable answer never approves, rejects, denies or pays. `db.lock(kind, key)` / `db.lock_row(table, id)` before reading what you
-  change, in `dbapi.LOCK_ORDER`. `@parallel_save` (`hms/db.py`) only after its shared things are locked and a parallel test exists (57d-4b). On PostgreSQL audit
+  change, in `dbapi.LOCK_ORDER`. A screen that may save beside others gets `@saves_for("visit")` (`hms/holds.py`: holds the patient, and `stock=`), an entry in `PARALLEL` and a `race` test (57d-4b); one commit per save. New columns: `schema.sql` **and** `EXTRA_COLUMNS`. Lists of one day in a growing table: `DAYS` in `scripts/make_pg_schema.py` (57d-4c). `flask pg-copy [--check]` copies to PostgreSQL (57d-5). On PostgreSQL audit
   rows are written by `commit()`: don't look for them before it. A busy database answers 503 (`errors.py`).
 - PostgreSQL schema (57d-2): `hms/pg/` (`schema.json` is generated, never edit it). **After any schema change run
   `.venv/Scripts/python scripts/make_pg_schema.py`** (test `test_pg_schema_file_is_up_to_date`); a changed type, NOT NULL, default or data also needs a step
@@ -155,7 +155,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 538 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 557 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1351,7 +1351,7 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
-  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built, 57d-2 (schema, functions, upgrades) and 57d-1b (connection) built; 57d-4a (gate, late audit rows, locks, connection pool, no outside call during a save) built; next 57d-4b (shared areas, busiest routes); go-live needs the hosting decision).
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built, 57d-2 (schema, functions, upgrades) and 57d-1b (connection) built; 57d-4a (gate, late audit rows, locks, connection pool, no outside call during a save) built; 57d-4b, 57d-4c (speed) and 57d-5 (`pg-copy`) built 25 Dec; next 57d-6; go-live needs the hosting decision).
   Next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis,
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.

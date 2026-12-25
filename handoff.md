@@ -278,6 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+> **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; next 57d-6 (backup and recovery on PostgreSQL), then the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
+
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
 > Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); 57d-4a is built (section 107); next is 57d-4b.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
@@ -4156,3 +4158,17 @@ Don't start these until the user says so.
   informs is no error), `insurance/nphies_view.html`, `ar.json` (8 texts). Rules: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4* → *NPHIES: only a decision …*.
 - **Tests:** 5 new through the real HTTP transport (`nph_http`), 538 in all.
 - **Next:** 57d-4b.
+
+## 109 · Many users saving at once, speed, copying the data (57d-4b, 57d-4c, 57d-5) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** "Do 1 to 6 automatically"; the user agreed that each part is committed, pushed and merged once its tests pass. These are steps 2 to 4.
+- **57d-4b:** `hms/holds.py` (`@saves_for`: the patient, and the stock taken, are held before anything is read), 40 marked screens, `dbapi.must_hold`, `_in_order` for number series,
+  unique receipt numbers, stock never below zero. **57d-4c:** day indexes (`scripts/make_pg_schema.py` `DAYS`), faster `day_of`, no JIT / helper processes,
+  `postgresql-test/scripts/speed.py`. **57d-5:** `hms/pg/data.py`, command `pg-copy [--check]`. Rules, decisions and figures: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4* and *57d-5*.
+- **Defect of today's system, corrected:** 11 columns missing in databases made before 21 December (dose recording, HR file, rehabilitation referral failed). They are added at the next start
+  (`db.EXTRA_COLUMNS`, `_rebuild_for(rehab_lines)`); `db.missing_columns` logs such a gap at every start.
+- **What failed on the way:** the first full SQLite run was started twice and stopped, because tests, measurements and builds share 4 cores – run one full suite on the newest commit and measure
+  on a quiet PC. Three 57d-4a tests hold nothing on purpose and now switch the lock check off.
+- **For a new parallel screen:** `@saves_for("visit" | "bill" | …)` directly under the route, add it to `PARALLEL`, and a `race(...)` test that fails with `locks=False`.
+- **Results:** RESULTS_109
+- **Next:** 57d-6.
