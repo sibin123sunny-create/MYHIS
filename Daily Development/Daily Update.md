@@ -5170,3 +5170,4 @@ No development commits on 12 and 13 Dec.
 - **Speed (57d-4c, PostgreSQL):** with a hospital year of made-up data several daily lists took 7–15 seconds; now under 0.7. 100 users at once: a save typically 0.03 s, a page 0.2 s on one PC.
 - **Data copy (57d-5):** `pg-copy` moves the data to PostgreSQL and compares every value.
 - **Fixed in today's system:** on databases made before 21 December, recording a dose, an HR file with a manager and a rehabilitation referral failed (columns missing after the upgrade).
+- **Backup and recovery on PostgreSQL (57d-6):** the same backup files, recovery bundles and restore as today, compared value by value; a switch-over drill lost no save. The real servers wait for the hosting decision.

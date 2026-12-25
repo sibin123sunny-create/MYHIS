@@ -2583,7 +2583,7 @@ and may have counted fewer files):
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests. **Rules written 25 Dec, see below; not started.**
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
-6. **57d-6 Operation:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
+6. **57d-6 Operation** (backup, restore and drill built 25 Dec; live servers open)**:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
 
 **Done when:** the full suite passes on PostgreSQL, copied data reconciles, and the recovery targets are met in a drill. The
 facility structure (stage E2) is planned separately and starts after this phase.
@@ -3065,6 +3065,21 @@ server with more cores). These figures come from one short run each on a PC that
 
 **Found by the check on the development database:** 11 columns (`med_administrations.allergy_note`, `hr_profiles.manager_id` / `probation_end`, eight of `rehab_lines`) were in
 `schema.sql` but not in the upgrade, so older databases never got them: recording a dose, saving an HR file and a rehabilitation referral failed there. Corrected; the start now logs any such gap.
+
+### Phase 57d-6 — Backup and recovery on PostgreSQL (built 25 Dec 2026; the live copy needs the hosting)
+
+1. **A backup from PostgreSQL is a SQLite file** of one moment (`REPEATABLE READ`), made while the HIS is used; every value is read back and compared. Chosen over `pg_dump`: the recovery
+   bundles, off-site copies, the standby's checks (hashes, rows, audit chain continuing the last bundle) and the restore work unchanged, no PostgreSQL program is needed to
+   check one, and it is the way back to SQLite.
+2. Highest numbers, audit chain and triggers are in the file; `pg-copy` puts it into an empty database (tested there and back).
+3. A table this version doesn't know stops the backup: a backup that silently leaves something out is worse than none.
+4. A database for real use needs `HMS_POSTGRES_LIVE=yes`; without it the name must end in `_test`.
+5. Main server and standby may both be in the address: the HIS uses the one that accepts saves, and drops waiting connections to one that no longer does.
+6. **Drill** (`standby_drill.py`, one PC, main server killed while the HIS's connection saves without a pause): saving went on 1.5 s after the decision to switch; 0 of 3,435 (asynchronous)
+   and 0 of 2,813 (synchronous) confirmed saves lost. Asynchronous copying can lose the last moments on a slow line; only the synchronous kind promises none.
+7. **Size:** the made-up hospital year (4.6 million rows, 648 MB) took 198 s, with the test suite running beside it.
+
+**Still open, needs the hosting decision:** the live copy, archived WAL and automatic switch-over on the real servers, a shared uploads folder, load test and recovery drill there.
 
 ## Number series — every document number configurable (built 25 Dec 2026)
 

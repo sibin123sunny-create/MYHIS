@@ -278,7 +278,7 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
-> **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; next 57d-6 (backup and recovery on PostgreSQL), then the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
+> **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; 57d-6 (backup and recovery on PostgreSQL, section 110) too; next the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
 
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
 > Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); 57d-4a is built (section 107); next is 57d-4b.
@@ -4172,3 +4172,14 @@ Don't start these until the user says so.
 - **For a new parallel screen:** `@saves_for("visit" | "bill" | …)` directly under the route, add it to `PARALLEL`, and a `race(...)` test that fails with `locks=False`.
 - **Results:** RESULTS_109
 - **Next:** 57d-6.
+
+## 110 · Backup and recovery on PostgreSQL (57d-6) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** step 5 of "Do 1 to 6 automatically". Rules, decisions and figures: `IMPLEMENTATION_PLAN.md` → *Phase 57d-6*; for the hospital: `README.md` → *Moving to PostgreSQL*.
+- **Built:** `hms/pg/data.py` `export` (called by `db.copy_database`), `HMS_POSTGRES_LIVE`, two servers in one address (`connection.settings`, `pool.take`), `postgresql-test/scripts/standby_drill.py`.
+  The backup and recovery-bundle tests now also run under `--postgres`.
+- **What failed on the way:** `test_parallel_check_in` failed once in a full PostgreSQL run: a reused connection still had the 1-second limit of `test_57d4a_busy_is_explained`; `race` now starts with an
+  empty pool. The drill's first run was cut off by a time limit that was too short for a busy PC; don't stand in `.pytest_cache/drill` in a shell (Windows can't delete it then).
+- **Results:** RESULTS_110
+- **Open:** the live servers (hosting decision of the user).
+- **Next:** multiple facilities: rules, then build.

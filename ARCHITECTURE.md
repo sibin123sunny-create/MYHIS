@@ -197,7 +197,7 @@ Every HR request goes through one approvals engine (hr.py: APPROVAL_FLOWS, line 
 │   ├── dbapi.py          the database adapter: connect, savepoint, begin_write, errors, to_postgres (57d-1a)
 │   ├── db.py             connection, schema migration, audit(), CLI commands (init-db, seed-demo)
 │   ├── schema.sql        CREATE TABLE IF NOT EXISTS for every table
-│   ├── pg/               PostgreSQL connection (57d-1b), tables (generated), functions, triggers, upgrades (57d-2); tests only until 57d-6
+│   ├── pg/               PostgreSQL connection (57d-1b), tables (generated), functions, triggers, upgrades (57d-2); data copy and backup in `data.py`
 │   ├── modules.py        MODULES registry: menus, actions, endpoints; requires / require / can
 │   ├── auth.py           login, logout, account, session user
 │   ├── <area>.py         one module per area (patients, encounters, emr, lab, pharmacy, ipd, purchase, obstetrics, …)
@@ -440,7 +440,7 @@ Secrets never go in git, logs, chat or the database dump shared for support.
 - **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
   `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
 - **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); adapter
-  built on SQLite (57d-1a), SQL port (57d-3), schema (57d-2) and connection (57d-1b) built; allowed for test databases only until backup and recovery support it (57d-6). Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
+  built on SQLite (57d-1a), SQL port (57d-3), schema (57d-2) and connection (57d-1b) built; backup, restore and data copy built (57d-5, 57d-6); real use needs `HMS_POSTGRES_LIVE=yes` and the hosting. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
 
 ## 12. Error handling and logging
 

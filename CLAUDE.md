@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **109**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **110**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -50,7 +50,7 @@ The module list further down is the full target roadmap; this section records wh
   (test `test_dbapi_only_door_to_sqlite`). Use `dbapi.IntegrityError`, `dbapi.columns(db, table)`, `dbapi.table_exists`,
   `db.begin_write()` and `with db.savepoint():` (inside the `try`; the block must not commit; never around `chain_insert`).
   NULL-safe compare: `IS [NOT] DISTINCT FROM ?`. `.lastrowid` never after `INSERT OR IGNORE` / `ON CONFLICT`. `HMS_DATABASE_URL` is a
-  secret and must stay empty in production until 57d-6 (57d-1b accepts only a database whose name ends in `_test`). `pytest --sql-report` writes the PostgreSQL work list to `.pytest_cache/sql_report.txt`;
+  secret and must stay empty for the real HIS until the hospital moves (`README.md`, *Moving to PostgreSQL*; without `HMS_POSTGRES_LIVE=yes` only a name ending in `_test` is accepted). Backups from PostgreSQL are SQLite files (`hms/pg/data.py` `export`). `pytest --sql-report` writes the PostgreSQL work list to `.pytest_cache/sql_report.txt`;
   with `HMS_TEST_DATABASE_URL` (test server, `postgresql-test/README.md`) it also lists what PostgreSQL refuses – keep that at 0.
   Lists (57d-3e, rules 22–25): `GROUP BY` names the `id` of every joined table shown; never write `NULLS FIRST` / `NULLS LAST` (the adapter adds
   it); `SELECT DISTINCT` sorts only by selected columns; compare whole numbers in conditions (`= 1`).
@@ -155,7 +155,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 557 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 559 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1351,7 +1351,7 @@ The module list further down is the full target roadmap; this section records wh
   code lists, hosting in the Kingdom.
 - **Planned phases:** 49 ZATCA completion (stamp, Fatoora) · 51 live CHI sandbox verification (transactions built
   against `MockTransport` in phase 51, live endpoint runs once CHI onboarding completes) · 55b follow-ups (dropdown values, Hijri dates, bilingual
-  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built, 57d-2 (schema, functions, upgrades) and 57d-1b (connection) built; 57d-4a (gate, late audit rows, locks, connection pool, no outside call during a save) built; 57d-4b, 57d-4c (speed) and 57d-5 (`pg-copy`) built 25 Dec; next 57d-6; go-live needs the hosting decision).
+  lab reports) · 57 platform (57a–57c built; 57d PostgreSQL decided 23 Dec for the multi-facility target: 57d-1a, the adapter on SQLite, 57d-3a, date calculations, 57d-3b, text searches, 57d-3c, `COLLATE`, 57d-3d, the last 49, and 57d-3e, what a real server refused, built, 57d-2 (schema, functions, upgrades) and 57d-1b (connection) built; 57d-4a (gate, late audit rows, locks, connection pool, no outside call during a save) built; 57d-4b, 57d-4c (speed) and 57d-5 (`pg-copy`) built 25 Dec; 57d-6 backup / restore / drill built; live servers need the hosting decision; next multiple facilities).
   Next roadmap modules (vision.md gaps): dietary & nutrition, home healthcare & telemedicine, patient portal, dialysis,
   biomedical assets; phase 49 once ZATCA onboarding completes; 55b follow-ups after the hospital's Arabic review.
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
