@@ -24794,12 +24794,21 @@ def test_pg_two_users_never_get_one_number(pg_two):
 
 # ---------------------------------------------------------------- many users saving at once: the foundation (57d-4a)
 
-def other_user_saves(app):
-    """A second user saves while something else is going on; raises when the system is busy."""
+def second_connection(app):
+    """Another user's own connection, working at facility 1: without a facility PostgreSQL shows no rows and an UPDATE changes nothing (E2)."""
     from hms import dbapi
     db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+    if app.config["DATABASE_URL"]:
+        db.see(1, [1])
+        db.commit()
+    return db
+
+
+def other_user_saves(app):
+    """A second user saves while something else is going on; raises when the system is busy."""
+    db = second_connection(app)
     try:
-        db.execute("UPDATE departments SET code = code WHERE id = 1")
+        assert db.execute("UPDATE departments SET code = code WHERE id = 1").rowcount == 1
         db.commit()
     finally:
         db.rollback()
@@ -24843,7 +24852,7 @@ def test_57d4a_nobody_waits_for_the_payer(client, app, monkeypatch):
 
     def during():
         other_user_saves(app)
-        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        db = second_connection(app)
         seen.append(db.execute("SELECT status FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone()[0])
         db.close()
     nph_answer(monkeypatch, during)
@@ -24888,12 +24897,11 @@ def test_57d4a_message_without_an_answer_is_never_sent_twice_by_itself(client, a
 
 def test_57d4a_answer_does_not_overwrite_a_change_made_meanwhile(client, app, monkeypatch):
     """Rules 6, 7: a pre-authorisation cancelled while the payer was answering stays cancelled; the answer is kept on the message."""
-    from hms import dbapi
     login(client)
     paid = nph_draft_preauth(client, app)
 
     def cancel():
-        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        db = second_connection(app)
         db.execute("UPDATE insurance_preauths SET status = 'Cancelled' WHERE id = ?", (paid,))
         db.commit()
         db.close()
@@ -25675,14 +25683,18 @@ def test_57d4c_day_lists_use_their_index(app):
     """Rule 21: without these indexes a list of one day read a whole year of visits (7-10 seconds)."""
     if not os.environ.get("HMS_DATABASE_URL"):
         pytest.skip("indexes of the PostgreSQL schema")
+    from hms import dbapi
     from scripts.make_pg_schema import DAYS
     with app.app_context():
         db = get_db()
         db.raw.execute("SET enable_seqscan = off")
         try:
             for table, column in DAYS.items():
-                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")))
-                assert f"ix_{table}_day" in plan, plan
+                asked, order = dbapi.with_day_ranges(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")
+                assert order is not None
+                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(asked)))
+                # the day itself must narrow the index, not only the facility: the filter lets no function of ours near it (E2-1 rule 5)
+                assert f"ix_{table}_when" in plan and re.search(rf"Index Cond: [^:]*{column} >= '2026-12-25'", plan), plan
         finally:
             db.raw.execute("RESET enable_seqscan")
 
