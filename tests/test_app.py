@@ -25669,3 +25669,101 @@ def test_57d4c_day_lists_use_their_index(app):
 def dbapi_text(sql):
     from hms import dbapi
     return dbapi.to_postgres(sql)
+
+
+# ---------------------------------------------------------------- 57d-5: copying the data to PostgreSQL
+
+@pytest.fixture
+def empty_pg(pg_server):
+    """The address of an empty schema on the test server, as the new database."""
+    import psycopg
+    import pg_check
+    name = f"copy_{os.urandom(4).hex()}"
+    with psycopg.connect(pg_check.url(), autocommit=True) as db:
+        db.execute(f"CREATE SCHEMA {name}")
+        yield f"{pg_check.url()}?options=-csearch_path%3D{name},public"
+        db.execute(f"DROP SCHEMA {name} CASCADE")
+
+
+def copy_to(app, url, **kw):
+    from hms.pg import data
+    from hms.security import chain_key
+    with app.app_context():
+        return data.run(app.config["DATABASE"], url, chain_key(), **kw)
+
+
+def test_pg_copy_is_equal_and_usable(client, app, empty_pg):
+    """57d-5 rules 1, 4-8: every value, the numbers that follow, the audit chain, the triggers and the references."""
+    import psycopg
+    from hms.pg import connection
+    from hms.security import chain_key, verify
+    login(client)
+    pid, _ipe, _a = admit_for_test(client, app)
+    in_db(app, "UPDATE patients SET full_name_ar = 'أحمد', notes = 'a\tb\\c\nd' WHERE id = ?", (pid,), save=True)
+    gone = in_db(app, "INSERT INTO departments (name) VALUES ('Short-lived')", save=True)
+    in_db(app, "DELETE FROM departments WHERE id = ?", (gone,), save=True)
+    found, report = copy_to(app, empty_pg)
+    assert found == [] and report["audit"]["ok"] and not report["used_meanwhile"]
+    assert report["tables"]["patients"]["rows"] == in_db(app, "SELECT COUNT(*) FROM patients")[0][0]
+    assert report["totals"]["Bills (net)"] == in_db(app, "SELECT SUM(net) FROM bills")[0][0]
+    db = connection.connect(empty_pg)
+    try:
+        assert tuple(db.execute("SELECT full_name_ar, notes FROM patients WHERE id = ?", (pid,)).fetchone()) == ("أحمد", "a\tb\\c\nd")
+        assert db.execute("INSERT INTO departments (name) VALUES ('Next')").lastrowid > in_db(app, "SELECT MAX(id) FROM departments")[0][0]
+        with app.app_context():
+            again = verify(db, chain_key())
+        assert again["ok"] and again["rows"] == report["audit"]["rows"] + 1                # and the row that records the copy
+        db.commit()
+        for sql in ("UPDATE audit_log SET action = 'x' WHERE id = 1", "INSERT INTO bills (bill_no, patient_id) VALUES ('Z', 999999)"):
+            with pytest.raises(Exception, match="cannot be changed|23503"):
+                db.execute(sql)
+            db.rollback()
+    finally:
+        db.close()
+    with pytest.raises(RuntimeError, match="not empty"):                                     # rule 3: never into a database in use
+        copy_to(app, empty_pg)
+
+
+def test_pg_copy_finds_what_differs(client, app, empty_pg, monkeypatch):
+    """Rule 5: a value changed on the way is noticed and nothing is kept."""
+    import psycopg
+    from hms.pg import data
+    usual, seen = data._clean, []
+
+    def wrong(kinds, row):
+        if "Arun Kumar" in row:
+            seen.append(1)
+            if len(seen) == 2:  # read back from PostgreSQL
+                row = tuple("Arun Kumer" if v == "Arun Kumar" else v for v in row)
+        return usual(kinds, row)
+    monkeypatch.setattr(data, "_clean", wrong)
+    with pytest.raises(RuntimeError, match="patients: the copy differs"):
+        copy_to(app, empty_pg)
+    with psycopg.connect(empty_pg) as db:
+        assert db.execute("SELECT count(*) FROM pg_tables WHERE schemaname = current_schema()").fetchone()[0] == 0
+
+
+def test_pg_copy_check_names_places_not_patients(app):
+    """Rule 2: what PostgreSQL would refuse is listed first, without a patient's data."""
+    assert copy_to(app, "", only_check=True) == ([], None)
+    from hms import dbapi
+    db = dbapi.open_file(app.config["DATABASE"])
+    db.execute("PRAGMA ignore_check_constraints = ON")
+    db.execute("UPDATE patients SET notes = 'Secret' || char(0) WHERE id = 1")
+    db.execute("UPDATE bills SET net = 'much'")
+    db.execute("INSERT INTO bills (bill_no, patient_id, net) VALUES ('W1', 987654, 'much')")
+    db.execute("INSERT INTO drug_generics (name) VALUES ('Médicine'), ('MÉDICINE')")
+    db.commit()
+    db.close()
+    found, report = copy_to(app, "", only_check=True)
+    text = "\n".join(found)
+    assert report is None and "Secret" not in text and "dicine" not in text and "much" not in text
+    assert "patients.notes: not a valid text (id 1)" in text and "bills.net: not a valid number" in text
+    assert "drug_generics.name: the same name twice" in text and "refers to a row of patients that doesn't exist" in text
+
+
+def test_pg_copy_command(app, monkeypatch):
+    run = app.test_cli_runner().invoke
+    monkeypatch.delenv("HMS_COPY_DATABASE_URL", raising=False)
+    assert "Set HMS_COPY_DATABASE_URL" in run(args=["pg-copy"]).output
+    assert "Nothing in the data stands in the way" in run(args=["pg-copy", "--check"]).output

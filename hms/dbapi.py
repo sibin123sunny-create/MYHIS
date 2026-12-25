@@ -201,27 +201,31 @@ def _name(table):
     return table
 
 
+def _on_postgres(db):
+    return getattr(db, "engine", "sqlite") == "postgresql"  # `open_file` answers plain SQLite connections
+
+
 def table_names(db):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0] for r in db.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")}
     return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
 def index_names(db):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0] for r in db.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
     return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
 
 
 def table_exists(db, table):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return db.execute("SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?", (_name(table),)).fetchone() is not None
     return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (_name(table),)).fetchone() is not None
 
 
 def columns(db, table):
     """{column: declared type} in table order; empty when the table doesn't exist."""
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0]: r[1] for r in db.execute("""SELECT column_name, data_type FROM information_schema.columns
                                                   WHERE table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position""",
                                                (_name(table),))}
@@ -232,6 +236,11 @@ def integrity_problem(db):
     """None, or what the engine's own check found."""
     found = db.execute("PRAGMA integrity_check").fetchone()[0]
     return None if found == "ok" else found
+
+
+def broken_references(db):
+    """[(table, row, the table it refers to)] of a SQLite file: rows that point to nothing."""
+    return [(r[0], r[1], r[2]) for r in db.execute("PRAGMA foreign_key_check")]
 
 
 # ---------------------------------------------------------------- SQLite SQL → PostgreSQL SQL
