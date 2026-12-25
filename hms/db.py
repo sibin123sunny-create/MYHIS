@@ -13,6 +13,8 @@ from . import dbapi
 def get_db():
     if "db" not in g:
         db = dbapi.connect(current_app.config["DATABASE"], current_app.config["DATABASE_URL"])
+        from . import sites
+        sites.apply(db)  # whose rows this connection sees (E2)
         if has_request_context() and request.method == "POST" and not g.get("busy"):
             view = current_app.view_functions.get(request.endpoint) if request.endpoint else None
             db.parallel = bool(getattr(view, "parallel_save", False))
@@ -803,6 +805,10 @@ def migrate():
     if pg:
         from .pg import upgrade
         upgrade(db.raw)  # tables, columns, keys, indexes, functions, triggers (57d-2)
+        from . import sites
+        sites.whole_group(db)
+        if not sites.all_ids(db):
+            db.see(1, [1])  # a new database: its first facility is made below
     else:
         utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
         with current_app.open_resource("schema.sql") as f:
@@ -811,6 +817,10 @@ def migrate():
             have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             if col not in have:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        from .facility_map import owned
+        for table in dbapi.table_names(db):  # E2-1: everything there belongs to the one facility
+            if owned(table) and not table.startswith("sqlite_") and "facility_id" not in dbapi.columns(db, table):
+                db.execute(f"ALTER TABLE {table} ADD COLUMN facility_id INTEGER NOT NULL DEFAULT 1")
         rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
         rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
         rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
@@ -1383,6 +1393,9 @@ def migrate():
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
                       SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
                       WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
+    db.commit()
+    from . import sites
+    sites.seed(db)
     db.commit()
     gaps = [] if pg else missing_columns(db)
     if gaps:

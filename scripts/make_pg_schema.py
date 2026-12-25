@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from hms import dbapi  # noqa: E402
+from hms.facility_map import PER_FACILITY, owned  # noqa: E402
 
 TYPES = {"TEXT": "text", "INTEGER": "bigint", "REAL": "double precision"}
 # case-blind lookups by lower(column) (dbapi): SQLite needs no index of its own for them
@@ -18,7 +19,7 @@ MORE_INDEXES = {"ix_patients_mrn_lower": 'CREATE INDEX "ix_patients_mrn_lower" O
 # lists of one day or a period (`date(column)`) in the tables that grow every day (57d-4c rule 21)
 DAYS = {"encounters": "encounter_at", "bills": "bill_at", "payments": "paid_at", "diag_results": "authorised_at",
         "lab_samples": "collected_at", "stock_moves": "at", "service_orders": "ordered_at", "audit_log": "at"}
-MORE_INDEXES |= {f"ix_{t}_day": f'CREATE INDEX "ix_{t}_day" ON "{t}" (day_of({c}))' for t, c in DAYS.items()}
+MORE_INDEXES |= {f"ix_{t}_when": f'CREATE INDEX "ix_{t}_when" ON "{t}" ({"facility_id, " if owned(t) else ""}{c})' for t, c in DAYS.items()}
 # short lists of what is open among a year of finished rows
 MORE_INDEXES |= {"ix_service_orders_work": 'CREATE INDEX "ix_service_orders_work" ON "service_orders" (work_status, status)',
                  "ix_encounters_type": 'CREATE INDEX "ix_encounters_type" ON "encounters" (encounter_type, status)'}
@@ -170,6 +171,18 @@ def table(name, sql):
     return {"columns": columns, "constraints": constraints}
 
 
+def facility(name, t):
+    """E2-1: whose row it is comes from the connection, and names, codes and settings are unique per facility."""
+    if "facility_id" in t["columns"]:
+        t["columns"]["facility_id"]["default"] = "here()"
+    if name in PER_FACILITY:
+        old = f"({PER_FACILITY[name]})"
+        key, ddl = next((k, d) for k, d in t["constraints"].items() if d in (f"UNIQUE {old}", f"PRIMARY KEY {old}"))
+        t["constraints"] = {(short(f"{k}_per_facility") if k == key else k): (ddl.replace("(", "(facility_id, ") if k == key else d)
+                            for k, d in t["constraints"].items()}
+    return t
+
+
 def index(name, on, sql):
     ts = tokens(sql)
     at = ts.index("(")
@@ -194,7 +207,7 @@ def structure(sqlite_file):
                              ORDER BY name""").fetchall()
     finally:
         db.close()
-    out = {"tables": {n: table(n, sql) for kind, n, _on, sql in rows if kind == "table"},
+    out = {"tables": {n: facility(n, table(n, sql)) for kind, n, _on, sql in rows if kind == "table"},
            "indexes": {short(n): index(n, on, sql) for kind, n, on, sql in rows if kind == "index"} | MORE_INDEXES}
     names = [n for t in out["tables"].values() for n in t["constraints"] if not n.startswith(("fk_", "ck_"))] + list(out["indexes"])
     twice = {n for n in names if names.count(n) > 1} | {n for n in names if n in out["tables"]}

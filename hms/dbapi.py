@@ -297,6 +297,80 @@ def _tokens(sql):
     return out
 
 
+# Columns of the growing tables whose lists ask for a day (scripts/make_pg_schema.py, DAYS)
+DAY_COLUMNS = {"ENCOUNTER_AT", "BILL_AT", "PAID_AT", "AUTHORISED_AT", "COLLECTED_AT", "AT", "ORDERED_AT"}
+
+
+@lru_cache(maxsize=8192)
+def with_day_ranges(sql):
+    """`date(e.encounter_at) = ?` → `(date(e.encounter_at) = ? AND e.encounter_at >= ? AND e.encounter_at < ? || '~')`: the same rows, but
+    PostgreSQL may use an index for the plain comparison while the facility filter is on; for a function of ours it may not (E2-1 rule 5).
+    Returns (statement, which value goes to which placeholder – None when nothing changed)."""
+    toks = [t for t in _tokens(sql) if t[0] not in ("space", "comment")]
+    words = [t.upper() if k == "word" else t for k, t in toks]
+    at = lambda i: words[i] if 0 <= i < len(words) else ""
+
+    def value(i):
+        """The end of a value without columns at i, or None."""
+        if at(i) == "?" or i < len(toks) and toks[i][0] == "text":
+            end = i + 1
+        elif at(i) == "DATE" and at(i + 1) == "(":
+            depth, end = 0, i + 1
+            while True:
+                if end >= len(words) or toks[end][0] == "word" and at(end) != "DATE":
+                    return None
+                depth += {"(": 1, ")": -1}.get(at(end), 0)
+                end += 1
+                if depth == 0:
+                    break
+        else:
+            return None
+        return None if at(end) in ("||", "+", "-", "*", "/", ".") else end
+
+    out, order, i, marks, changed = [], [], 0, 0, False
+
+    def put(a, b, first):
+        """The tokens a … b; `first` = the number of the first placeholder among them."""
+        for j in range(a, b):
+            out.append(toks[j][1])
+            if at(j) == "?":
+                order.append(first)
+                first += 1
+        return first
+
+    while i < len(toks):
+        j = i + 2
+        if at(j + 1) == ".":
+            j += 2
+        if not (at(i) == "DATE" and at(i + 1) == "(" and at(j) in DAY_COLUMNS and at(j + 1) == ")" and at(i - 1) in ("WHERE", "AND", "ON", "(")):
+            marks, i = put(i, i + 1, marks), i + 1
+            continue
+        op, low, high = at(j + 2), j + 3, None
+        end = value(low) if op in ("=", ">=", "<=", "<", ">", "BETWEEN") else None
+        if end and op == "BETWEEN":
+            high = end + 1
+            end = value(high) if at(end) == "AND" else None
+        if not end:
+            marks, i = put(i, i + 1, marks), i + 1
+            continue
+        column, changed = "".join(toks[k][1] for k in range(i + 2, j + 1)), True
+        start = marks
+        out.append("(")
+        marks = put(i, end, marks)
+        second = start + words[low:high - 1].count("?") if high else start
+        if op in ("=", ">=", ">", "BETWEEN"):
+            out.extend(["AND", column, ">="])
+            put(low, high - 1 if high else end, start)
+        if op != ">=" and op != ">":
+            out.extend(["AND", column, "<"])
+            put(high or low, end, second)
+            if op != "<":
+                out.append("|| '~'")
+        out.append(")")
+        i = end
+    return (" ".join(out), tuple(order)) if changed else (sql, None)
+
+
 @lru_cache(maxsize=8192)
 def to_postgres(sql):
     """The same statement for PostgreSQL (psycopg placeholders). Raises UntranslatedSQL for a construct it knows it
@@ -309,6 +383,12 @@ def to_postgres(sql):
     out = [t.replace("%", "%%") for _k, t in toks]
     pre, post = [""] * len(toks), [""] * len(toks)  # brackets added around a token (calls inside calls)
     ignore = False
+    if words[:1] == ["INSERT"] and "CONFLICT" in words:
+        from .facility_map import PER_FACILITY
+        own = PER_FACILITY.get(words[words.index("INTO") + 1].strip('"').lower())  # the key holds the facility there (E2-1 rule 7)
+        n = words.index("CONFLICT") + 1
+        if own and words[n:n + 1] == ["("] and " ".join(words[n + 1:words.index(")", n)]).lower().replace(" ,", ",") == own:
+            post[sig[n]] = "facility_id, "
 
     def at(n):
         return words[n] if 0 <= n < len(words) else ""

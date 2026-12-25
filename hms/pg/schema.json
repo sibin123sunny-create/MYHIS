@@ -17,6 +17,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -65,6 +70,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -209,6 +219,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -283,6 +298,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "acknowledged_at": {
      "type": "text"
@@ -402,6 +422,11 @@
     "cancel_reason": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "preauth_id": {
      "type": "bigint"
     }
@@ -482,6 +507,11 @@
     },
     "reported_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -519,6 +549,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -573,6 +608,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -684,6 +724,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -742,6 +787,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -835,6 +885,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -895,6 +950,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -950,6 +1010,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -988,6 +1053,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1040,6 +1110,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1100,6 +1175,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1215,6 +1295,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "level_reason": {
      "type": "text"
     }
@@ -1285,10 +1370,15 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_amb_staff_user_id": "UNIQUE (user_id)",
+    "uq_amb_staff_user_id_per_facility": "UNIQUE (facility_id, user_id)",
     "fk_amb_staff_user_id": "FOREIGN KEY (user_id) REFERENCES \"users\" (id)",
     "ck_amb_staff_b4f4b12b": "CHECK (ems_role IN ('Driver', 'EMT', 'Paramedic', 'Nurse', 'Physician'))",
     "fk_amb_staff_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
@@ -1321,6 +1411,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1362,6 +1457,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "item_id": {
      "type": "bigint"
@@ -1467,6 +1567,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1527,6 +1632,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1574,6 +1684,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1652,6 +1767,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "charge_order_id": {
      "type": "bigint"
@@ -1760,6 +1880,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "store_id": {
      "type": "bigint"
     },
@@ -1781,7 +1906,7 @@
     }
    },
    "constraints": {
-    "uq_amb_vehicles_code": "UNIQUE (code)",
+    "uq_amb_vehicles_code_per_facility": "UNIQUE (facility_id, code)",
     "ck_amb_vehicles_ccc4de23": "CHECK (vehicle_type IN ('Ambulance', 'Support vehicle'))",
     "ck_amb_vehicles_7209b8e6": "CHECK (service_level IN ('BLS', 'ALS', 'Critical care'))",
     "ck_amb_vehicles_0c821db6": "CHECK (status IN ('Available', 'On trip', 'Out of service', 'Decommissioned'))",
@@ -1855,6 +1980,11 @@
     },
     "completed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1898,6 +2028,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -1974,6 +2109,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2064,6 +2204,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2132,6 +2277,11 @@
     "guest_age": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "referral_id": {
      "type": "bigint"
     },
@@ -2185,6 +2335,11 @@
     "score": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2235,6 +2390,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "deleted": {
      "type": "bigint",
@@ -2315,6 +2475,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2339,6 +2504,11 @@
     "asset_id": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2423,6 +2593,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2454,6 +2629,11 @@
     "amount": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2494,10 +2674,15 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_asset_depreciation_runs_period": "UNIQUE (period)",
+    "uq_asset_depreciation_runs_period_per_facility": "UNIQUE (facility_id, period)",
     "fk_asset_depreciation_runs_run_by": "FOREIGN KEY (run_by) REFERENCES \"users\" (id)",
     "pk_asset_depreciation_runs": "PRIMARY KEY (id)"
    }
@@ -2575,6 +2760,11 @@
     "data_wipe_cert": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "disposed_by": {
      "type": "bigint"
     },
@@ -2627,6 +2817,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2683,6 +2878,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2720,6 +2920,11 @@
     },
     "acted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2795,6 +3000,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2843,6 +3053,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2884,6 +3099,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -2926,6 +3146,11 @@
     },
     "issued_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3034,6 +3259,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3218,6 +3448,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "test_equipment": {
      "type": "bigint",
      "required": true,
@@ -3376,6 +3611,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3468,6 +3708,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3559,6 +3804,11 @@
     "grouped_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "lab_received_at": {
      "type": "text"
     },
@@ -3646,6 +3896,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3716,6 +3971,11 @@
     },
     "decided_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "status": {
      "type": "text",
@@ -3788,6 +4048,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3852,6 +4117,11 @@
     },
     "unblock_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -3958,6 +4228,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4156,6 +4431,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4212,6 +4492,11 @@
     },
     "verify_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4285,6 +4570,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4371,6 +4661,11 @@
     },
     "examined_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4416,6 +4711,11 @@
     },
     "deferral_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4454,6 +4754,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4523,6 +4828,11 @@
     },
     "verification_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4671,6 +4981,11 @@
     },
     "closed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4701,6 +5016,11 @@
     "units": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4774,6 +5094,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -4806,6 +5131,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "result_source": {
      "type": "text",
      "required": true,
@@ -4835,7 +5165,7 @@
    "constraints": {
     "ck_bb_settings_cec3cc22": "CHECK (id = 1)",
     "fk_bb_settings_updated_by": "FOREIGN KEY (updated_by) REFERENCES \"users\" (id)",
-    "pk_bb_settings": "PRIMARY KEY (id)"
+    "pk_bb_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "bb_transfusion_vitals": {
@@ -4878,6 +5208,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5016,6 +5351,11 @@
     "created_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "untested": {
      "type": "bigint",
      "required": true,
@@ -5088,6 +5428,11 @@
     "note": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "terminal": {
      "type": "bigint",
      "required": true,
@@ -5151,6 +5496,11 @@
     },
     "transfer_type": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5235,6 +5585,11 @@
      "type": "double precision",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "code_system": {
      "type": "text"
@@ -5340,6 +5695,11 @@
     },
     "done_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5410,6 +5770,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "corporate_id": {
      "type": "bigint"
@@ -5503,6 +5868,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5566,6 +5936,11 @@
     "finance_note": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "deposit_id": {
      "type": "bigint"
     }
@@ -5618,6 +5993,11 @@
     "witness_id": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5664,6 +6044,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -5765,6 +6150,11 @@
     "verified_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "deleted": {
      "type": "bigint",
      "required": true,
@@ -5832,6 +6222,11 @@
      "required": true,
      "default": "now_local()"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "deleted": {
      "type": "bigint",
      "required": true,
@@ -5877,10 +6272,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_clinics_name": "UNIQUE (name)",
+    "uq_clinics_name_per_facility": "UNIQUE (facility_id, name)",
     "fk_clinics_department_id": "FOREIGN KEY (department_id) REFERENCES \"departments\" (id)",
     "pk_clinics": "PRIMARY KEY (id)"
    }
@@ -6013,6 +6413,11 @@
     },
     "cancel_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6203,6 +6608,11 @@
     },
     "received_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6229,6 +6639,11 @@
     "amount": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6285,6 +6700,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6362,6 +6782,11 @@
     "ack_note": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "escalated_by": {
      "type": "bigint"
     },
@@ -6421,10 +6846,15 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_cssd_bins_code": "UNIQUE (code)",
+    "uq_cssd_bins_code_per_facility": "UNIQUE (facility_id, code)",
     "pk_cssd_bins": "PRIMARY KEY (id)"
    }
   },
@@ -6495,10 +6925,15 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_cssd_copies_barcode": "UNIQUE (barcode)",
+    "uq_cssd_copies_barcode_per_facility": "UNIQUE (facility_id, barcode)",
     "fk_cssd_copies_set_id": "FOREIGN KEY (set_id) REFERENCES \"cssd_sets\" (id)",
     "ck_cssd_copies_f3289c0b": "CHECK (status IN ('Dirty', 'Washed', 'Packed', 'In load', 'Quarantine', 'Sterile', 'Issued', 'Retired'))",
     "pk_cssd_copies": "PRIMARY KEY (id)"
@@ -6535,6 +6970,11 @@
     },
     "by_user": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6575,6 +7015,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6619,6 +7064,11 @@
     },
     "inspected_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6724,6 +7174,11 @@
     },
     "early_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6810,6 +7265,11 @@
     },
     "collected_by": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -6856,10 +7316,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_cssd_locations_name": "UNIQUE (name)",
+    "uq_cssd_locations_name_per_facility": "UNIQUE (facility_id, name)",
     "ck_cssd_locations_245b4711": "CHECK (kind IN ('OT theatre', 'OPD clinic', 'Procedure room', 'Ward', 'ER', 'Dental', 'Other'))",
     "fk_cssd_locations_department_id": "FOREIGN KEY (department_id) REFERENCES \"departments\" (id)",
     "fk_cssd_locations_theatre_id": "FOREIGN KEY (theatre_id) REFERENCES \"ot_theatres\" (id)",
@@ -6896,10 +7361,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_cssd_machines_name": "UNIQUE (name)",
+    "uq_cssd_machines_name_per_facility": "UNIQUE (facility_id, name)",
     "ck_cssd_machines_355616c9": "CHECK (kind IN ('Steam', 'ETO', 'Plasma', 'Washer-disinfector', 'Ultrasonic', 'Sealer'))",
     "fk_cssd_machines_bi_item_id": "FOREIGN KEY (bi_item_id) REFERENCES \"drug_items\" (id)",
     "pk_cssd_machines": "PRIMARY KEY (id)"
@@ -6953,6 +7423,11 @@
     },
     "raised_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7100,6 +7575,11 @@
     "ot_case_id": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "inspection_id": {
      "type": "bigint"
     },
@@ -7192,6 +7672,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7237,6 +7722,11 @@
     },
     "done_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7282,6 +7772,11 @@
     },
     "notified_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7339,6 +7834,11 @@
     },
     "closed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7373,6 +7873,11 @@
     },
     "pack_outcome": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7409,6 +7914,11 @@
     },
     "received_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7479,6 +7989,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7517,6 +8032,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7581,6 +8101,11 @@
     },
     "received_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7783,6 +8308,11 @@
     },
     "done_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7921,6 +8451,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -7993,6 +8528,11 @@
     "deleted_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "pacs_url": {
      "type": "text"
     }
@@ -8045,6 +8585,11 @@
     },
     "done_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8080,6 +8625,11 @@
     },
     "by_user": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8210,6 +8760,11 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "lab_type": {
      "type": "text",
@@ -8348,6 +8903,11 @@
     },
     "result_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8457,10 +9017,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_diag_resources_section_name": "UNIQUE (section, name)",
+    "uq_diag_resources_section_name_per_facility": "UNIQUE (facility_id, section, name)",
     "pk_diag_resources": "PRIMARY KEY (id)"
    }
   },
@@ -8494,6 +9059,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8532,6 +9102,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8574,6 +9149,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8642,6 +9222,11 @@
     },
     "authorised_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8684,6 +9269,11 @@
      "required": true,
      "default": "'50x25'"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "crit_escalate_min": {
      "type": "bigint",
      "required": true,
@@ -8691,7 +9281,7 @@
     }
    },
    "constraints": {
-    "pk_diag_settings": "PRIMARY KEY (section)"
+    "pk_diag_settings_per_facility": "PRIMARY KEY (facility_id, section)"
    }
   },
   "dialysis_access": {
@@ -8738,6 +9328,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8800,6 +9395,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8844,6 +9444,11 @@
      "required": true,
      "default": "now_local()"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "unknown_status": {
      "type": "bigint",
      "required": true,
@@ -8851,7 +9456,7 @@
     }
    },
    "constraints": {
-    "uq_dialysis_chairs_code": "UNIQUE (code)",
+    "uq_dialysis_chairs_code_per_facility": "UNIQUE (facility_id, code)",
     "ck_dialysis_chairs_26df8d9e": "CHECK (zone IN ('General', 'Hep B isolation', 'Hep C isolation', 'HIV isolation'))",
     "pk_dialysis_chairs": "PRIMARY KEY (id)"
    }
@@ -8874,11 +9479,16 @@
     "qty": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "fk_dialysis_kit_items_item_id": "FOREIGN KEY (item_id) REFERENCES \"drug_items\" (id)",
-    "uq_dialysis_kit_items_modality_item_id": "UNIQUE (modality, item_id)",
+    "uq_dialysis_kit_items_modality_item_id_per_facility": "UNIQUE (facility_id, modality, item_id)",
     "pk_dialysis_kit_items": "PRIMARY KEY (id)"
    }
   },
@@ -8934,6 +9544,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -8992,6 +9607,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9111,6 +9731,11 @@
     },
     "accepted_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9194,6 +9819,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "modality": {
      "type": "text",
@@ -9305,6 +9935,11 @@
     },
     "review_action": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9361,6 +9996,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9409,6 +10049,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9454,6 +10099,11 @@
     },
     "given_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "order_med_id": {
      "type": "bigint"
@@ -9578,6 +10228,11 @@
     "completed_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "encounter_id": {
      "type": "bigint"
     },
@@ -9676,6 +10331,11 @@
     },
     "tested_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "warnings": {
      "type": "text"
@@ -9783,6 +10443,11 @@
     },
     "order_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -9862,6 +10527,11 @@
     },
     "stop_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "source": {
      "type": "text"
@@ -9965,6 +10635,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "exclusions": {
      "type": "text"
@@ -10098,6 +10773,11 @@
     },
     "reopen_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -10155,6 +10835,11 @@
     "qty": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -10244,6 +10929,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -10661,11 +11351,16 @@
      "type": "double precision",
      "required": true,
      "default": "15"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_einvoice_settings_cec3cc22": "CHECK (id = 1)",
-    "pk_einvoice_settings": "PRIMARY KEY (id)"
+    "pk_einvoice_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "einvoice_submissions": {
@@ -10700,6 +11395,11 @@
     },
     "submitted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -10776,6 +11476,11 @@
     "issued_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "portion": {
      "type": "text"
     }
@@ -10820,6 +11525,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -10879,6 +11589,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "code_system": {
      "type": "text",
@@ -11043,6 +11758,11 @@
     "doctor_note_at": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "corporate_id": {
      "type": "bigint"
     },
@@ -11185,6 +11905,11 @@
     },
     "ended_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11250,6 +11975,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11318,6 +12048,11 @@
     },
     "superseded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11372,6 +12107,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11422,6 +12162,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11464,6 +12209,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -11493,11 +12243,73 @@
      "type": "bigint",
      "required": true,
      "default": "5"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_fac_settings_cec3cc22": "CHECK (id = 1)",
-    "pk_fac_settings": "PRIMARY KEY (id)"
+    "pk_fac_settings_per_facility": "PRIMARY KEY (facility_id, id)"
+   }
+  },
+  "facilities": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "legal_entity_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "code": {
+     "type": "text",
+     "required": true
+    },
+    "name": {
+     "type": "text",
+     "required": true
+    },
+    "name_ar": {
+     "type": "text"
+    },
+    "kind": {
+     "type": "text",
+     "required": true,
+     "default": "'Hospital'"
+    },
+    "licence_no": {
+     "type": "text"
+    },
+    "address": {
+     "type": "text"
+    },
+    "city": {
+     "type": "text"
+    },
+    "phone": {
+     "type": "text"
+    },
+    "active": {
+     "type": "bigint",
+     "required": true,
+     "default": "1"
+    },
+    "created_at": {
+     "type": "text",
+     "required": true,
+     "default": "now_local()"
+    }
+   },
+   "constraints": {
+    "fk_facilities_legal_entity_id": "FOREIGN KEY (legal_entity_id) REFERENCES \"legal_entities\" (id)",
+    "uq_facilities_code": "UNIQUE (code)",
+    "uq_facilities_name": "UNIQUE (name)",
+    "pk_facilities": "PRIMARY KEY (id)"
    }
   },
   "field_settings": {
@@ -11684,11 +12496,16 @@
      "type": "bigint",
      "required": true,
      "default": "30"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_frontdesk_settings_cec3cc22": "CHECK (id = 1)",
-    "pk_frontdesk_settings": "PRIMARY KEY (id)"
+    "pk_frontdesk_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "gl_accounts": {
@@ -12048,11 +12865,16 @@
      "type": "bigint",
      "required": true,
      "default": "80"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_gov_settings_cec3cc22": "CHECK (id = 1)",
-    "pk_gov_settings": "PRIMARY KEY (id)"
+    "pk_gov_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "grn_lines": {
@@ -12129,6 +12951,11 @@
     },
     "batch_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12218,6 +13045,11 @@
     "approved_at": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "consignment": {
      "type": "bigint",
      "required": true,
@@ -12291,6 +13123,11 @@
     },
     "confirmed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12384,6 +13221,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12475,6 +13317,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12564,6 +13411,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "preferred_clinician_gender": {
      "type": "text"
@@ -12660,6 +13512,11 @@
     },
     "decided_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12704,6 +13561,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12807,6 +13669,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "checkin_lat": {
      "type": "double precision"
     },
@@ -12889,6 +13756,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -12915,10 +13787,15 @@
     "resolution_hours": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_helpdesk_sla_priority": "UNIQUE (priority)",
+    "uq_helpdesk_sla_priority_per_facility": "UNIQUE (facility_id, priority)",
     "ck_helpdesk_sla_6b02e218": "CHECK (priority IN ('Critical', 'High', 'Medium', 'Low'))",
     "pk_helpdesk_sla": "PRIMARY KEY (id)"
    }
@@ -13048,6 +13925,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -13094,6 +13976,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -13129,6 +14016,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -13165,10 +14057,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_hk_areas_name": "UNIQUE (name)",
+    "uq_hk_areas_name_per_facility": "UNIQUE (facility_id, name)",
     "ck_hk_areas_88a9edf3": "CHECK (risk IN ('High', 'Moderate', 'Low'))",
     "ck_hk_areas_ce8baad0": "CHECK (cleans_per_day BETWEEN 1 AND 12)",
     "pk_hk_areas": "PRIMARY KEY (id)"
@@ -13211,6 +14108,11 @@
     },
     "reclean_task_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -13264,6 +14166,11 @@
     },
     "missed_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15183,6 +16090,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15229,6 +16141,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15282,6 +16199,11 @@
     },
     "handled_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15325,6 +16247,11 @@
     },
     "removed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15381,6 +16308,11 @@
     },
     "end_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "unit": {
      "type": "text",
@@ -15457,6 +16389,11 @@
     },
     "stop_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15579,6 +16516,11 @@
     "recorded_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "rhythm": {
      "type": "text"
     },
@@ -15642,6 +16584,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15711,6 +16658,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15747,6 +16699,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15804,6 +16761,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15916,6 +16878,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -15992,6 +16959,11 @@
     },
     "denial_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "denial_code": {
      "type": "text"
@@ -16123,6 +17095,11 @@
     "created_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "nphies_status": {
      "type": "text"
     },
@@ -16220,6 +17197,11 @@
     },
     "checked_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16275,6 +17257,11 @@
      "type": "text",
      "required": true,
      "default": "'Pending'"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16407,6 +17394,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "nphies_status": {
      "type": "text"
     },
@@ -16467,6 +17459,11 @@
     },
     "denial_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16525,6 +17522,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16565,6 +17567,11 @@
      "required": true,
      "default": "1"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "is_biomed": {
      "type": "bigint",
      "required": true,
@@ -16603,7 +17610,7 @@
     }
    },
    "constraints": {
-    "uq_inv_stores_name": "UNIQUE (name)",
+    "uq_inv_stores_name_per_facility": "UNIQUE (facility_id, name)",
     "fk_inv_stores_department_id": "FOREIGN KEY (department_id) REFERENCES \"departments\" (id)",
     "fk_inv_stores_main_store_id": "FOREIGN KEY (main_store_id) REFERENCES \"inv_stores\" (id)",
     "pk_inv_stores": "PRIMARY KEY (id)"
@@ -16660,6 +17667,11 @@
     },
     "deleted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16758,6 +17770,11 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16786,10 +17803,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_ip_buildings_name": "UNIQUE (name)",
+    "uq_ip_buildings_name_per_facility": "UNIQUE (facility_id, name)",
     "pk_ip_buildings": "PRIMARY KEY (id)"
    }
   },
@@ -16817,6 +17839,11 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -16858,6 +17885,11 @@
      "required": true,
      "default": "1"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "gender": {
      "type": "text",
      "required": true,
@@ -16894,12 +17926,17 @@
      "required": true,
      "default": "1"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "store_id": {
      "type": "bigint"
     }
    },
    "constraints": {
-    "uq_ip_stations_name": "UNIQUE (name)",
+    "uq_ip_stations_name_per_facility": "UNIQUE (facility_id, name)",
     "fk_ip_stations_floor_id": "FOREIGN KEY (floor_id) REFERENCES \"ip_floors\" (id)",
     "fk_ip_stations_store_id": "FOREIGN KEY (store_id) REFERENCES \"inv_stores\" (id)",
     "pk_ip_stations": "PRIMARY KEY (id)"
@@ -16931,6 +17968,11 @@
      "required": true,
      "default": "1"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "gender": {
      "type": "text",
      "required": true,
@@ -16938,7 +17980,7 @@
     }
    },
    "constraints": {
-    "uq_ip_wards_name": "UNIQUE (name)",
+    "uq_ip_wards_name_per_facility": "UNIQUE (facility_id, name)",
     "fk_ip_wards_station_id": "FOREIGN KEY (station_id) REFERENCES \"ip_stations\" (id)",
     "fk_ip_wards_department_id": "FOREIGN KEY (department_id) REFERENCES \"departments\" (id)",
     "pk_ip_wards": "PRIMARY KEY (id)"
@@ -16985,6 +18027,11 @@
     },
     "posted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -17146,6 +18193,11 @@
     "created_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "valid_until": {
      "type": "text"
     },
@@ -17211,6 +18263,11 @@
     },
     "unlink_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -17369,6 +18426,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "package_id": {
      "type": "bigint"
     },
@@ -17495,6 +18557,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "quarantine_until": {
      "type": "text"
     },
@@ -17553,6 +18620,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -17649,6 +18721,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -17736,6 +18813,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "insemination_id": {
      "type": "bigint"
     },
@@ -17809,6 +18891,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -17935,6 +19022,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18005,6 +19097,11 @@
     },
     "deleted_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18082,6 +19179,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18210,6 +19312,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18327,6 +19434,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18368,6 +19480,11 @@
     },
     "reviewed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18391,11 +19508,16 @@
     },
     "routine_minutes": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_lab_qc_settings_cec3cc22": "CHECK (id = 1)",
-    "pk_lab_qc_settings": "PRIMARY KEY (id)"
+    "pk_lab_qc_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "lab_qc_values": {
@@ -18420,6 +19542,11 @@
     "z": {
      "type": "double precision",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18437,6 +19564,11 @@
     "order_id": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18500,6 +19632,11 @@
     "reject_reason": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "recollect_of": {
      "type": "bigint"
     },
@@ -18520,6 +19657,42 @@
     "fk_lab_samples_rejected_by": "FOREIGN KEY (rejected_by) REFERENCES \"users\" (id)",
     "fk_lab_samples_recollect_of": "FOREIGN KEY (recollect_of) REFERENCES \"lab_samples\" (id)",
     "pk_lab_samples": "PRIMARY KEY (id)"
+   }
+  },
+  "legal_entities": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "group_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "name": {
+     "type": "text",
+     "required": true
+    },
+    "name_ar": {
+     "type": "text"
+    },
+    "cr_number": {
+     "type": "text"
+    },
+    "vat_number": {
+     "type": "text"
+    },
+    "active": {
+     "type": "bigint",
+     "required": true,
+     "default": "1"
+    }
+   },
+   "constraints": {
+    "fk_legal_entities_group_id": "FOREIGN KEY (group_id) REFERENCES \"org_groups\" (id)",
+    "uq_legal_entities_name": "UNIQUE (name)",
+    "pk_legal_entities": "PRIMARY KEY (id)"
    }
   },
   "linen_batch_lines": {
@@ -18546,6 +19719,11 @@
     },
     "rejected_qty": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18602,6 +19780,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18673,6 +19856,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18698,6 +19886,11 @@
     "qty": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18818,6 +20011,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -18913,6 +20111,11 @@
     },
     "cancel_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19010,6 +20213,11 @@
     },
     "deleted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "unverified_reason": {
      "type": "text"
@@ -19124,6 +20332,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "approval_status": {
      "type": "text"
@@ -19298,6 +20511,11 @@
     "entered_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "forced": {
      "type": "bigint",
      "required": true,
@@ -19345,6 +20563,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19384,6 +20607,11 @@
     },
     "called_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19485,6 +20713,11 @@
     "result_id": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "amend_reason": {
      "type": "text"
     }
@@ -19570,6 +20803,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19664,6 +20902,11 @@
     },
     "read_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19703,6 +20946,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19754,10 +21002,15 @@
     },
     "submitted_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_moh_returns_period": "UNIQUE (period)",
+    "uq_moh_returns_period_per_facility": "UNIQUE (facility_id, period)",
     "ck_moh_returns_c7f53e37": "CHECK (status IN ('Draft', 'Approved', 'Submitted'))",
     "fk_moh_returns_prepared_by": "FOREIGN KEY (prepared_by) REFERENCES \"users\" (id)",
     "fk_moh_returns_approved_by": "FOREIGN KEY (approved_by) REFERENCES \"users\" (id)",
@@ -19831,6 +21084,11 @@
     },
     "destination": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -19868,6 +21126,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20010,6 +21273,11 @@
     },
     "registered_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20043,10 +21311,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_mort_slots_code": "UNIQUE (code)",
+    "uq_mort_slots_code_per_facility": "UNIQUE (facility_id, code)",
     "pk_mort_slots": "PRIMARY KEY (id)"
    }
   },
@@ -20088,6 +21361,11 @@
     },
     "coded_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20147,6 +21425,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20236,6 +21519,11 @@
     },
     "released_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20339,6 +21627,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20405,6 +21698,11 @@
     },
     "end_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20448,6 +21746,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20537,6 +21840,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20581,6 +21889,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20611,6 +21924,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20689,6 +22007,11 @@
     },
     "sent_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20787,13 +22110,18 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_nphies_settings_cec3cc22": "CHECK (id = 1)",
     "ck_nphies_settings_279ea9df": "CHECK (mode IN ('Mock', 'Sandbox', 'Production'))",
     "fk_nphies_settings_updated_by": "FOREIGN KEY (updated_by) REFERENCES \"users\" (id)",
-    "pk_nphies_settings": "PRIMARY KEY (id)"
+    "pk_nphies_settings_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "number_series": {
@@ -20877,6 +22205,11 @@
     },
     "end_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20922,6 +22255,11 @@
     },
     "received_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -20979,6 +22317,11 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21032,6 +22375,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21101,6 +22449,11 @@
     },
     "cancel_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21187,6 +22540,11 @@
     },
     "assessed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "tool": {
      "type": "text"
@@ -21323,6 +22681,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21408,6 +22771,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21476,6 +22844,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21514,6 +22887,11 @@
     },
     "ordered_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21580,6 +22958,11 @@
     },
     "end_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21675,6 +23058,11 @@
     },
     "cancel_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21746,6 +23134,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21821,6 +23214,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21890,6 +23288,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -21952,6 +23355,11 @@
     "closed_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "outcome": {
      "type": "text"
     },
@@ -22002,6 +23410,11 @@
     },
     "assessed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22032,6 +23445,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22068,6 +23486,11 @@
     },
     "checked_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22107,6 +23530,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22155,6 +23583,11 @@
     },
     "decided_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22201,6 +23634,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22276,6 +23714,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22374,6 +23817,11 @@
     },
     "given_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22405,6 +23853,11 @@
     },
     "educated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22480,6 +23933,11 @@
     "created_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "diagnosed_on": {
      "type": "text"
     }
@@ -22531,6 +23989,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22580,6 +24043,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22742,6 +24210,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22854,6 +24327,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22909,6 +24387,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -22948,6 +24431,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23072,6 +24560,25 @@
     "pk_order_sets": "PRIMARY KEY (id)"
    }
   },
+  "org_groups": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "name": {
+     "type": "text",
+     "required": true
+    },
+    "name_ar": {
+     "type": "text"
+    }
+   },
+   "constraints": {
+    "pk_org_groups": "PRIMARY KEY (id)"
+   }
+  },
   "ot_anaesthesia_types": {
    "columns": {
     "id": {
@@ -23141,6 +24648,11 @@
      "type": "text",
      "required": true,
      "default": "'N/A'"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23191,6 +24703,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23318,6 +24835,11 @@
     },
     "recovery_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23370,6 +24892,11 @@
     },
     "issued_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23422,6 +24949,11 @@
     },
     "posted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23543,6 +25075,11 @@
     "created_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "body_ar": {
      "type": "text"
     }
@@ -23634,6 +25171,11 @@
     },
     "removed_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23726,6 +25268,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23806,6 +25353,11 @@
     },
     "sent_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23848,6 +25400,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -23944,6 +25501,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "asa": {
      "type": "bigint"
@@ -24042,11 +25604,16 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
     "ck_ot_tariff_cec3cc22": "CHECK (id = 1)",
-    "pk_ot_tariff": "PRIMARY KEY (id)"
+    "pk_ot_tariff_per_facility": "PRIMARY KEY (facility_id, id)"
    }
   },
   "ot_theatres": {
@@ -24079,10 +25646,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_ot_theatres_name": "UNIQUE (name)",
+    "uq_ot_theatres_name_per_facility": "UNIQUE (facility_id, name)",
     "ck_ot_theatres_5b7717f4": "CHECK (first_hour_rate >= 0)",
     "ck_ot_theatres_f6c1dd3f": "CHECK (extra_30_rate >= 0)",
     "pk_ot_theatres": "PRIMARY KEY (id)"
@@ -24117,6 +25689,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24153,6 +25730,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24192,6 +25774,11 @@
     },
     "called_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24247,6 +25834,11 @@
     },
     "board_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24339,6 +25931,11 @@
     "result_id": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "case_type": {
      "type": "text"
     },
@@ -24408,6 +26005,11 @@
     },
     "called_to": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24446,6 +26048,11 @@
     },
     "uploaded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24489,6 +26096,11 @@
     },
     "returned_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24523,6 +26135,11 @@
     },
     "reviewed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24578,6 +26195,11 @@
     },
     "ready_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24618,6 +26240,11 @@
     },
     "fixation_start": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24789,6 +26416,11 @@
     },
     "approved_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -24982,6 +26614,11 @@
     },
     "bill_item_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -25034,6 +26671,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -25379,6 +27021,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -25914,6 +27561,11 @@
     },
     "cancelled_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -25956,6 +27608,11 @@
     },
     "changed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -25993,6 +27650,11 @@
     },
     "received_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "receipt_no": {
      "type": "text"
@@ -26064,6 +27726,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26150,6 +27817,11 @@
     },
     "stopped_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26184,6 +27856,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26255,6 +27932,11 @@
     },
     "furcation": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26296,6 +27978,11 @@
     },
     "counted_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26338,6 +28025,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26392,6 +28084,11 @@
     },
     "paid_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26457,6 +28154,11 @@
     },
     "approved_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26512,6 +28214,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26579,6 +28286,11 @@
     },
     "pr_line_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26682,6 +28394,11 @@
     },
     "disposed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26846,6 +28563,11 @@
     },
     "remarks": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -26949,6 +28671,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27428,6 +29155,11 @@
     },
     "alert_action": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27518,6 +29250,11 @@
     },
     "approved_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27578,6 +29315,11 @@
     },
     "approved_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27633,6 +29375,11 @@
      "type": "double precision",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27700,6 +29447,11 @@
     "approved_at": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "consignment": {
      "type": "bigint",
      "required": true,
@@ -27759,6 +29511,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27818,6 +29575,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27853,6 +29615,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27919,6 +29686,11 @@
     },
     "called_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -27995,6 +29767,11 @@
     },
     "justification": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28046,6 +29823,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28098,6 +29880,11 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28128,6 +29915,11 @@
      "type": "text",
      "required": true,
      "default": "'Not met'"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28184,6 +29976,11 @@
     },
     "cash_order_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28263,6 +30060,11 @@
     },
     "closed_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28300,10 +30102,15 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
-    "uq_rehab_rooms_name": "UNIQUE (name)",
+    "uq_rehab_rooms_name_per_facility": "UNIQUE (facility_id, name)",
     "pk_rehab_rooms": "PRIMARY KEY (id)"
    }
   },
@@ -28321,6 +30128,11 @@
     "line_id": {
      "type": "bigint",
      "required": true
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28373,6 +30185,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28471,6 +30288,11 @@
     },
     "pr_line_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28511,6 +30333,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28547,6 +30374,11 @@
     },
     "remarks": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28592,6 +30424,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28649,6 +30486,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28696,6 +30538,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -28868,6 +30715,11 @@
     },
     "cancel_reason": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "approval_status": {
      "type": "text"
@@ -29067,6 +30919,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29117,6 +30974,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "consignment": {
      "type": "bigint",
@@ -29169,6 +31031,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29222,6 +31089,11 @@
     "user_id": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "invoice_id": {
      "type": "bigint"
     }
@@ -29265,6 +31137,11 @@
      "required": true,
      "default": "now_local()"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "request_id": {
      "type": "bigint"
     }
@@ -29304,6 +31181,11 @@
     },
     "remarks": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29360,6 +31242,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29447,6 +31334,11 @@
     "approved_at": {
      "type": "text"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "consignment": {
      "type": "bigint",
      "required": true,
@@ -29503,6 +31395,11 @@
      "type": "text",
      "required": true,
      "default": "now_local()"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29549,6 +31446,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29635,6 +31537,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29740,6 +31647,11 @@
     },
     "sent_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29789,6 +31701,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "enrolment_id": {
      "type": "bigint"
@@ -29880,6 +31797,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -29971,6 +31893,11 @@
     },
     "updated_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30010,6 +31937,11 @@
     },
     "critical_high": {
      "type": "double precision"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30096,6 +32028,11 @@
     "updated_by": {
      "type": "bigint"
     },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
+    },
     "appointment_id": {
      "type": "bigint"
     },
@@ -30178,6 +32115,11 @@
     },
     "bed_stay_id": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30624,6 +32566,11 @@
     },
     "verify_note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30806,6 +32753,11 @@
      "type": "bigint",
      "required": true,
      "default": "0"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30916,6 +32868,11 @@
     },
     "value_text": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -30984,6 +32941,11 @@
     },
     "recorded_by": {
      "type": "bigint"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     },
     "category_id": {
      "type": "bigint"
@@ -31064,6 +33026,11 @@
     },
     "note": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -31165,6 +33132,11 @@
     },
     "closed_at": {
      "type": "text"
+    },
+    "facility_id": {
+     "type": "bigint",
+     "required": true,
+     "default": "here()"
     }
    },
    "constraints": {
@@ -31706,14 +33678,14 @@
   "ux_ivf_couples_male": "CREATE UNIQUE INDEX \"ux_ivf_couples_male\" ON \"ivf_couples\" (male_id) WHERE status = 'Active'",
   "ix_patients_mrn_lower": "CREATE INDEX \"ix_patients_mrn_lower\" ON \"patients\" (lower(mrn))",
   "ix_lab_samples_sample_no_lower": "CREATE INDEX \"ix_lab_samples_sample_no_lower\" ON \"lab_samples\" (lower(sample_no))",
-  "ix_encounters_day": "CREATE INDEX \"ix_encounters_day\" ON \"encounters\" (day_of(encounter_at))",
-  "ix_bills_day": "CREATE INDEX \"ix_bills_day\" ON \"bills\" (day_of(bill_at))",
-  "ix_payments_day": "CREATE INDEX \"ix_payments_day\" ON \"payments\" (day_of(paid_at))",
-  "ix_diag_results_day": "CREATE INDEX \"ix_diag_results_day\" ON \"diag_results\" (day_of(authorised_at))",
-  "ix_lab_samples_day": "CREATE INDEX \"ix_lab_samples_day\" ON \"lab_samples\" (day_of(collected_at))",
-  "ix_stock_moves_day": "CREATE INDEX \"ix_stock_moves_day\" ON \"stock_moves\" (day_of(at))",
-  "ix_service_orders_day": "CREATE INDEX \"ix_service_orders_day\" ON \"service_orders\" (day_of(ordered_at))",
-  "ix_audit_log_day": "CREATE INDEX \"ix_audit_log_day\" ON \"audit_log\" (day_of(at))",
+  "ix_encounters_when": "CREATE INDEX \"ix_encounters_when\" ON \"encounters\" (facility_id, encounter_at)",
+  "ix_bills_when": "CREATE INDEX \"ix_bills_when\" ON \"bills\" (facility_id, bill_at)",
+  "ix_payments_when": "CREATE INDEX \"ix_payments_when\" ON \"payments\" (facility_id, paid_at)",
+  "ix_diag_results_when": "CREATE INDEX \"ix_diag_results_when\" ON \"diag_results\" (facility_id, authorised_at)",
+  "ix_lab_samples_when": "CREATE INDEX \"ix_lab_samples_when\" ON \"lab_samples\" (facility_id, collected_at)",
+  "ix_stock_moves_when": "CREATE INDEX \"ix_stock_moves_when\" ON \"stock_moves\" (facility_id, at)",
+  "ix_service_orders_when": "CREATE INDEX \"ix_service_orders_when\" ON \"service_orders\" (facility_id, ordered_at)",
+  "ix_audit_log_when": "CREATE INDEX \"ix_audit_log_when\" ON \"audit_log\" (at)",
   "ix_service_orders_work": "CREATE INDEX \"ix_service_orders_work\" ON \"service_orders\" (work_status, status)",
   "ix_encounters_type": "CREATE INDEX \"ix_encounters_type\" ON \"encounters\" (encounter_type, status)"
  }

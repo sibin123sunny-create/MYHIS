@@ -178,13 +178,14 @@ def _same_errors():
 @lru_cache(maxsize=8192)
 def _plan(sql):
     """(PostgreSQL text, does it write?, the table an INSERT fills when it doesn't already answer with rows)."""
-    text = dbapi.to_postgres(sql)
+    ranged, order = dbapi.with_day_ranges(sql)
+    text = dbapi.to_postgres(ranged)
     words = [t.upper() for kind, t in dbapi._tokens(sql) if kind == "word"]
     first = words[0] if words else ""
     writes = first not in READS and not (first == "WITH" and not {"INSERT", "UPDATE", "DELETE"} & set(words))
     names = [t.strip('"') for kind, t in dbapi._tokens(sql) if kind in ("word", "name")]
     table = names[words.index("INTO") + 1].lower() if first == "INSERT" and "RETURNING" not in words else None
-    return text, writes, table
+    return text, writes, table, order
 
 
 class _Closed:
@@ -212,6 +213,13 @@ class Connection(dbapi.Savepoints):
     def _run(self, text, params=()):
         with _same_errors():
             return self.raw.execute(text, tuple(params))  # always with parameters: %% is read alike (rule 22)
+
+    def see(self, facility, facilities):
+        """E2: the rows of `facilities` can be read and changed; a new row belongs to `facility`. Not inside a save: undoing it would undo this too."""
+        if self.in_transaction:
+            raise dbapi.OperationalError("the facility can't change during a save")
+        self._run("SELECT set_config('hms.facility', %s, false), set_config('hms.facilities', %s, false)",
+                  (str(facility or ""), "{" + ",".join(str(int(f)) for f in facilities) + "}"))
 
     def begin_write(self):
         if self.in_transaction:
@@ -249,7 +257,10 @@ class Connection(dbapi.Savepoints):
         return self._with_id[key]
 
     def execute(self, sql, params=()):
-        text, writes, table = _plan(sql)
+        text, writes, table, order = _plan(sql)
+        if order:
+            params = tuple(params)
+            params = [params[i] for i in order]
         if writes and dbapi.CHECK_LOCK_ORDER and self.parallel and not self._held and table not in UNSHARED and "SAVEPOINT" not in text:
             raise RuntimeError(f"a view that saves in parallel holds nothing (any more, after a commit): {text[:80]}")
         if writes and not self.in_transaction:
@@ -261,7 +272,9 @@ class Connection(dbapi.Savepoints):
         return Cursor(self._run(text, params))
 
     def executemany(self, sql, rows):
-        text, writes, _table = _plan(sql)
+        text, writes, _table, order = _plan(sql)
+        if order:
+            rows = [[r[i] for i in order] for r in map(tuple, rows)]
         if writes and not self.in_transaction:
             self.begin_write()
         cur = self.raw.cursor()
@@ -356,7 +369,7 @@ def connect(url):
 
 def check_server(db):
     """At start: the right server, a user without special rights (rule 23), and one clock."""
-    raw = db.raw
+    raw = db.raw  # rolbypassrls: such a user would see every facility's rows (E2)
     if raw.info.server_version < 170000:
         raise RuntimeError("PostgreSQL 17 or later is required.")
     if raw.execute("SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()[0]:

@@ -23727,7 +23727,7 @@ def test_dbapi_schema_helpers(app, tmp_path):
         assert dbapi.table_exists(db, "patients") and not dbapi.table_exists(db, "no_such_table")
         assert not dbapi.table_exists(db, "ix_rehab_appointments_room")    # an index isn't a table
         cols = dbapi.columns(db, "rehab_rooms")
-        assert list(cols) == ["id", "name", "discipline", "capacity", "active"] and cols["name"] == "TEXT"
+        assert list(cols) == ["id", "name", "discipline", "capacity", "active", "facility_id"] and cols["name"] == "TEXT"
         assert dbapi.columns(db, "no_such_table") == {} and dbapi.integrity_problem(db) is None
         for bad in ("patients; DROP TABLE users", "Patients", "a b", "", None, "patients\n"):
             with pytest.raises(ValueError):
@@ -24265,6 +24265,12 @@ def test_pg_catalogue_matches_sqlite(app, pg_server):
         key = [r for r in lite.execute(f"PRAGMA table_info({t})") if r[5]]
         if len(key) == 1 and key[0][2] == "INTEGER":  # SQLite keeps no index for these
             lite_uniques[t, (key[0][1],), False] += 1
+    from hms.facility_map import PER_FACILITY
+    for t, names_ in PER_FACILITY.items():  # E2-1 rule 7: there the key also holds the facility
+        old = tuple(names_.split(", "))
+        lite_uniques[t, old, False] -= 1
+        lite_uniques[t, ("facility_id", *old), False] += 1
+    lite_uniques = +lite_uniques
     assert blind == 32 and cols == lite_cols and fks == lite_fks and uniques == lite_uniques
     plain = {r[0] for r in lite.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
     assert plain <= {r[0] for r in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
@@ -24368,7 +24374,7 @@ def test_pg_upgrade_adds_what_is_missing():
         up = lambda schema, steps=(): pg.upgrade(server.db, any_locale=True, schema=schema, steps=steps)
         assert f"table {column}" in up(old, [("0001_first", "SELECT no_such_function()")])  # a new database needs no steps
         done = up(new, [("0001_first", "SELECT no_such_function()"), ("0002_note", "UPDATE users SET full_name = full_name")])
-        assert set(done) == {"step 0002_note", "column patients.updated_at", "check ck_older_version removed",
+        assert set(done) == {"step 0002_note", "column patients.updated_at", "rule ck_older_version removed",
                              f"constraints {column}: {check}", "index ix_patients_mrn_lower"}
         assert up(new, [("0002_note", "SELECT no_such_function()")]) == []
         other = copy.deepcopy(new)
@@ -24418,6 +24424,7 @@ def pg_two(pg_server):
     def another():
         db = connection.connect(pg_check.url())
         db.raw.execute(f"SET search_path = {pg_server.schema}, public")
+        db.see(1, [1])
         made.append(db)
         return db
     yield another
@@ -24568,13 +24575,15 @@ def test_pg_connection_start_checks(pg_two):
         connection.check_server(db)
 
 
-def test_pg_connection_no_backup_yet(app, monkeypatch, tmp_path):
-    """57d-1b rule 24: never a copy of the old SQLite file that looks like a backup."""
+def test_pg_backup_never_copies_the_old_sqlite_file(app, monkeypatch, tmp_path):
+    """57d-1b rule 24: with PostgreSQL out of reach there is no backup, not one of the old file."""
+    pytest.importorskip("psycopg")
     from hms.db import copy_database
-    monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost/hms_test")
-    with app.app_context(), pytest.raises(RuntimeError, match="don't support PostgreSQL"):
-        copy_database(str(tmp_path / "copy.sqlite"))
-    assert not (tmp_path / "copy.sqlite").exists()
+    with app.app_context():
+        get_db()
+        monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost:1/hms_test")
+        with pytest.raises(Exception, match="No connection to the PostgreSQL server"):
+            copy_database(str(tmp_path / "copy.sqlite"))
 
 
 # ---------------------------------------------------------------- Master → Number Series (hms/numbering.py)
@@ -25709,6 +25718,7 @@ def test_pg_copy_is_equal_and_usable(client, app, empty_pg):
     assert report["tables"]["patients"]["rows"] == in_db(app, "SELECT COUNT(*) FROM patients")[0][0]
     assert report["totals"]["Bills (net)"] == in_db(app, "SELECT SUM(net) FROM bills")[0][0]
     db = connection.connect(empty_pg)
+    db.see(1, [1])
     try:
         assert tuple(db.execute("SELECT full_name_ar, notes FROM patients WHERE id = ?", (pid,)).fetchone()) == ("أحمد", "a\tb\\c\nd")
         assert db.execute("INSERT INTO departments (name) VALUES ('Next')").lastrowid > in_db(app, "SELECT MAX(id) FROM departments")[0][0]
@@ -25828,3 +25838,93 @@ def test_pg_live_database_needs_a_conscious_step(monkeypatch):
     both = settings("postgresql://u@main.example,standby.example/hms")
     assert both["target_session_attrs"] == "read-write" and both["sslmode"] == "verify-full"
     assert "target_session_attrs" not in settings("postgresql://u@localhost/hms")
+
+
+# ---------------------------------------------------------------- E2: several facilities
+
+def test_every_table_has_an_owner(app):
+    """E2-1 rule 2: a table is shared by the group on purpose, or carries the facility."""
+    from hms import dbapi
+    from hms.db import get_db
+    from hms.facility_map import PER_FACILITY, WHY, owned
+    with app.app_context():
+        db = get_db()
+        tables = {t for t in dbapi.table_names(db) if not t.startswith("sqlite_")}
+        assert not set(WHY) - tables and not set(PER_FACILITY) - {t for t in tables if owned(t)}
+        assert {t for t in tables if owned(t) != ("facility_id" in dbapi.columns(db, t))} == set()
+        assert db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] == 1
+
+
+def test_day_ranges_give_the_same_rows():
+    """E2-1 rule 5: the added range never changes the answer, and values keep their places."""
+    from hms import dbapi
+    from hms.dbapi import with_day_ranges
+    sql, order = with_day_ranges("SELECT 1 FROM t WHERE a = ? AND date(e.bill_at) BETWEEN ? AND ? AND b = ?")
+    assert sql.count("?") == 6 and order == (0, 1, 2, 1, 2, 3)
+    assert with_day_ranges("SELECT date(at) FROM t WHERE date(born) = ?") == ("SELECT date(at) FROM t WHERE date(born) = ?", None)
+    db = dbapi.open_file(":memory:")
+    db.execute("CREATE TABLE t (at TEXT)")
+    times = ["2026-02-28 23:59:59", "2026-03-01", "2026-03-01 00:00:00", "2026-03-01T12:30", "2026-03-02 00:00:00", "", "x", None, "2026-12-31 08:00"]
+    db.executemany("INSERT INTO t VALUES (?)", [(x,) for x in times])
+    asked = [("= ?", 1), (">= ?", 1), ("<= ?", 1), ("< ?", 1), ("> ?", 1), ("BETWEEN ? AND ?", 2), ("= date('now', 'localtime')", 0),
+             ("BETWEEN date('now', 'localtime', '-9999 days') AND ?", 1)]
+    for op, n in asked:
+        for day in ("2026-03-01", "2026-02-28", "2026-12-31", "", None):
+            args = [day, "2026-03-02"][:n]
+            q = f"SELECT rowid FROM t WHERE date(at) {op} ORDER BY rowid"
+            ranged, order = with_day_ranges(q)
+            assert ranged != q
+            assert db.execute(ranged, [args[i] for i in order]).fetchall() == db.execute(q, args).fetchall(), (op, day)
+
+
+def test_pg_facility_filter(client, app, pg_two, empty_pg, tmp_path):
+    """E2-1 rules 3, 4, 6, 7: own rows only, nothing written elsewhere, blind without a facility; whole-group work leaves nobody out."""
+    from hms import dbapi
+    from hms.pg import data
+    a, b, group = pg_two(), pg_two(), pg_two()
+    if not a.execute("SELECT 1 FROM facilities").fetchone():
+        gid = a.execute("INSERT INTO org_groups (name) VALUES ('G')").lastrowid
+        eid = a.execute("INSERT INTO legal_entities (group_id, name) VALUES (?, 'E')", (gid,)).lastrowid
+        a.executemany("INSERT INTO facilities (id, legal_entity_id, code, name) VALUES (?, ?, ?, ?)", [(1, eid, "H1", "One"), (2, eid, "H2", "Two")])
+        a.commit()
+    b.see(2, [2])
+    group.see(None, [1, 2])
+    ids = {}
+    for db, who in ((a, "A"), (b, "B")):
+        ids[who] = db.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Main', ?, 'Main')", (f"S{who}",)).lastrowid
+        db.execute("INSERT INTO bb_settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING")  # one row each
+        db.commit()
+    codes = lambda db: sorted(r[0] for r in db.execute("SELECT code FROM inv_stores"))
+    assert (codes(a), codes(b), codes(group)) == (["SA"], ["SB"], ["SA", "SB"])
+    assert a.execute("SELECT 1 FROM inv_stores WHERE id = ?", (ids["B"],)).fetchone() is None
+    assert a.execute("UPDATE inv_stores SET code = 'X' WHERE id = ?", (ids["B"],)).rowcount == 0
+    assert a.execute("DELETE FROM inv_stores WHERE id = ?", (ids["B"],)).rowcount == 0
+    a.commit()
+    for sql in ("INSERT INTO inv_stores (name, code, store_type, facility_id) VALUES ('Y', 'Y', 'Main', 2)", "UPDATE inv_stores SET facility_id = 2"):
+        with pytest.raises(dbapi.Error, match="row-level security"):
+            a.execute(sql)
+        a.rollback()
+    with pytest.raises(dbapi.IntegrityError):  # the same name twice in one facility
+        a.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Main', 'SC', 'Main')")
+    a.rollback()
+    with pytest.raises(dbapi.Error):  # whose row? never guessed
+        group.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Z', 'Z', 'Main')")
+    group.rollback()
+    a.see(None, [])
+    assert codes(a) == []
+    with pytest.raises(dbapi.Error):
+        a.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Z', 'Z', 'Main')")
+    a.rollback()
+    # a copy with two facilities, one of them closed: the backup holds both
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO facilities (id, legal_entity_id, code, name, active) VALUES (2, 1, 'H2', 'Closed clinic', 0)")
+        db.execute("INSERT INTO inv_stores (name, code, store_type, facility_id) VALUES ('Second', 'SB', 'Main', 2)")
+        db.commit()
+    copy_to(app, empty_pg)
+    with app.app_context():
+        counts = data.export(empty_pg, str(tmp_path / "two.sqlite"))
+    file = dbapi.open_file(tmp_path / "two.sqlite")
+    assert file.execute("SELECT facility_id FROM inv_stores WHERE code = 'SB'").fetchall() == [(2,)] and counts["facilities"] == 2
+    file.close()

@@ -116,7 +116,7 @@ def convert_old_vitals(db):
         for p in params:
             if p["code"] in v.keys() and v[p["code"]] is not None:  # NEWS2 inputs never had a column
                 num = p["input_type"] == "number"
-                db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
+                db.execute("INSERT INTO vital_values (vitals_id, param_id, value_num, value_text) VALUES (?, ?, ?, ?)",
                            (v["id"], p["id"], v[p["code"]] if num else None, None if num else v[p["code"]]))
         emergency = v["triage_level"] is not None or v["encounter_type"] == "ER"
         db.execute("UPDATE vitals SET category_id = ? WHERE id = ?",
@@ -433,7 +433,7 @@ def record(eid):
                              (e["patient_id"], eid, cat["id"], level, notes, g.user["id"])).lastrowid
             for pid, v in values.items():
                 num = isinstance(v, (int, float))
-                db.execute("INSERT INTO vital_values VALUES (?, ?, ?, ?)",
+                db.execute("INSERT INTO vital_values (vitals_id, param_id, value_num, value_text) VALUES (?, ?, ?, ?)",
                            (vid, pid, v if num else None, None if num else v))
             audit("create", "vitals", vid)
             from .ews import score_set

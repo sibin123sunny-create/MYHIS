@@ -93,3 +93,9 @@ BEGIN
     units := div(mantissa * ('1e' || n)::numeric + half, half * 2);
     RETURN sign(x) * (units::text || 'e-' || n)::double precision;
 END $$;
+
+-- E2: the facility new rows belong to, and the facilities whose rows this connection sees. Not set: none.
+CREATE OR REPLACE FUNCTION here() RETURNS bigint LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN nullif(current_setting('hms.facility', true), '')::bigint;
+CREATE OR REPLACE FUNCTION visible_facilities() RETURNS bigint[] LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN coalesce(nullif(current_setting('hms.facilities', true), ''), '{}')::bigint[];

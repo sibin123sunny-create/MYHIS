@@ -42,6 +42,10 @@ def problems(src, schema):
             out.append(f"{name}: columns differ (unknown: {', '.join(sorted(unknown)) or '-'}; missing: {', '.join(sorted(missing)) or '-'})")
             continue
         row = "id" if "id" in want else "rowid"
+        if "facility_id" in want:  # nobody would ever see such a row again
+            lost = src.execute(f'SELECT COUNT(*) FROM "{name}" WHERE facility_id NOT IN (SELECT id FROM facilities)').fetchone()[0] if "facilities" in tables else 0
+            if lost:
+                out.append(f"{name}: {lost} rows belong to a facility that doesn't exist")
         for n in stored(t):
             kind = t["columns"][n]["type"]
             bad = {"bigint": f"typeof(\"{n}\") NOT IN ('integer', 'null')", "double precision": f"typeof(\"{n}\") NOT IN ('real', 'integer', 'null')"}.get(
@@ -91,7 +95,7 @@ def copy(src, target, audit_key, say=lambda text: None):
         # keys and checks first, so that every row is checked as it comes; references and lists' indexes when all is there
         bare = {"tables": {n: {**t, "constraints": {k: v for k, v in t["constraints"].items() if not k.startswith("fk_")}}
                            for n, t in schema["tables"].items()},
-                "indexes": {n: sql for n, sql in schema["indexes"].items() if sql.startswith("CREATE UNIQUE")}}
+                "indexes": {n: sql for n, sql in schema["indexes"].items() if sql.startswith("CREATE UNIQUE")}, "open": True}
         upgrade(raw, schema=bare)
         own_steps = [r[0] for r in raw.execute("SELECT step FROM upgrade_steps")]
         raw.execute("DELETE FROM upgrade_steps")
@@ -125,6 +129,8 @@ def copy(src, target, audit_key, say=lambda text: None):
             raw.execute("INSERT INTO upgrade_steps (step) VALUES (%s) ON CONFLICT DO NOTHING", (step,))
         say("Checking references and building the indexes …")
         upgrade(raw)
+        ids = [r[0] for r in raw.execute("SELECT id FROM facilities ORDER BY id")]  # from here on the facility filter is on (E2-1)
+        raw.execute("SELECT set_config('hms.facilities', %s, true)", ("{" + ",".join(map(str, ids)) + "}",))
         for label, sql in TOTALS.items():
             a, b = src.execute(sql).fetchone()[0], target.execute(sql).fetchone()[0]
             if abs(a - b) > 0.005:
@@ -186,6 +192,8 @@ def export(url, target_file):
         triggers = dbapi.triggers(dst)
         src, schema = connection.connect(url), load()["tables"]
         try:
+            from ..sites import whole_group
+            whole_group(src)  # every facility, also closed ones: without this the backup would be empty and look complete (E2-1 rule 6)
             raw = src.raw
             raw.execute("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
             unknown = set(_present(raw)[0]) - set(schema)

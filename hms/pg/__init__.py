@@ -76,6 +76,7 @@ def upgrade(db, any_locale=False, schema=None, steps=None):
         db.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         db.execute("CREATE EXTENSION IF NOT EXISTS citext SCHEMA public")
         db.execute((HERE / "functions.sql").read_text(encoding="utf-8"))
+        db.execute("SELECT set_config('hms.facility', '1', true)")  # a table that gets the column now holds the first facility's rows (E2-1)
         have = _present(db)[0]
         new = "upgrade_steps" not in have
         if new and have:
@@ -100,14 +101,23 @@ def upgrade(db, any_locale=False, schema=None, steps=None):
                     run(f'ALTER TABLE "{table}" ADD COLUMN {column_sql(name, c)}', f"column {table}.{name}")
         wanted = {(table, name) for table, t in schema["tables"].items() for name in t["constraints"]}
         for table, name in sorted(constraints - wanted):
-            if name.startswith("ck_") and table in schema["tables"]:  # a CHECK that changed: its name holds a hash of its text
-                run(f'ALTER TABLE "{table}" DROP CONSTRAINT "{name}"', f"check {name} removed")
+            if name.startswith(("ck_", "uq_", "pk_")) and table in schema["tables"]:  # a rule that changed has another name
+                run(f'ALTER TABLE "{table}" DROP CONSTRAINT "{name}"', f"rule {name} removed")
         for foreign in (False, True):  # keys and checks first: a foreign key needs the key it points to
             for table, t in schema["tables"].items():
                 missing = [n for n in t["constraints"] if n.startswith("fk_") == foreign and (table, n) not in constraints]
                 if missing:
                     run(f'ALTER TABLE "{table}" ' + ", ".join(f'ADD CONSTRAINT "{n}" {t["constraints"][n]}' for n in missing),
                         f"constraints {table}: {', '.join(missing)}")
+        gone = {f"ix_{t}_day" for t in schema["tables"]} & indexes - set(schema["indexes"])  # 57d-4c's indexes, no help behind the facility filter (E2-1)
+        for name in sorted(gone):
+            run(f'DROP INDEX "{name}"', f"index {name} removed")
+        guarded = {r[0] for r in db.execute("SELECT tablename FROM pg_policies WHERE schemaname = current_schema() AND policyname = 'facility'")}
+        for table, t in schema["tables"].items():
+            if "facility_id" in t["columns"] and table not in guarded and not schema.get("open"):  # open: while a copy fills the tables  # rule 4: also for the owner of the tables
+                own = "facility_id = ANY ((SELECT visible_facilities())::bigint[])"
+                run(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY', f"facility filter {table}")
+                db.execute(f'CREATE POLICY facility ON "{table}" USING ({own}) WITH CHECK ({own})')
         for name, sql in schema["indexes"].items():
             if name not in indexes:
                 run(sql, f"index {name}")
