@@ -24568,13 +24568,17 @@ def test_pg_connection_start_checks(pg_two):
         connection.check_server(db)
 
 
-def test_pg_connection_no_backup_yet(app, monkeypatch, tmp_path):
-    """57d-1b rule 24: never a copy of the old SQLite file that looks like a backup."""
-    from hms.db import copy_database
-    monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost/hms_test")
-    with app.app_context(), pytest.raises(RuntimeError, match="don't support PostgreSQL"):
-        copy_database(str(tmp_path / "copy.sqlite"))
-    assert not (tmp_path / "copy.sqlite").exists()
+def test_pg_backup_never_copies_the_old_sqlite_file(app, monkeypatch, tmp_path):
+    """57d-1b rule 24: with PostgreSQL out of reach there is no backup, not one of the old file that looks like one."""
+    pytest.importorskip("psycopg")
+    from hms import dbapi
+    from hms.db import backup
+    with app.app_context():
+        get_db()
+        monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost:1/hms_test")
+        with pytest.raises(dbapi.Error, match="No connection to the PostgreSQL server"):
+            backup(str(tmp_path / "backups"))
+    assert not os.path.exists(tmp_path / "backups") or os.listdir(tmp_path / "backups") == []
 
 
 # ---------------------------------------------------------------- Master → Number Series (hms/numbering.py)
