@@ -12081,7 +12081,8 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
         assert [k for k, ok, _m in jobs.run_due(db, "w1", now) if ok] == ["downtime_export"]
         assert len(os.listdir(tmp_path / "downtime")) == 1
         # a failing job is retried after 15 minutes and keeps its error
-        app.config["BACKUP_FOLDERS"] = [str(tmp_path / "t.sqlite" / "not-a-folder")]
+        (tmp_path / "a-file").write_text("x")
+        app.config["BACKUP_FOLDERS"] = [str(tmp_path / "a-file" / "not-a-folder")]
         later = now + timedelta(minutes=61)
         res = {k: (ok, m) for k, ok, m in jobs.run_due(db, "w1", later)}
         assert res["dr_bundle"][0] is False and "copy failed" in res["dr_bundle"][1] and res["downtime_export"][0]
@@ -25383,7 +25384,8 @@ def race(app, monkeypatch):
         pytest.skip("SQLite saves one at a time")
     import importlib
     import threading
-    from hms.pg import connection
+    from hms.pg import connection, pool
+    pool.close_all()  # an earlier test may have left connections that give up after one second
     clients = [app.test_client(), app.test_client()]
     for c in clients:
         login(c)
@@ -25792,3 +25794,37 @@ def test_upgrade_adds_columns_older_databases_missed(app, caplog):
         db.commit()
         migrate()
         assert "cssd_bins.active" in caplog.text
+
+
+def test_pg_export_gives_the_same_file_back(client, app, empty_pg, tmp_path):
+    """57d-6 rules 1, 2: SQLite → PostgreSQL → backup file → PostgreSQL: nothing is lost, and the file has everything of its own."""
+    from hms import dbapi
+    from hms.pg import data
+    login(client)
+    admit_for_test(client, app)
+    gone = in_db(app, "INSERT INTO departments (name) VALUES ('Short-lived')", save=True)
+    in_db(app, "DELETE FROM departments WHERE id = ?", (gone,), save=True)
+    _found, first = copy_to(app, empty_pg)
+    file = tmp_path / "back.sqlite"
+    with app.app_context():
+        counts = data.export(empty_pg, str(file))
+    assert counts == {t: x["rows"] + (t == "audit_log") for t, x in first["tables"].items()}
+    db = dbapi.open_file(file)
+    try:
+        assert len(dbapi.triggers(db)) == 4
+        assert db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'departments'").fetchone()[0] == gone
+        assert db.execute("SELECT full_name FROM patients ORDER BY id").fetchall() == in_db(app, "SELECT full_name FROM patients ORDER BY id")
+        with app.app_context():
+            assert data.problems(db, data.load()) == []
+    finally:
+        db.close()
+
+
+def test_pg_live_database_needs_a_conscious_step(monkeypatch):
+    pytest.importorskip("psycopg")
+    from hms.pg.connection import settings
+    monkeypatch.setenv("HMS_POSTGRES_LIVE", "yes")
+    assert settings("postgresql://u@localhost/hms")["dbname"] == "hms"
+    both = settings("postgresql://u@main.example,standby.example/hms")
+    assert both["target_session_attrs"] == "read-write" and both["sslmode"] == "verify-full"
+    assert "target_session_attrs" not in settings("postgresql://u@localhost/hms")

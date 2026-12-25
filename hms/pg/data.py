@@ -172,6 +172,66 @@ def run(source, url, audit_key, only_check=False, report_dir=None, say=lambda te
     return [], report
 
 
+def export(url, target_file):
+    """The PostgreSQL data as one SQLite file, from one moment, while the HIS is used (57d-6). Every value is read back and compared.
+    `pg-copy` puts such a file into an empty database again. Returns {table: rows}."""
+    from flask import current_app, g
+    from ..db import migrate
+    from . import connection
+    with current_app.app_context():  # its own `g`: an empty file with this version's tables, made by the usual upgrade
+        g.db = dst = dbapi.connect(target_file)
+        migrate()
+        dst.commit()
+        dbapi.check_references(dst, False)
+        triggers = dbapi.triggers(dst)
+        src, schema = connection.connect(url), load()["tables"]
+        try:
+            raw = src.raw
+            raw.execute("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            unknown = set(_present(raw)[0]) - set(schema)
+            if unknown:
+                raise RuntimeError(f"Tables this version of the HIS doesn't know would be missing in the backup: {', '.join(sorted(unknown))}")
+            dst.begin_write()
+            for name, _sql in triggers:
+                dst.execute(f'DROP TRIGGER "{name}"')
+            dst.execute("DELETE FROM sqlite_sequence")
+            counts = {}
+            for name, t in schema.items():
+                cols = stored(t)
+                kinds, names = [t["columns"][n]["type"] for n in cols], ", ".join(f'"{n}"' for n in cols)
+                there, here = Sum(), Sum()
+                dst.execute(f'DELETE FROM "{name}"')
+                raw.execute(f'DECLARE hms_export NO SCROLL CURSOR FOR SELECT {names} FROM "{name}"')
+                put = f'INSERT INTO "{name}" ({names}) VALUES ({", ".join("?" * len(cols))})'
+                while batch := raw.execute(f"FETCH {BATCH} FROM hms_export").fetchall():
+                    rows = [_clean(kinds, r) for r in batch]
+                    for r in rows:
+                        there.add(r)
+                    dst.executemany(put, rows)
+                raw.execute("CLOSE hms_export")
+                for r in dst.execute(f'SELECT {names} FROM "{name}"'):
+                    here.add(_clean(kinds, r))
+                if (there.rows, there.total) != (here.rows, here.total):
+                    raise RuntimeError(f"{name}: the backup differs from the database. Nothing was saved.")
+                counts[name] = there.rows
+                if t["columns"].get("id", {}).get("identity"):  # numbers of deleted rows aren't given again after a restore
+                    last, used = raw.execute(f"SELECT last_value, is_called FROM {raw.execute('SELECT pg_get_serial_sequence(%s, %s)', (chr(34) + name + chr(34), 'id')).fetchone()[0]}").fetchone()
+                    if used:
+                        dst.execute("DELETE FROM sqlite_sequence WHERE name = ?", (name,))
+                        dst.execute("INSERT INTO sqlite_sequence (name, seq) VALUES (?, ?)", (name, last))
+            for _name, sql in triggers:
+                dst.execute(sql)
+            dst.commit()
+        finally:
+            src.close()
+        broken = dbapi.broken_references(dst)
+        damage = dbapi.integrity_problem(dst)
+        if broken or damage:
+            raise RuntimeError(f"The backup failed its check: {damage or f'{len(broken)} rows refer to missing rows'}")
+        dbapi.one_file(dst)
+    return counts
+
+
 def register_cli(app):
     import click
 

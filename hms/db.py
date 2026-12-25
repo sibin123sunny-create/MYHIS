@@ -1498,9 +1498,11 @@ BACKUP_PREFIX = "hms-"
 def copy_database(target):
     """Online copy of the live database to `target` (SQLite backup API: consistent while the app runs, WAL
     included), made one self-contained file and checked with PRAGMA integrity_check. Returns {table: rows};
-    raises RuntimeError if the copy is damaged."""
+    raises RuntimeError if the copy is damaged. From PostgreSQL the same kind of file is written, compared value by
+    value (57d-6): recovery bundles, the standby's checks and the way back work alike for both."""
     if (current_app.config.get("DATABASE_URL") or "").strip():
-        raise RuntimeError("Backups and recovery bundles don't support PostgreSQL yet (phase 57d-6). Nothing was saved.")
+        from .pg.data import export
+        return export(current_app.config["DATABASE_URL"], target)
     src = dbapi.open_file(current_app.config["DATABASE"], timeout=dbapi.BUSY_SECONDS)
     dst = dbapi.open_file(target)
     try:

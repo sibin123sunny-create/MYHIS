@@ -4,6 +4,7 @@ It behaves like the SQLite connection of `dbapi.py`: the same calls, rows, value
 the application doesn't know which engine it runs on. Only this file imports psycopg, and only when the engine is PostgreSQL.
 """
 import datetime as dt
+import os
 from contextlib import contextmanager
 from functools import lru_cache
 
@@ -309,19 +310,22 @@ class Connection(dbapi.Savepoints):
 
 def settings(url):
     """The connection's parameters. Away from this computer only an encrypted connection to a server with a valid certificate
-    (rule 23), whatever the address says. Until backups work (57d-6) only a test database."""
+    (rule 23), whatever the address says. A database for real use needs a conscious step (57d-6): HMS_POSTGRES_LIVE=yes, set after the
+    copy, a backup and a restore were tried (README, *Moving to PostgreSQL*)."""
     try:
         info = conninfo_to_dict(url)
     except psycopg.Error:
         raise RuntimeError("HMS_DATABASE_URL is not a valid PostgreSQL address.") from None
-    if not str(info.get("dbname") or "").endswith("_test"):
-        raise RuntimeError("PostgreSQL can be used for tests only until backup and recovery support it (phase 57d-6): the name of "
-                           "the database must end in _test. Remove HMS_DATABASE_URL to use SQLite.")
+    if not str(info.get("dbname") or "").endswith("_test") and os.environ.get("HMS_POSTGRES_LIVE") != "yes":
+        raise RuntimeError("Without HMS_POSTGRES_LIVE=yes the name of the PostgreSQL database must end in _test. Set it only after the steps "
+                           "in README, Moving to PostgreSQL. Remove HMS_DATABASE_URL to use SQLite.")
     hosts = str(info.get("host") or "").split(",") + str(info.get("hostaddr") or "").split(",")
     if not set(hosts) <= LOCAL:
         info["sslmode"] = "verify-full"
         info.setdefault("sslrootcert", "system")
     info.setdefault("connect_timeout", 10)
+    if len(hosts) > 2:  # main server and standby in one address: always the one that accepts saves (57d-6)
+        info.setdefault("target_session_attrs", "read-write")
     return info
 
 

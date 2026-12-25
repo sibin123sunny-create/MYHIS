@@ -238,6 +238,21 @@ def integrity_problem(db):
     return None if found == "ok" else found
 
 
+def triggers(db):
+    """[(name, definition)] of a SQLite file."""
+    return [tuple(r) for r in db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")]
+
+
+def check_references(db, on):
+    """Outside a transaction; SQLite only."""
+    db.execute(f"PRAGMA foreign_keys = {'ON' if on else 'OFF'}")
+
+
+def one_file(db):
+    """A SQLite file without companions (-wal, -shm): it can be copied and moved."""
+    db.execute("PRAGMA journal_mode = DELETE")
+
+
 def broken_references(db):
     """[(table, row, the table it refers to)] of a SQLite file: rows that point to nothing."""
     return [(r[0], r[1], r[2]) for r in db.execute("PRAGMA foreign_key_check")]
