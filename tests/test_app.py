@@ -24584,14 +24584,16 @@ def test_pg_connection_start_checks(pg_two):
 
 
 def test_pg_backup_never_copies_the_old_sqlite_file(app, monkeypatch, tmp_path):
-    """57d-1b rule 24: with PostgreSQL out of reach there is no backup, not one of the old file."""
+    """57d-1b rule 24: with PostgreSQL out of reach there is no backup, not one of the old file that looks like one."""
     pytest.importorskip("psycopg")
-    from hms.db import copy_database
+    from hms import dbapi
+    from hms.db import backup
     with app.app_context():
         get_db()
         monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost:1/hms_test")
-        with pytest.raises(Exception, match="No connection to the PostgreSQL server"):
-            copy_database(str(tmp_path / "copy.sqlite"))
+        with pytest.raises(dbapi.Error, match="No connection to the PostgreSQL server"):
+            backup(str(tmp_path / "backups"))
+    assert not os.path.exists(tmp_path / "backups") or os.listdir(tmp_path / "backups") == []
 
 
 # ---------------------------------------------------------------- Master → Number Series (hms/numbering.py)
@@ -26202,6 +26204,17 @@ def test_facilities_one_chart(client, app, two_sites):
     assert in_db(app, "SELECT scope FROM patient_access_breaks")[0][0] == "Other facilities"
     assert in_db(app, "SELECT COUNT(*) FROM audit_log WHERE action = 'view' AND entity = 'patient_other_facilities'")[0][0] == 1
     assert "Other facilities" in client.get("/front-office/restricted-access").get_data(as_text=True)
+    # rule 20: each facility has its own worklist
+    here_no = "BOPX77"
+    in_db(app, "INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, encounter_at, facility_id) VALUES (?, ?, ?, 'OP', datetime('now', 'localtime'), ?)", (here_no, pid, doc, two_sites), save=True)
+    first_no = in_db(app, "SELECT encounter_no FROM encounters WHERE id = ?", (eid,))[0][0]
+    lists = "/encounters/"
+    both = client.get(lists).get_data(as_text=True)
+    assert here_no in both and first_no not in both
+    work_at(client, 1)
+    both = client.get(lists).get_data(as_text=True)
+    assert first_no in both and here_no not in both
+    work_at(client, two_sites)
     # rule 13: the safety checks see the other facility's records, and say where
     with app.test_request_context():
         from flask import g
@@ -26327,6 +26340,9 @@ def test_facilities_jobs_and_downtime(client, app, two_sites, tmp_path):
             jobs.run_job(get_db(), key, "test")
         runs = [tuple(x) for x in get_db().execute("SELECT job_key, ok, message FROM job_runs")]
         assert len(runs) >= 2 and all(ok for _k, ok, _m in runs), runs
+        db = get_db()  # the ledger sweep looked at the other facility's bill too
+        bill = db.execute("SELECT id FROM bills WHERE facility_id = ?", (two_sites,)).fetchone()[0]
+        assert db.execute("SELECT (SELECT COUNT(*) FROM gl_doc_state WHERE source = 'bill' AND source_id = ?) + (SELECT COUNT(*) FROM gl_exceptions WHERE source = 'bill' AND source_id = ?)", (bill, bill)).fetchone()[0] > 0
 
 
 def test_facilities_public_pages(client, app, two_sites):
@@ -26384,6 +26400,12 @@ def test_facilities_backup_and_restore(client, app, two_sites, empty_pg, tmp_pat
     file = tmp_path / "group.sqlite"
     with app.app_context():
         counts = data.export(app.config["DATABASE_URL"], str(file))
+        from hms import dr  # the recovery bundle is the same file, and the standby accepts it
+        folder, _manifest = dr.make_bundle(str(tmp_path / "bundles"), include_key=True)
+        again = dbapi.open_file(os.path.join(folder, "data", "hms.sqlite"))
+        assert again.execute("SELECT COUNT(*) FROM encounters WHERE facility_id = ?", (two_sites,)).fetchone()[0] == want["encounters"][0]
+        again.close()
+        assert dr.verify_bundle(folder)["ok"]
     db = dbapi.open_file(file)
     try:
         for t, (n, _print) in want.items():
