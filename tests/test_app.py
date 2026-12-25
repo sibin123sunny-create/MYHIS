@@ -26047,6 +26047,23 @@ def fill_facility(fid, patient=1):
     return made, left
 
 
+def drop_dangling(fid):
+    """Without the made-up rows that refer to nothing (a parent table that is empty): a backup refuses those."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db, again = pg_suite._admin(), True
+    links = [(n, *re.match(r'FOREIGN KEY \((\w+)\) REFERENCES "(\w+)" \((\w+)\)', d).groups()) for n, t in pg.load()["tables"].items() if owned(n)
+             for d in t["constraints"].values() if re.match(r"FOREIGN KEY \(\w+\)", d)]
+    while again:
+        again = False
+        for table, col, parent, key in links:
+            with db.transaction():
+                db.execute("SET LOCAL session_replication_role = replica")
+                again |= db.execute(f"""DELETE FROM public."{table}" x WHERE facility_id = %s AND {col} IS NOT NULL
+                                        AND NOT EXISTS (SELECT 1 FROM public."{parent}" p WHERE p.{key} = x.{col})""", (fid,)).rowcount > 0
+
+
 def rows_of(fid):
     """A fingerprint of everything facility `fid` owns."""
     import pg_suite
@@ -26352,3 +26369,39 @@ def test_facilities_public_pages(client, app, two_sites):
                  headers={"X-Device-Key": "monitor-key-0123456789abcdef"}, as_script=False)
     assert r.status_code == 201, r.get_data(as_text=True)
     assert marks("SELECT facility_id FROM icu_device_readings WHERE id = ?", r.get_json()["id"]) == [(two_sites,)]
+
+
+def test_facilities_backup_and_restore(client, app, two_sites, empty_pg, tmp_path):
+    """E2 rule 6: a backup holds every facility, also a closed one, and goes back into an empty database. The worst failure would be a
+    backup that leaves out a site and reports success."""
+    from hms import dbapi
+    from hms.pg import data
+    made, left = fill_facility(two_sites)
+    assert not left
+    drop_dangling(two_sites)
+    in_db(app, "UPDATE facilities SET active = 0 WHERE id = ?", (two_sites,), save=True)
+    want = rows_of(two_sites)
+    file = tmp_path / "group.sqlite"
+    with app.app_context():
+        counts = data.export(app.config["DATABASE_URL"], str(file))
+    db = dbapi.open_file(file)
+    try:
+        for t, (n, _print) in want.items():
+            assert db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE facility_id = ?', (two_sites,)).fetchone()[0] == n, t
+        assert db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] == 2 and sum(n for n, _p in want.values()) > 150
+        assert len(dbapi.triggers(db)) == 4
+        with pytest.raises(dbapi.IntegrityError):  # still unique inside one facility
+            db.execute("INSERT INTO clinics (name, facility_id) SELECT name, facility_id FROM clinics LIMIT 1")
+    finally:
+        db.close()
+    import psycopg
+    from hms.security import chain_key
+    with app.app_context():
+        found, _report = data.run(str(file), empty_pg, chain_key())  # restore into an empty PostgreSQL database
+    assert found == []
+    with psycopg.connect(empty_pg, autocommit=True) as back:
+        back.execute("SELECT set_config('hms.facilities', %s, false)", ("{1,%d}" % two_sites,))
+        assert back.execute("SELECT COUNT(*) FROM encounters WHERE facility_id = %s", (two_sites,)).fetchone()[0] == want["encounters"][0]
+        assert back.execute("SELECT COUNT(*) FROM diag_settings").fetchone()[0] == sum(rows_of(f)["diag_settings"][0] for f in (1, two_sites))
+    with pytest.raises(RuntimeError, match="several facilities"):  # never opened as the HIS's own SQLite database
+        create_app({"DATABASE": str(file), "DATABASE_URL": "", "SECRET_KEY": "x" * 32})

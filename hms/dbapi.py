@@ -249,6 +249,27 @@ def check_references(db, on):
     db.execute(f"PRAGMA foreign_keys = {'ON' if on else 'OFF'}")
 
 
+def keys_per_facility(db):
+    """A backup file of several facilities (E2 rule 6): what is unique per facility there (`facility_map.PER_FACILITY`) must be so in the
+    file too, or a second hospital's settings, stations and privileges would not fit. For an empty file, outside a transaction."""
+    from .facility_map import PER_FACILITY
+    for table, key in PER_FACILITY.items():
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[0]
+        extra = [r[0] for r in db.execute("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL", (table,))]
+        whole = re.compile(rf",?\s*(UNIQUE|PRIMARY KEY)\s*\({re.escape(key).replace(', ', r',\s*').replace(chr(92) + ' ', r'\s*')}\)")
+        kind, new = "UNIQUE", whole.sub("", sql)
+        if new == sql:
+            new = re.sub(rf"(\n\s*{key}\s[^\n]*?)\s(UNIQUE|PRIMARY KEY)\b", r"\1", sql, count=1)
+        if new == sql:
+            raise RuntimeError(f"{table}: the rule for ({key}) wasn't found")
+        if "PRIMARY KEY" not in new:
+            kind = "PRIMARY KEY"
+        db.execute(f"DROP TABLE {table}")
+        db.execute(f"{new[:new.rindex(')')]}\n, {kind} (facility_id, {key}))")
+        for x in extra:
+            db.execute(x)
+
+
 def one_file(db):
     """A SQLite file without companions (-wal, -shm): it can be copied and moved."""
     db.execute("PRAGMA journal_mode = DELETE")

@@ -196,6 +196,8 @@ def export(url, target_file):
             whole_group(src)  # every facility, also closed ones: without this the backup would be empty and look complete (E2-1 rule 6)
             raw = src.raw
             raw.execute("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            if raw.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] > 1:
+                dbapi.keys_per_facility(dst)
             unknown = set(_present(raw)[0]) - set(schema)
             if unknown:
                 raise RuntimeError(f"Tables this version of the HIS doesn't know would be missing in the backup: {', '.join(sorted(unknown))}")

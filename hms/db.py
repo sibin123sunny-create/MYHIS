@@ -736,6 +736,9 @@ def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
+    if db.engine == "sqlite" and dbapi.table_exists(db, "facilities") and db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] > 1:
+        raise RuntimeError("This file is a backup of several facilities: it can't be used as the HIS's own database. "
+                           "Put it into an empty PostgreSQL database with `flask --app hms pg-copy` (README, Restore).")
     pg = db.engine == "postgresql"  # upgrades of old SQLite files are skipped there; the starter data is the same
     if not pg:
         db.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers no longer block the writer
