@@ -7,8 +7,11 @@ Blueprints:
   message log and transport dispatch (`MockTransport` for local simulation/tests, `HttpTransport` when CHI
   onboarding credentials and URL are configured).
 """
+import errno
 import http.client
 import json
+import socket
+import ssl
 import urllib.error
 import urllib.request
 from datetime import datetime
@@ -232,10 +235,11 @@ class HttpTransport:
         url = (st.get("endpoint_url") or "").strip()
         if not url:
             return {"ok": False, "http_status": None, "outcome_code": "error",
-                    "outcome_text": "NPHIES endpoint URL is not configured (Master → NPHIES).", "response": None}
+                    "outcome_text": "NPHIES endpoint URL is not configured (Master → NPHIES).", "response": None, "fate": "not_sent"}
         why = endpoint_problem(url)
         if why:
-            return {"ok": False, "http_status": None, "outcome_code": "error", "outcome_text": why, "response": None}
+            return {"ok": False, "http_status": None, "outcome_code": "error", "outcome_text": why, "response": None,
+                    "fate": "not_sent"}
         timeout = int(st.get("timeout_sec") or 20)
         body = json.dumps(bundle).encode("utf-8")
         req = urllib.request.Request(
@@ -261,7 +265,45 @@ class HttpTransport:
                     "outcome_text": (parsed.get("disposition") or f"HTTP {e.code}")[:300], "response": data}
         except (urllib.error.URLError, http.client.HTTPException, ValueError, OSError) as e:
             return {"ok": False, "http_status": None, "outcome_code": "error",
-                    "outcome_text": f"Connection error: {str(e)[:250]}", "response": None}
+                    "outcome_text": f"Connection error: {str(e)[:250]}", "response": None,
+                    "fate": "not_sent" if _never_connected(e) else "no_answer"}
+
+
+def _never_connected(e):
+    """Certain that nothing left this server: no address, refused, no route or a certificate that isn't valid. A time-out isn't:
+    the payer may have the message."""
+    why = getattr(e, "reason", e)
+    return isinstance(why, (socket.gaierror, ConnectionRefusedError, ssl.SSLCertVerificationError)) or (
+        isinstance(why, OSError) and why.errno in (errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN))
+
+
+# What the payer's decision on each kind of message looks like. Anything else is not a decision and changes no record.
+DECISIONS = {"Eligibility": ("CoverageEligibilityResponse",), "Preauth": ("ClaimResponse",), "Claim": ("ClaimResponse",),
+             "Poll": ("ClaimResponse",), "Reconciliation": ("PaymentReconciliation", "ClaimResponse")}
+FATES = ("not_sent", "refused", "no_answer", "nothing_new")  # kept in nphies_messages.outcome_code
+
+
+def fate_of(msg_type, res):
+    """None when the payer answered, else what happened to the message: `not_sent` (it never arrived), `refused` (NPHIES didn't accept
+    it, the payer never saw it), `no_answer` (the payer may have it), `nothing_new` (asked, but the payer hasn't decided)."""
+    if res.get("fate"):
+        return res["fate"]
+    resp, code = res.get("response"), res.get("http_status") or 0
+    parsed = parse_response(resp) if isinstance(resp, dict) else {}
+    if parsed.get("resource_type") in DECISIONS.get(msg_type, ()):
+        return None
+    if code == 429:
+        return "not_sent"
+    if code == 408 or code >= 500:
+        return "no_answer"
+    if parsed.get("outcome") == "error" or 400 <= code < 500:
+        return "refused"
+    if isinstance(resp, dict) and resp.get("resourceType") in ("Bundle", "OperationOutcome"):
+        if msg_type == "Communication":
+            return None
+        if msg_type in ("Poll", "Reconciliation"):
+            return "nothing_new"
+    return "no_answer"
 
 
 def get_transport(st, override=None):
@@ -302,7 +344,7 @@ def _give_up_after(st):
 
 def being_sent(db, m, st=None):
     """The message left less than a minute after the time limit ago: its answer may still come."""
-    if m["status"] != "Sent" or not m["sent_at"]:
+    if m["status"] != "Sent" or not m["sent_at"] or m["outcome_code"]:  # with an outcome the call is over
         return False
     age = (datetime.now() - datetime.fromisoformat(m["sent_at"])).total_seconds()
     return age < _give_up_after(st or settings(db))
@@ -343,7 +385,14 @@ def send_message(db, mid, transport=None):
     db.commit()
     dbapi.outside_call(db)
     res = tr.send(bundle, st)
-    new_status = "Acknowledged" if res["ok"] else "Error"
+    fate = fate_of(m["msg_type"], res)
+    if fate == "no_answer" and m["msg_type"] != "Eligibility":  # asking twice about the cover does no harm, a second claim does
+        new_status = "Sent"
+    elif fate in (None, "nothing_new"):
+        new_status = "Acknowledged" if res["ok"] or fate else "Error"
+    else:
+        new_status = "Error"
+    res["fate"] = fate
     resp_txt = json.dumps(res["response"], indent=2) if res.get("response") is not None else None
     for attempt in (1, 2, 3):  # the answer is worth waiting for: only storing it is repeated, never the call
         try:
@@ -351,9 +400,9 @@ def send_message(db, mid, transport=None):
             db.execute(
                 """UPDATE nphies_messages
                    SET status = ?, http_status = ?, outcome_code = ?, outcome_text = ?, response_json = ? WHERE id = ?""",
-                (new_status, res.get("http_status"), res.get("outcome_code"), (res.get("outcome_text") or "")[:300] or None,
+                (new_status, res.get("http_status"), fate or res.get("outcome_code"), (res.get("outcome_text") or "")[:300] or None,
                  resp_txt, mid))
-            audit("nphies_send", "nphies_message", mid, f"{new_status} ({res.get('http_status') or '-'})")
+            audit("nphies_send", "nphies_message", mid, f"{fate or new_status} ({res.get('http_status') or '-'})")
             db.commit()  # by itself: a rule that refuses the next step must not take the answer with it
             db.begin_write()
             break
@@ -362,6 +411,21 @@ def send_message(db, mid, transport=None):
             if attempt == 3 or not dbapi.is_busy(e):
                 raise
     return new_status, res
+
+
+def _need_decision(res, number, mid, back=None):
+    """Go on only with the payer's decision. The message and what happened to it are saved; the record stays as it is."""
+    page = url_for("nphies_msg.view", mid=mid) if request else None
+    if res["fate"] == "not_sent":
+        raise RuleError(f"The message for {number} did not reach NPHIES. Nothing was changed; try again later.", back=page)
+    if res["fate"] == "refused":
+        raise RuleError(f"NPHIES did not accept the message for {number}, so the payer has not seen it. Nothing was changed; correct it "
+                        "and send it again.", back=page)
+    if res["fate"] == "no_answer":
+        raise RuleError(f"NPHIES gave no usable answer for {number}: the payer may have received it. Nothing was changed; send this "
+                        "message again.", back=page)
+    if res["fate"] == "nothing_new":
+        raise RuleError(f"The payer has not answered {number} yet. Nothing was changed; ask again later.", back=back or page)
 
 
 def _changed_meanwhile(db, entity, rid, number, mid):
@@ -765,7 +829,7 @@ def check_eligibility(db, pid, ins_id, eid=None, purpose="benefits", transport=N
 
 
 def _apply_eligibility(db, elgid, new_msg_st, res):
-    parsed = parse_response(res.get("response")) if res.get("response") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
+    parsed = parse_response(res["response"]) if res.get("response") and not res.get("fate") else {"outcome": "error", "disposition": res.get("outcome_text") or "Error"}
     if new_msg_st != "Acknowledged" or parsed["outcome"] == "error":
         elg_status, inforce = "Error", None
         summary = (parsed.get("disposition") or res.get("outcome_text") or "Eligibility check failed")[:400]
@@ -856,6 +920,7 @@ def send_preauth(db, paid, transport=None):
         db.commit()
         raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
     _, res = send_message(db, mid, transport=transport)
+    _need_decision(res, pa["preauth_no"], mid, back)
     now = get_preauth(paid)
     if now["status"] != pa["status"]:
         _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
@@ -882,6 +947,7 @@ def poll_preauth(db, paid, transport=None):
     if not ok_val:
         raise RuleError("Poll validation failed: " + issues[0], back=back)
     _, res = send_message(db, mid, transport=transport)
+    _need_decision(res, pa["preauth_no"], mid, back)
     now = get_preauth(paid)
     if now["status"] != pa["status"]:
         _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
@@ -932,7 +998,8 @@ def communicate_preauth(db, paid, message_text, attach_notes=True, attach_result
     if not ok_val:
         db.commit()
         raise RuleError("Communication validation failed: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
-    msg_st, _res = send_message(db, mid, transport=transport)
+    msg_st, res = send_message(db, mid, transport=transport)
+    _need_decision(res, pa["preauth_no"], mid, back)
     if get_preauth(paid)["status"] != pa["status"]:
         _changed_meanwhile(db, "preauth", paid, pa["preauth_no"], mid)
     _apply_communication(db, paid, mid, msg_st)
@@ -962,6 +1029,7 @@ def send_claim(db, cid, transport=None):
         db.commit()
         raise RuleError("CHI validation failed before send: " + issues[0], back=url_for("nphies_msg.view", mid=mid) if request else None)
     msg_st, res = send_message(db, mid, transport=transport)
+    _need_decision(res, c["claim_no"], mid, back)
     if get_claim(cid)["status"] != c["status"]:
         _changed_meanwhile(db, "insurance_claim", cid, c["claim_no"], mid)
     return (mid, *_apply_claim_response(db, cid, mid, msg_st, res))
@@ -1025,6 +1093,7 @@ def sync_claim_remittance(db, cid, transport=None, mode=None):
     if not ok_val:
         raise RuleError("Reconciliation poll validation failed: " + issues[0], back=back)
     msg_st, res = send_message(db, mid, transport=transport)
+    _need_decision(res, c["claim_no"], mid, back)
     now = get_claim(cid)
     if (now["status"], now["total_paid"], now["total_disallowed"]) != (c["status"], c["total_paid"], c["total_disallowed"]):
         _changed_meanwhile(db, "insurance_claim", cid, c["claim_no"], mid)
@@ -1076,9 +1145,9 @@ def _apply_remittance_response(db, c, mid, msg_st, res, mode=None):
                 parsed_lines.append((cb, pamt, damt, det.get("denial_reason") or (disp if damt > 0 else None), det.get("denial_code")))
         else:
             rem_pool = round(float(parsed.get("payment_amount") or 0), 2)
-            # Default MockTransport returns paymentAmount=0 with empty details -> settle full remaining claimed balances
-            settle_full = rem_pool <= 0.005
-            for cb in cbills:
+            # The simulator answers with 0 and no details -> settle the full remaining claimed balances. A real payer's 0 is no payment.
+            settle_full = rem_pool <= 0.005 and (settings(db).get("mode") or "Mock") == "Mock"
+            for cb in cbills if settle_full or rem_pool > 0.005 else ():
                 claim_rem = round(cb["claimed_amount"] - cb["paid_amount"] - cb["disallowed_amount"], 2)
                 if claim_rem <= 0.005:
                     continue
@@ -1134,17 +1203,29 @@ def _apply_remittance_response(db, c, mid, msg_st, res, mode=None):
 
 
 def resend(db, mid, transport=None):
-    """Send a message again from its page. When it had no answer yet, the answer is now applied as if it had come the first time –
+    """Send a message again from its page. When it had no decision yet, the answer is now applied as if it had come the first time –
     if the record still allows it."""
     from .insurance import get_claim, get_preauth
     m = db.execute("SELECT * FROM nphies_messages WHERE id = ?", (mid,)).fetchone()
     if m is None:
         abort(404)
+    undecided = m["status"] == "Sent" or m["outcome_code"] in FATES
+    number = m["message_no"]
+    if undecided and (m["preauth_id"] or m["claim_id"]):
+        col = "preauth_id" if m["preauth_id"] else "claim_id"
+        newer = db.execute(f"""SELECT message_no FROM nphies_messages WHERE {col} = ? AND msg_type = ? AND id > ? AND status IN ('Sent', 'Acknowledged')
+                               ORDER BY id DESC LIMIT 1""", (m[col], m["msg_type"], mid)).fetchone()
+        if newer:
+            raise RuleError(f"{newer['message_no']} was sent after this message and replaces it. Use that one.",
+                            back=url_for("nphies_msg.view", mid=mid) if request else None)
+        number = get_preauth(m["preauth_id"])["preauth_no"] if m["preauth_id"] else get_claim(m["claim_id"])["claim_no"]
     status, res = send_message(db, mid, transport=transport)
-    if m["status"] != "Sent":
+    if m["msg_type"] != "Eligibility":
+        _need_decision(res, number, mid)
+    if not undecided:
         return status, res
     if m["msg_type"] == "Eligibility":
-        e = db.execute("SELECT id FROM insurance_eligibilities WHERE message_id = ? AND status = 'Pending'", (mid,)).fetchone()
+        e = db.execute("SELECT id FROM insurance_eligibilities WHERE message_id = ? AND status IN ('Pending', 'Error')", (mid,)).fetchone()
         if e:
             _apply_eligibility(db, e["id"], status, res)
     elif m["preauth_id"]:

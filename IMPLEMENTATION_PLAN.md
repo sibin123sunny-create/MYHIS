@@ -2961,8 +2961,13 @@ automatic repeats, and a repeated view would send messages or files twice).
   given back can't reach the connection any more. Server-side prepared statements are off.
 - **Gate, audit queue, locks (rules 1–6):** `db.parallel_save`, `Connection.audit_later` / `commit`, `db.lock`, `db.lock_row`, `dbapi.LOCK_ORDER`. No view is marked yet.
   The lock order is checked only in marked views, and only in tests.
-- **Open, seen on the way (not changed):** when NPHIES can't be reached at all, a pre-authorisation becomes *Rejected* and a claim *Denied*, as if the payer had
-  decided. This should become "not sent, try again" before NPHIES goes live.
+- **NPHIES: only a decision changes a record (fixed 25 Dec 2026).** Before, every failed call counted as the payer's answer: not reached → *Rejected* / *Denied*, an
+  empty answer or a gateway's HTML page → *Approved* for the full amount, a poll without news → *Approved*, a payment message without figures → claim paid in
+  full. Now `nphies.fate_of` looks for the resource that holds the decision (`DECISIONS`: ClaimResponse, PaymentReconciliation, CoverageEligibilityResponse).
+  Without it the record stays as it is and `nphies_messages.outcome_code` says why: `not_sent` (no address, refused connection, certificate, 429),
+  `refused` (NPHIES didn't accept the message, the payer never saw it), `no_answer` (time-out, 408, 5xx, unreadable: the message stays *Sent*, the same one is sent
+  again), `nothing_new` (poll without news). A time-out while connecting counts as `no_answer`, the careful choice. An unsent message sent again from its page
+  is applied, unless a newer one replaced it. "Amount 0 = paid in full" holds only for the simulator. Eligibility without an answer is *Error*, not *Ineligible*.
 - Rule 27's run with every route marked belongs to 57d-4b: before the shared areas are locked it can only fail.
 
 #### 57d-4b — The shared areas, then the busiest routes

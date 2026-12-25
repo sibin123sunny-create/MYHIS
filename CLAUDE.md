@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **107**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **108**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -67,7 +67,7 @@ The module list further down is the full target roadmap; this section records wh
   Text searches (57d-3b): only `x LIKE ?` or `x LIKE 'fixed text'`, on text columns; build the pattern in Python (no `||`, `ESCAPE`,
   `COLLATE`).
 - Many users at once (57d-4a): never call another system (NPHIES, ZATCA, a network address) while a save is open: commit, `dbapi.outside_call(db)`, call, store the
-  answer, read the record again before changing it (`nphies.send_message` commits). `db.lock(kind, key)` / `db.lock_row(table, id)` before reading what you
+  answer, read the record again before changing it (`nphies.send_message` commits). A payer's record changes only when the answer holds the decision (`nphies.fate_of`); a failed, empty or unreadable answer never approves, rejects, denies or pays. `db.lock(kind, key)` / `db.lock_row(table, id)` before reading what you
   change, in `dbapi.LOCK_ORDER`. `@parallel_save` (`hms/db.py`) only after its shared things are locked and a parallel test exists (57d-4b). On PostgreSQL audit
   rows are written by `commit()`: don't look for them before it. A busy database answers 503 (`errors.py`).
 - PostgreSQL schema (57d-2): `hms/pg/` (`schema.json` is generated, never edit it). **After any schema change run
@@ -155,7 +155,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 533 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 538 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far

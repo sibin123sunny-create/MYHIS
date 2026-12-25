@@ -4144,5 +4144,15 @@ Don't start these until the user says so.
   - `test_57d4a_busy_is_explained`: a pooled connection keeps the `lock_timeout` it was opened with (10 s) although the test sets 1 s, and the
     failed test kept its lock, so the next two tests met `Busy` → the pool is emptied before and after, the holder closed in `finally`.
 - **Errors met:** only in test data (a pre-authorisation without a coded order fails the CHI check before it is sent).
-- **Open:** an unreachable NPHIES marks a pre-authorisation *Rejected* / a claim *Denied* (as before): change before go-live.
+- **Open:** nothing (the unreachable NPHIES is fixed, section 108).
+- **Next:** 57d-4b.
+
+## 108 · NPHIES: only a decision changes a record – 25 Dec 2026 (Claude Code)
+
+- **Asked:** "Do 1 to 6 automatically" (NPHIES fix → 57d-4b → 57d-4c → 57d-5 → 57d-6 → multiple facilities). This is step 1, branch `fix/nphies-not-sent`.
+- **Found while fixing:** besides the known *Rejected* / *Denied* when not reached, an empty answer, a gateway's HTML page or a poll without news **approved** the
+  pre-authorisation, and a payment message without figures settled the claim in full. Only reachable once NPHIES is live (today: simulator).
+- **Changed:** `hms/nphies.py` (`fate_of`, `DECISIONS`, `FATES`, `_never_connected`, `_need_decision`, `resend`), `hms/nphies_fhir.py` (an OperationOutcome that only
+  informs is no error), `insurance/nphies_view.html`, `ar.json` (8 texts). Rules: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4* → *NPHIES: only a decision …*.
+- **Tests:** 5 new through the real HTTP transport (`nph_http`), 538 in all.
 - **Next:** 57d-4b.

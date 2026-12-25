@@ -508,7 +508,8 @@ def parse_response(resp):
     if resp.get("resourceType") == "OperationOutcome":
         errs = [i.get("diagnostics") or (i.get("details") or {}).get("text") or i.get("code")
                 for i in resp.get("issue", [])]
-        return {"resource_type": "OperationOutcome", "outcome": "error",
+        informed = resp.get("issue") and all(i.get("severity") in ("information", "success") for i in resp["issue"])
+        return {"resource_type": "OperationOutcome", "outcome": "complete" if informed else "error",
                 "disposition": "; ".join(e for e in errs if e) or "Rejected", "errors": errs}
     entries = [e.get("resource") for e in resp.get("entry", []) if isinstance(e, dict) and isinstance(e.get("resource"), dict)]
     oo = next((r for r in entries if r.get("resourceType") == "OperationOutcome"), None)

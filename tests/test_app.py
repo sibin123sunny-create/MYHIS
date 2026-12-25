@@ -25194,3 +25194,161 @@ def test_pg_57d4a_pool(pg_server, monkeypatch):
     assert [r.closed for r in raws] == [False, True] and len(pool._idle) == 1
     pool.close_all()
     assert raws[0].closed
+
+# ---------------------------------------------------------------- NPHIES: only a decision changes a record
+
+def nph_http(monkeypatch, answer):
+    """The real HTTP transport with a made-up network: `answer` is an exception, or (HTTP status, body)."""
+    import io
+    import urllib.error
+    import urllib.request
+    from hms import nphies
+
+    class Answer(io.BytesIO):
+        status = 200
+
+    def urlopen(req, timeout=None):
+        if isinstance(answer, BaseException):
+            raise answer
+        code, body = answer
+        body = (body if isinstance(body, str) else json.dumps(body)).encode()
+        if code >= 300:
+            raise urllib.error.HTTPError(req.full_url, code, "x", {}, io.BytesIO(body))
+        return Answer(body)
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(nphies, "get_transport", lambda st, override=None: override or nphies.HttpTransport())
+    usual = nphies.settings
+    monkeypatch.setattr(nphies, "settings", lambda db: {**dict(usual(db)), "endpoint_url": "https://nphies.example/fhir", "mode": "Sandbox"})
+
+
+def nph_bundle(*resources):
+    return {"resourceType": "Bundle", "type": "message", "entry": [{"resource": r} for r in resources]}
+
+
+def nph_state(app, paid):
+    with app.app_context():
+        db = get_db()
+        pa = db.execute("SELECT status, submitted_at, decision_at, approved_amount FROM insurance_preauths WHERE id = ?", (paid,)).fetchone()
+        m = db.execute("SELECT * FROM nphies_messages WHERE preauth_id = ? ORDER BY id DESC LIMIT 1", (paid,)).fetchone()
+        return tuple(pa), dict(m)
+
+
+def test_nphies_only_a_decision_changes_a_preauth(client, app, monkeypatch):
+    """Not reached, refused, unreadable or empty answers leave the pre-authorisation as it was; before, they made it Rejected or even Approved."""
+    import socket
+    import ssl
+    import urllib.error
+    login(client)
+    paid = nph_draft_preauth(client, app)
+    t = token(client, f"/insurance/preauth/{paid}")
+    send = lambda: client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    refusal = {"resourceType": "OperationOutcome", "issue": [{"severity": "error", "code": "invalid", "diagnostics": "Bad code"}]}
+    for answer, fate, words in (
+            (urllib.error.URLError(socket.gaierror(11001, "no such host")), "not_sent", "did not reach NPHIES"),
+            (urllib.error.URLError(ConnectionRefusedError(10061, "refused")), "not_sent", "did not reach NPHIES"),
+            (urllib.error.URLError(ssl.SSLCertVerificationError(1, "expired")), "not_sent", "did not reach NPHIES"),
+            ((429, ""), "not_sent", "did not reach NPHIES"),
+            ((401, "<html>no</html>"), "refused", "did not accept the message"),
+            ((400, refusal), "refused", "did not accept the message"),
+            ((200, nph_bundle(refusal)), "refused", "did not accept the message")):
+        nph_http(monkeypatch, answer)
+        page = send()
+        state, m = nph_state(app, paid)
+        assert words in page and state == ("Draft", None, None, None), (answer, state)
+        assert (m["status"], m["outcome_code"]) == ("Error", fate), answer
+    for answer in (TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out")), ConnectionResetError(10054, "reset"),
+                   (502, "<html>Bad gateway</html>"), (503, refusal), (200, ""), (200, "<html>login</html>"), (200, nph_bundle())):
+        nph_http(monkeypatch, answer)
+        page = send()
+        state, m = nph_state(app, paid)
+        assert "gave no usable answer" in page and state == ("Draft", None, None, None), (answer, state)
+        assert (m["status"], m["outcome_code"]) == ("Sent", "no_answer"), answer
+        assert "has no answer yet" in send()                                      # the payer may have it: no second message
+        with app.app_context():
+            db = get_db()
+            db.execute("DELETE FROM nphies_messages WHERE id = ?", (m["id"],))
+            db.commit()
+
+
+def test_nphies_message_sent_again_is_applied(client, app, monkeypatch):
+    """A message that didn't arrive can be sent again from its page at once, and the decision then counts; not when a newer one replaced it."""
+    import socket
+    import urllib.error
+    login(client)
+    paid = nph_draft_preauth(client, app)
+    t = token(client, f"/insurance/preauth/{paid}")
+    approve = nph_bundle({"resourceType": "ClaimResponse", "outcome": "complete", "disposition": "Approved", "preAuthRef": "REF-1",
+                          "total": [{"category": {"coding": [{"code": "benefit"}]}, "amount": {"value": 150}}]})
+    ids = []
+    for answer in (urllib.error.URLError(socket.gaierror(1, "x")), TimeoutError("x")):
+        nph_http(monkeypatch, answer)
+        client.post(f"/insurance/nphies/preauth/{paid}/send", data={"_csrf": t})
+        ids.append(nph_state(app, paid)[1]["id"])
+    nph_http(monkeypatch, (200, approve))
+    again = lambda mid: client.post(f"/insurance/nphies/{mid}/send", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    assert "replaces it" in again(ids[0]) and nph_state(app, paid)[0][0] == "Draft"
+    again(ids[1])
+    state, m = nph_state(app, paid)
+    assert state[0] == "Approved" and state[3] == 150 and m["id"] == ids[1] and m["status"] == "Acknowledged"
+
+
+def test_nphies_poll_without_a_decision(client, app, monkeypatch):
+    """The payer hasn't decided: the pre-authorisation stays Submitted (it became Approved). A real refusal still rejects it."""
+    login(client)
+    paid = nph_draft_preauth(client, app)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE insurance_preauths SET status = 'Submitted' WHERE id = ?", (paid,))
+        db.commit()
+    t = token(client, f"/insurance/preauth/{paid}")
+    poll = lambda: client.post(f"/insurance/nphies/preauth/{paid}/poll", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    nph_http(monkeypatch, (200, nph_bundle({"resourceType": "MessageHeader"})))
+    assert "has not answered" in poll() and nph_state(app, paid)[0][0] == "Submitted"
+    nph_http(monkeypatch, (200, nph_bundle({"resourceType": "ClaimResponse", "outcome": "error", "disposition": "Not covered"})))
+    poll()
+    assert nph_state(app, paid)[0][0] == "Rejected"
+
+
+def test_nphies_claim_is_not_denied_or_paid_without_a_decision(client, app, monkeypatch):
+    """A claim that didn't arrive stays Draft; a payment message without an amount pays nothing outside the simulator."""
+    import socket
+    import urllib.error
+    login(client)
+    pid, pol, enc, _ = nph51_prepare_visit(client, app)
+    with app.app_context():
+        bill = get_db().execute("SELECT id FROM bills WHERE encounter_id = ?", (enc["id"],)).fetchone()[0]
+    client.post(f"/insurance/claims/new?pid={pid}", data={"_csrf": token(client, f"/insurance/claims/new?pid={pid}"), "insurance_id": pol,
+                                                          "bill_id": str(bill), f"claimed_{bill}": "300", "action": "draft"})
+    look = lambda: tuple(get_db().execute("SELECT id, status, total_paid, total_disallowed FROM insurance_claims ORDER BY id DESC LIMIT 1").fetchone())
+    with app.app_context():
+        cid = look()[0]
+    t = token(client, f"/insurance/claims/{cid}")
+    go = lambda what: client.post(f"/insurance/nphies/claim/{cid}/{what}", data={"_csrf": t}, follow_redirects=True).get_data(as_text=True)
+    nph_http(monkeypatch, urllib.error.URLError(socket.gaierror(1, "x")))
+    assert "did not reach NPHIES" in go("send")
+    with app.app_context():
+        assert look() == (cid, "Draft", 0, 0)
+    nph_http(monkeypatch, (200, nph_bundle({"resourceType": "ClaimResponse", "outcome": "queued", "disposition": "Received"})))
+    assert "Submitted" in go("send")
+    for answer, words in ((nph_bundle(), "has not answered"),
+                          (nph_bundle({"resourceType": "PaymentReconciliation", "outcome": "complete", "paymentAmount": {"value": 0}}), "No payable")):
+        nph_http(monkeypatch, (200, answer))
+        assert words in go("sync")
+        with app.app_context():
+            assert look() == (cid, "Submitted", 0, 0)
+            assert get_db().execute("SELECT paid FROM bills WHERE id = ?", (bill,)).fetchone()[0] == 0
+
+
+def test_nphies_eligibility_without_an_answer_is_not_ineligible(client, app, monkeypatch):
+    """An empty answer said "Ineligible", which makes the visit self pay."""
+    from hms.nphies import check_eligibility
+    login(client)
+    pid, pol, _enc, _ = nph51_prepare_visit(client, app)
+    for answer in ((200, nph_bundle()), TimeoutError("x")):
+        nph_http(monkeypatch, answer)
+        with app.test_request_context():
+            from flask import g
+            db = get_db()
+            g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
+            assert check_eligibility(db, pid, pol)[1] == "Error"
+            db.commit()
