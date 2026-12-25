@@ -66,6 +66,7 @@ LOCK_ORDER = ("patient", "visit", "document", "place", "stock", "series", "einvo
 ROW_LOCKS = {"patients": "patient", "encounters": "visit", "admissions": "visit", "ip_beds": "place", "ip_rooms": "place",
              "number_series": "series"}  # any other table: a document (bill, claim, order, shift …)
 CHECK_LOCK_ORDER = False  # the tests switch it on
+_SERIES_PAIRS = set()     # tests: which number series was taken before which other one
 
 
 class Savepoints:
@@ -95,12 +96,23 @@ class Savepoints:
         self._in_order(ROW_LOCKS.get(table, "document"), (table, rid))
         return self._hold_row(_name(table), rid)
 
+    def series_taken(self, key):
+        """`numbering.take` holds the series' row by its UPDATE; this only tells the order check. Nothing else is locked after a number."""
+        self._in_order("series", key)
+
     def _in_order(self, kind, key):
         table, key = key if isinstance(key, tuple) else ("", key)
         mine = (LOCK_ORDER.index(kind), (table, isinstance(key, str), key))
         if mine in self._held:
             return
-        if CHECK_LOCK_ORDER and self.parallel and self._held and mine < max(self._held):
+        if CHECK_LOCK_ORDER and self.parallel and kind == "series":  # no fixed order among them, but always the same one
+            for place, (_table, _text, earlier) in self._held:
+                if place == mine[0]:
+                    if (key, earlier) in _SERIES_PAIRS:
+                        raise RuntimeError(f"number series {earlier} and {key} are taken in both orders")
+                    _SERIES_PAIRS.add((earlier, key))
+        if CHECK_LOCK_ORDER and self.parallel and self._held and (
+                mine[0] < max(self._held)[0] if kind == "series" else mine < max(self._held)):
             raise RuntimeError(f"lock {kind} {key} taken after {LOCK_ORDER[max(self._held)[0]]}: see LOCK_ORDER")
         self._held += (mine,)
 

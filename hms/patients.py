@@ -9,7 +9,7 @@ from flask import (Blueprint, abort, current_app, flash, g, redirect, render_tem
 
 from . import fields as F
 from .auth import login_required
-from .db import audit, get_db, next_mrn
+from .db import audit, get_db, next_mrn, parallel_save
 from .modules import can, requires
 from .recycle import delete_photo, soft_delete
 
@@ -141,6 +141,14 @@ def id_checks(db, lists, errors, pid=None):
     return warnings
 
 
+def hold_identity(db, lists, phone):
+    """Two desks registering one person: the second waits here and then finds the first one's record (57d-4 rule 6)."""
+    from .identity import normalise
+    keys = {f"{r['doc_type']} {normalise(r['doc_value'])}" for r in lists.get("documents") or () if r.get("doc_type") and r.get("doc_value")}
+    for key in sorted(keys | ({f"phone {phone}"} if phone else set())):
+        db.lock("patient", key)
+
+
 def save_photo(pid):
     upload = request.files.get("photo")
     if not (upload and upload.filename) or not get_cfg()["photo"].visible:
@@ -230,6 +238,7 @@ def _check_eligibility(db, pid):
 
 
 @bp.route("/new", methods=("GET", "POST"))
+@parallel_save
 @requires("patients", "create")
 def create():
     cfg = get_cfg()
@@ -249,6 +258,14 @@ def create():
     if request.method == "POST":
         data, lists, errors = read_form(cfg)
         db = get_db()
+        hold_identity(db, lists, data.get("phone"))
+        if family_of:
+            db.lock_row("patients", family_of)
+        if appt:
+            db.lock_row("appointments", appt["id"])
+            if db.execute("SELECT patient_id FROM appointments WHERE id = ?", (appt["id"],)).fetchone()["patient_id"]:
+                flash("This appointment already has a registered patient.", "error")
+                return redirect(url_for("appointments.view", aid=appt["id"]))
         id_warnings = id_checks(db, lists, errors)
         if not errors and data.get("phone") and not request.form.get("confirm_duplicate"):
             dup = db.execute(

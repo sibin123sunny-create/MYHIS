@@ -6,7 +6,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from . import dbapi
 from .errors import json_endpoint
 from .auth import login_required, safe_path
-from .db import audit, get_db
+from .db import audit, get_db, parallel_save
 from .modules import can, require, requires, status_action
 
 bp = Blueprint("appointments", __name__, url_prefix="/appointments")
@@ -162,6 +162,15 @@ def _save(appt_id=None):
     reason = f.get("reason", "").strip() or None
     errors, matches, patient_id, guest = [], [], None, {}
     db = get_db()
+    referral_id = f.get("referral_id", type=int)  # held before anything is checked (57d-4 rules 5, 16)
+    if referral_id and not appt_id:
+        db.lock_row("appointment_referrals", referral_id)
+    if appt_id:
+        db.lock_row("appointments", appt_id)
+        if db.execute("SELECT status FROM appointments WHERE id = ?", (appt_id,)).fetchone()["status"] in ("Completed", "Checked-in"):
+            return None, ["Only scheduled, cancelled or no-show appointments can be rescheduled."], []
+    if doctor_id and day:
+        db.lock("place", f"doctor {doctor_id} {day}")
     if not appt_id:  # the patient of an existing appointment doesn't change on reschedule
         if f.get("patient_mode") == "new":
             guest, errors = read_guest(f)
@@ -186,7 +195,6 @@ def _save(appt_id=None):
         lp = licence_problem(db, doctor_id, day)
         if lp:
             errors.append(lp)
-    referral_id = f.get("referral_id", type=int)
     if not errors:
         from .frontdesk import booking_problems, pending_leave_warning
         pid_for_rules = patient_id
@@ -230,6 +238,7 @@ def _save(appt_id=None):
 
 
 @bp.route("/new", methods=("GET", "POST"))
+@parallel_save
 @requires("appointments", "create")
 def create():
     form = {
@@ -294,6 +303,7 @@ def check_eligibility(aid):
 
 
 @bp.route("/<int:aid>/reschedule", methods=("GET", "POST"))
+@parallel_save
 @requires("appointments", "edit")
 def reschedule(aid):
     a = get_appt(aid)

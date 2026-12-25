@@ -25000,9 +25000,8 @@ def test_57d4a_lock_helper(app, monkeypatch):
 
 
 def test_57d4a_only_marked_views_share(client, app, monkeypatch):
-    """Rules 1, 2: the marker decides, before the first statement; no view is marked in this part."""
+    """Rules 1, 2: the marker decides, before the first statement."""
     from hms import db as hms_db
-    assert not [n for n, v in app.view_functions.items() if getattr(v, "parallel_save", False)]
     seen = []
     usual = app.view_functions["patients.create"]
 
@@ -25352,3 +25351,163 @@ def test_nphies_eligibility_without_an_answer_is_not_ineligible(client, app, mon
             g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
             assert check_eligibility(db, pid, pol)[1] == "Error"
             db.commit()
+
+
+# ---------------------------------------------------------------- 57d-4b: real screens saving at the same moment (PostgreSQL)
+
+PARALLEL = {"patients.create", "encounters.create", "appointments.create", "appointments.reschedule"}
+
+
+def test_parallel_views_are_the_listed_ones(app):
+    """57d-4 rules 2, 20: marking a view is a decision (its locks, its test here), never a copied decorator."""
+    assert {n for n, v in app.view_functions.items() if getattr(v, "parallel_save", False)} == PARALLEL
+
+
+@pytest.fixture
+def race(app, monkeypatch):
+    """`race("hms.x.y", first, second)`: two users post at once. The first stops when it reaches `hms.x.y` – between its check and its
+    save – until the second is through or has waited a second. Returns both answers. `locks=False`: the same without the locks."""
+    if not os.environ.get("HMS_DATABASE_URL"):
+        pytest.skip("SQLite saves one at a time")
+    import importlib
+    import threading
+    from hms.pg import connection
+    clients = [app.test_client(), app.test_client()]
+    for c in clients:
+        login(c)
+
+    def run(where, first, second, locks=True):
+        module, name = where.rsplit(".", 1)
+        module = importlib.import_module(module)
+        usual, there, through, answers = getattr(module, name), threading.Event(), threading.Event(), [None, None]
+
+        def stop(*a, **k):
+            if threading.current_thread() is threads[0] and not there.is_set():
+                there.set()
+                through.wait(1)
+            return usual(*a, **k)
+
+        def work(i, what):
+            try:
+                answers[i] = what(clients[i])
+            finally:
+                (there if i == 0 else through).set()
+        with monkeypatch.context() as m:
+            m.setattr(module, name, stop)
+            if not locks:
+                m.setattr(connection.Connection, "_hold", lambda self, place, key: None)
+                m.setattr(connection.Connection, "_hold_row", lambda self, table, rid:
+                          self._run(f"SELECT 1 FROM {table} WHERE id = %s", (rid,)).fetchone() is not None)
+            threads = [threading.Thread(target=work, args=(i, w)) for i, w in enumerate((first, second))]
+            threads[0].start()
+            assert there.wait(20)
+            threads[1].start()
+            for th in threads:
+                th.join(40)
+        assert None not in answers
+        with app.app_context():
+            from hms.security import verify
+            assert verify(get_db())["ok"]  # rule 26
+        return answers
+    run.clients = clients
+    return run
+
+
+def in_db(app, sql, params=(), save=False):
+    with app.app_context():
+        db = get_db()
+        cur = db.execute(sql, params)
+        rows = [tuple(r) for r in cur.fetchall()] if not save else cur.lastrowid
+        if save:
+            db.commit()
+        return rows
+
+
+def poster(path, data, form=None):
+    """A user who opened the form earlier and presses Save when called."""
+    def go(c):
+        return c.post(path, data={"_csrf": token(c, form or path), **data})
+    return go
+
+
+def test_parallel_registration_overlaps_and_finds_the_same_person(app, race):
+    """Rules 6, 25: two registrations are open at once; the same person at two desks becomes one record."""
+    import threading
+    from hms import patients
+    both, seen = threading.Barrier(2), []
+    usual = patients.next_mrn
+
+    def together(db):
+        both.wait(10)  # passes only when both saves are open at the same moment
+        seen.append(1)
+        return usual(db)
+    patients.next_mrn = together
+    try:
+        race("hms.patients.hold_identity", poster("/patients/new", {**BASIC, "last_name": "Alone", "phone": "0500000001"}),
+             poster("/patients/new", {**BASIC, "last_name": "Other", "phone": "0500000002"}))
+    finally:
+        patients.next_mrn = usual
+    assert len(seen) == 2 and len(set(in_db(app, "SELECT mrn FROM patients WHERE last_name IN ('Alone', 'Other')"))) == 2
+    for locks, phone, records in ((True, "0500000003", 1), (False, "0500000004", 2)):
+        same = poster("/patients/new", {**BASIC, "last_name": "Twice", "phone": phone})
+        a, b = race("hms.patients.next_mrn", same, same, locks=locks)
+        assert len(in_db(app, "SELECT id FROM patients WHERE phone = ?", (phone,))) == records
+        if locks:
+            assert a.status_code == 302 and "already exists" in b.get_data(as_text=True)
+
+
+def test_parallel_registering_one_booking(app, race):
+    """A booking without registration, registered at two desks: one of them is told so."""
+    for locks, phone in ((True, "0500000011"), (False, "0500000012")):
+        aid = in_db(app, """INSERT INTO appointments (doctor_id, appt_date, appt_time, guest_name, guest_phone, guest_gender)
+                            VALUES (3, ?, ?, 'Guest One', ?, 'Female')""", (TOMORROW, "09:00" if locks else "09:15", phone), save=True)
+        desk = lambda name, tel: poster(f"/patients/new?appt_id={aid}", {**BASIC, "last_name": name, "phone": tel, "appt_id": aid})
+        race("hms.patients.next_mrn", desk("DeskA", phone), desk("DeskB", phone[:-1] + "9"), locks=locks)
+        made = in_db(app, "SELECT COUNT(*) FROM patients WHERE last_name IN ('DeskA', 'DeskB')")[0][0]
+        assert made == (1 if locks else 3)
+
+
+def test_parallel_check_in(app, race):
+    """Rules 14, 16, 17: tokens, one visit per appointment, the open-visit question and a company's credit limit."""
+    walk = lambda pid, did, **x: poster("/encounters/new", {**ENCOUNTER, "patient_id": pid, "doctor_id": did, **x}, f"/encounters/new?patient_id={pid}")
+    tokens = lambda did: sorted(r[0] for r in in_db(app, "SELECT token_no FROM encounters WHERE doctor_id = ?", (did,)))
+    race("hms.encounters.next_encounter_no", walk(1, 2), walk(2, 2))
+    assert tokens(2) == [1, 2]
+    race("hms.encounters.next_encounter_no", walk(1, 3), walk(2, 3), locks=False)
+    assert tokens(3) == [1, 1]                                                     # without the lock both are number 1
+    _a, b = race("hms.encounters.next_encounter_no", walk(3, 2), walk(3, 2))
+    assert "already has an open encounter" in b.get_data(as_text=True)
+    aid = in_db(app, "INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time) VALUES (4, 1, ?, '12:45')", (date.today().isoformat(),), save=True)
+    arrive = poster("/encounters/new", {**ENCOUNTER, "appointment_id": aid}, f"/encounters/new?appointment_id={aid}")
+    _a, b = race("hms.encounters.next_encounter_no", arrive, arrive)
+    assert b.status_code == 302 and f"/appointments/{aid}" in b.headers["Location"]
+    assert in_db(app, "SELECT COUNT(*) FROM encounters WHERE appointment_id = ?", (aid,)) == [(1,)]
+    for locks, code, visits in ((True, "CR1", 1), (False, "CR2", 2)):
+        in_db(app, "UPDATE encounters SET status = 'Closed'", save=True)
+        cid = in_db(app, "INSERT INTO corporate_accounts (code, name, credit_limit) VALUES (?, 'Limited', 10)", (code,), save=True)
+        race("hms.encounters.next_encounter_no", walk(1, 1, payer_type="Corporate", corporate_id=cid),
+             walk(2, 2, payer_type="Corporate", corporate_id=cid), locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM encounters WHERE corporate_id = ?", (cid,)) == [(visits,)]
+
+
+def test_parallel_bookings(app, race):
+    """Rule 16: one slot, one use of a referral, and an appointment that is moved while the patient is checked in."""
+    book = lambda pid, time, did=3, **x: poster("/appointments/new", {"patient_id": pid, "doctor_id": did, "appt_date": TOMORROW, "appt_time": time, **x})
+    a, b = race("hms.frontdesk.pending_leave_warning", book(1, "10:00"), book(2, "10:00"))
+    assert a.status_code == 302 and "no longer available" in b.get_data(as_text=True)
+    for locks, no, booked in ((True, "R-1", 1), (False, "R-2", 2)):
+        rid = in_db(app, """INSERT INTO appointment_referrals (referral_no, patient_id, source, reason, valid_until)
+                            VALUES (?, 1, 'External', 'Heart', '2099-01-01')""", (no,), save=True)
+        t1, t2 = ("11:00", "11:15") if locks else ("12:00", "12:15")
+        race("hms.frontdesk.pending_leave_warning", book(1, t1, referral_id=rid), book(1, t2, referral_id=rid), locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM appointments WHERE referral_id = ?", (rid,)) == [(booked,)]
+    for locks, time, status in ((True, "12:30", "Scheduled"), (False, "12:15", "Scheduled")):
+        aid = in_db(app, "INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time) VALUES (4, 1, ?, ?)",
+                    (date.today().isoformat(), time), save=True)
+        move = poster(f"/appointments/{aid}/reschedule", {"doctor_id": 3, "appt_date": TOMORROW, "appt_time": "14:00" if locks else "14:15"})
+        in_db(app, "UPDATE encounters SET status = 'Closed'", save=True)
+        race("hms.frontdesk.pending_leave_warning", move, poster("/encounters/new", {**ENCOUNTER, "appointment_id": aid}, f"/encounters/new?appointment_id={aid}"),
+             locks=locks)
+        (appt, doctor), visits = in_db(app, "SELECT status, doctor_id FROM appointments WHERE id = ?", (aid,))[0], \
+            in_db(app, "SELECT doctor_id FROM encounters WHERE appointment_id = ?", (aid,))
+        assert (appt == "Checked-in") == bool(visits) and all(v[0] == doctor for v in visits) if locks else (appt, bool(visits)) == ("Scheduled", True)
