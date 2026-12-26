@@ -1,4 +1,6 @@
 import json
+import glob
+import collections
 import os
 import re
 from datetime import date, datetime, timedelta
@@ -53,8 +55,14 @@ class HisClient(FlaskClient):
                     headers.setdefault("X-CSRF-Token", tok)
                 if tabs and as_script != "no-tab":
                     headers.setdefault("X-Tab-Token", tabs[-1])  # this tab's key (static/tab_guard.js)
+                if getattr(self, "facility", None) and "_facility" not in (kwargs.get("data") or {}):
+                    headers.setdefault("X-Facility", self.facility)  # of the page opened last (static/common.js)
                 kwargs["headers"] = headers
-        return super().open(*args, **kwargs)
+        r = super().open(*args, **kwargs)
+        if self.application.config.get("MULTI_FACILITY") and r.mimetype == "text/html":
+            m = re.search(r'name="hms-facility" content="(\d+)"', r.get_data(as_text=True))
+            self.facility = m.group(1) if m else getattr(self, "facility", None)
+        return r
 
 
 @pytest.fixture
@@ -23727,7 +23735,7 @@ def test_dbapi_schema_helpers(app, tmp_path):
         assert dbapi.table_exists(db, "patients") and not dbapi.table_exists(db, "no_such_table")
         assert not dbapi.table_exists(db, "ix_rehab_appointments_room")    # an index isn't a table
         cols = dbapi.columns(db, "rehab_rooms")
-        assert list(cols) == ["id", "name", "discipline", "capacity", "active"] and cols["name"] == "TEXT"
+        assert list(cols) == ["id", "name", "discipline", "capacity", "active", "facility_id"] and cols["name"] == "TEXT"
         assert dbapi.columns(db, "no_such_table") == {} and dbapi.integrity_problem(db) is None
         for bad in ("patients; DROP TABLE users", "Patients", "a b", "", None, "patients\n"):
             with pytest.raises(ValueError):
@@ -24265,6 +24273,12 @@ def test_pg_catalogue_matches_sqlite(app, pg_server):
         key = [r for r in lite.execute(f"PRAGMA table_info({t})") if r[5]]
         if len(key) == 1 and key[0][2] == "INTEGER":  # SQLite keeps no index for these
             lite_uniques[t, (key[0][1],), False] += 1
+    from hms.facility_map import PER_FACILITY
+    for t, names_ in PER_FACILITY.items():  # E2-1 rule 7: there the key also holds the facility
+        old = tuple(names_.split(", "))
+        lite_uniques[t, old, False] -= 1
+        lite_uniques[t, ("facility_id", *old), False] += 1
+    lite_uniques = +lite_uniques
     assert blind == 32 and cols == lite_cols and fks == lite_fks and uniques == lite_uniques
     plain = {r[0] for r in lite.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
     assert plain <= {r[0] for r in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
@@ -24368,7 +24382,7 @@ def test_pg_upgrade_adds_what_is_missing():
         up = lambda schema, steps=(): pg.upgrade(server.db, any_locale=True, schema=schema, steps=steps)
         assert f"table {column}" in up(old, [("0001_first", "SELECT no_such_function()")])  # a new database needs no steps
         done = up(new, [("0001_first", "SELECT no_such_function()"), ("0002_note", "UPDATE users SET full_name = full_name")])
-        assert set(done) == {"step 0002_note", "column patients.updated_at", "check ck_older_version removed",
+        assert set(done) == {"step 0002_note", "column patients.updated_at", "rule ck_older_version removed",
                              f"constraints {column}: {check}", "index ix_patients_mrn_lower"}
         assert up(new, [("0002_note", "SELECT no_such_function()")]) == []
         other = copy.deepcopy(new)
@@ -24418,6 +24432,7 @@ def pg_two(pg_server):
     def another():
         db = connection.connect(pg_check.url())
         db.raw.execute(f"SET search_path = {pg_server.schema}, public")
+        db.see(1, [1])
         made.append(db)
         return db
     yield another
@@ -24692,7 +24707,7 @@ def test_number_series_refuses_unsafe_settings(app, client):
     assert "must contain the year, or" in ns_save(client, "bill", prefix="INV", reset_every="Yearly")
     assert "must contain the year and month" in ns_save(client, "bill", prefix="INV", date_part="YYYY", reset_every="Monthly")
     assert "already used by: Pharmacy invoice" in ns_save(client, "bill", prefix="PHM", date_part="YYYY")
-    assert "up to 6 capital letters" in ns_save(client, "bill", prefix="IN V%")
+    assert "up to 10 capital letters" in ns_save(client, "bill", prefix="IN V%")
     assert "Digits: 3 to 10" in ns_save(client, "bill", prefix="INV", digits="2")
     assert "needs a prefix or a date" in ns_save(client, "mrn", separator="-")
     assert "is already used. Enter a higher number" in ns_save(client, "mrn", next_value="10000002")
@@ -24779,12 +24794,21 @@ def test_pg_two_users_never_get_one_number(pg_two):
 
 # ---------------------------------------------------------------- many users saving at once: the foundation (57d-4a)
 
-def other_user_saves(app):
-    """A second user saves while something else is going on; raises when the system is busy."""
+def second_connection(app):
+    """Another user's own connection, working at facility 1: without a facility PostgreSQL shows no rows and an UPDATE changes nothing (E2)."""
     from hms import dbapi
     db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+    if app.config["DATABASE_URL"]:
+        db.see(1, [1])
+        db.commit()
+    return db
+
+
+def other_user_saves(app):
+    """A second user saves while something else is going on; raises when the system is busy."""
+    db = second_connection(app)
     try:
-        db.execute("UPDATE departments SET code = code WHERE id = 1")
+        assert db.execute("UPDATE departments SET code = code WHERE id = 1").rowcount == 1
         db.commit()
     finally:
         db.rollback()
@@ -24828,7 +24852,7 @@ def test_57d4a_nobody_waits_for_the_payer(client, app, monkeypatch):
 
     def during():
         other_user_saves(app)
-        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        db = second_connection(app)
         seen.append(db.execute("SELECT status FROM nphies_messages ORDER BY id DESC LIMIT 1").fetchone()[0])
         db.close()
     nph_answer(monkeypatch, during)
@@ -24873,12 +24897,11 @@ def test_57d4a_message_without_an_answer_is_never_sent_twice_by_itself(client, a
 
 def test_57d4a_answer_does_not_overwrite_a_change_made_meanwhile(client, app, monkeypatch):
     """Rules 6, 7: a pre-authorisation cancelled while the payer was answering stays cancelled; the answer is kept on the message."""
-    from hms import dbapi
     login(client)
     paid = nph_draft_preauth(client, app)
 
     def cancel():
-        db = dbapi.connect(app.config["DATABASE"], app.config["DATABASE_URL"])
+        db = second_connection(app)
         db.execute("UPDATE insurance_preauths SET status = 'Cancelled' WHERE id = ?", (paid,))
         db.commit()
         db.close()
@@ -25660,14 +25683,18 @@ def test_57d4c_day_lists_use_their_index(app):
     """Rule 21: without these indexes a list of one day read a whole year of visits (7-10 seconds)."""
     if not os.environ.get("HMS_DATABASE_URL"):
         pytest.skip("indexes of the PostgreSQL schema")
+    from hms import dbapi
     from scripts.make_pg_schema import DAYS
     with app.app_context():
         db = get_db()
         db.raw.execute("SET enable_seqscan = off")
         try:
             for table, column in DAYS.items():
-                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")))
-                assert f"ix_{table}_day" in plan, plan
+                asked, order = dbapi.with_day_ranges(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")
+                assert order is not None
+                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(asked)))
+                # the day itself must narrow the index, not only the facility: the filter lets no function of ours near it (E2-1 rule 5)
+                assert f"ix_{table}_when" in plan and re.search(rf"Index Cond: [^:]*{column} >= '2026-12-25'", plan), plan
         finally:
             db.raw.execute("RESET enable_seqscan")
 
@@ -25713,6 +25740,7 @@ def test_pg_copy_is_equal_and_usable(client, app, empty_pg):
     assert report["tables"]["patients"]["rows"] == in_db(app, "SELECT COUNT(*) FROM patients")[0][0]
     assert report["totals"]["Bills (net)"] == in_db(app, "SELECT SUM(net) FROM bills")[0][0]
     db = connection.connect(empty_pg)
+    db.see(1, [1])
     try:
         assert tuple(db.execute("SELECT full_name_ar, notes FROM patients WHERE id = ?", (pid,)).fetchone()) == ("أحمد", "a\tb\\c\nd")
         assert db.execute("INSERT INTO departments (name) VALUES ('Next')").lastrowid > in_db(app, "SELECT MAX(id) FROM departments")[0][0]
@@ -25832,3 +25860,582 @@ def test_pg_live_database_needs_a_conscious_step(monkeypatch):
     both = settings("postgresql://u@main.example,standby.example/hms")
     assert both["target_session_attrs"] == "read-write" and both["sslmode"] == "verify-full"
     assert "target_session_attrs" not in settings("postgresql://u@localhost/hms")
+
+
+# ---------------------------------------------------------------- E2: several facilities
+
+def test_every_table_has_an_owner(app):
+    """E2-1 rule 2: a table is shared by the group on purpose, or carries the facility."""
+    from hms import dbapi
+    from hms.db import get_db
+    from hms.facility_map import PER_FACILITY, WHY, owned
+    with app.app_context():
+        db = get_db()
+        tables = {t for t in dbapi.table_names(db) if not t.startswith("sqlite_")}
+        assert not set(WHY) - tables and not set(PER_FACILITY) - {t for t in tables if owned(t)}
+        assert {t for t in tables if owned(t) != ("facility_id" in dbapi.columns(db, t))} == set()
+        assert db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] == 1
+
+
+def test_day_ranges_give_the_same_rows():
+    """E2-1 rule 5: the added range never changes the answer, and values keep their places."""
+    from hms import dbapi
+    from hms.dbapi import with_day_ranges
+    sql, order = with_day_ranges("SELECT 1 FROM t WHERE a = ? AND date(e.bill_at) BETWEEN ? AND ? AND b = ?")
+    assert sql.count("?") == 6 and order == (0, 1, 2, 1, 2, 3)
+    assert with_day_ranges("SELECT date(at) FROM t WHERE date(born) = ?") == ("SELECT date(at) FROM t WHERE date(born) = ?", None)
+    db = dbapi.open_file(":memory:")
+    db.execute("CREATE TABLE t (at TEXT)")
+    times = ["2026-02-28 23:59:59", "2026-03-01", "2026-03-01 00:00:00", "2026-03-01T12:30", "2026-03-02 00:00:00", "", "x", None, "2026-12-31 08:00"]
+    db.executemany("INSERT INTO t VALUES (?)", [(x,) for x in times])
+    asked = [("= ?", 1), (">= ?", 1), ("<= ?", 1), ("< ?", 1), ("> ?", 1), ("BETWEEN ? AND ?", 2), ("= date('now', 'localtime')", 0),
+             ("BETWEEN date('now', 'localtime', '-9999 days') AND ?", 1)]
+    for op, n in asked:
+        for day in ("2026-03-01", "2026-02-28", "2026-12-31", "", None):
+            args = [day, "2026-03-02"][:n]
+            q = f"SELECT rowid FROM t WHERE date(at) {op} ORDER BY rowid"
+            ranged, order = with_day_ranges(q)
+            assert ranged != q
+            assert db.execute(ranged, [args[i] for i in order]).fetchall() == db.execute(q, args).fetchall(), (op, day)
+
+
+def test_pg_facility_filter(client, app, pg_two, empty_pg, tmp_path):
+    """E2-1 rules 3, 4, 6, 7: own rows only, nothing written elsewhere, blind without a facility; whole-group work leaves nobody out."""
+    from hms import dbapi
+    from hms.pg import data
+    a, b, group = pg_two(), pg_two(), pg_two()
+    if not a.execute("SELECT 1 FROM facilities").fetchone():
+        gid = a.execute("INSERT INTO org_groups (name) VALUES ('G')").lastrowid
+        eid = a.execute("INSERT INTO legal_entities (group_id, name) VALUES (?, 'E')", (gid,)).lastrowid
+        a.executemany("INSERT INTO facilities (id, legal_entity_id, code, name) VALUES (?, ?, ?, ?)", [(1, eid, "H1", "One"), (2, eid, "H2", "Two")])
+        a.commit()
+    b.see(2, [2])
+    group.see(None, [1, 2])
+    ids = {}
+    for db, who in ((a, "A"), (b, "B")):
+        ids[who] = db.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Main', ?, 'Main')", (f"S{who}",)).lastrowid
+        db.execute("INSERT INTO bb_settings (id) VALUES (1) ON CONFLICT(id) DO NOTHING")  # one row each
+        db.commit()
+    codes = lambda db: sorted(r[0] for r in db.execute("SELECT code FROM inv_stores"))
+    assert (codes(a), codes(b), codes(group)) == (["SA"], ["SB"], ["SA", "SB"])
+    assert a.execute("SELECT 1 FROM inv_stores WHERE id = ?", (ids["B"],)).fetchone() is None
+    assert a.execute("UPDATE inv_stores SET code = 'X' WHERE id = ?", (ids["B"],)).rowcount == 0
+    assert a.execute("DELETE FROM inv_stores WHERE id = ?", (ids["B"],)).rowcount == 0
+    a.commit()
+    for sql in ("INSERT INTO inv_stores (name, code, store_type, facility_id) VALUES ('Y', 'Y', 'Main', 2)", "UPDATE inv_stores SET facility_id = 2"):
+        with pytest.raises(dbapi.Error, match="row-level security"):
+            a.execute(sql)
+        a.rollback()
+    with pytest.raises(dbapi.IntegrityError):  # the same name twice in one facility
+        a.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Main', 'SC', 'Main')")
+    a.rollback()
+    with pytest.raises(dbapi.Error):  # whose row? never guessed
+        group.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Z', 'Z', 'Main')")
+    group.rollback()
+    a.see(None, [])
+    assert codes(a) == []
+    with pytest.raises(dbapi.Error):
+        a.execute("INSERT INTO inv_stores (name, code, store_type) VALUES ('Z', 'Z', 'Main')")
+    a.rollback()
+    # a copy with two facilities, one of them closed: the backup holds both
+    login(client)
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO facilities (id, legal_entity_id, code, name, active) VALUES (2, 1, 'H2', 'Closed clinic', 0)")
+        db.execute("INSERT INTO inv_stores (name, code, store_type, facility_id) VALUES ('Second', 'SB', 'Main', 2)")
+        db.commit()
+    copy_to(app, empty_pg)
+    with app.app_context():
+        counts = data.export(empty_pg, str(tmp_path / "two.sqlite"))
+    file = dbapi.open_file(tmp_path / "two.sqlite")
+    assert file.execute("SELECT facility_id FROM inv_stores WHERE code = 'SB'").fetchall() == [(2,)] and counts["facilities"] == 2
+    file.close()
+
+
+def test_facilities_page_with_one_facility(client, app):
+    """E2-1 rule 1, E2-2: nothing looks different with one facility; SQLite refuses a second one with the reason."""
+    login(client)
+    page = client.get("/admin/facilities/").get_data(as_text=True)
+    assert "Several facilities need PostgreSQL" in page or "HMS_MULTI_FACILITY" in page
+    assert client.get("/admin/facilities/new").status_code == 403
+    assert "hms-facility" not in client.get("/").get_data(as_text=True)
+    t = token(client, "/admin/facilities/1")
+    data = {"_csrf": t, "code": "h1", "kind": "Hospital", "name": "Main Hospital", "legal_entity_id": "1"}
+    assert "last open facility" in client.post("/admin/facilities/1", data=data, follow_redirects=True).get_data(as_text=True)
+    assert "Facility saved." in client.post("/admin/facilities/1", data={**data, "active": "1"}, follow_redirects=True).get_data(as_text=True)
+    assert tuple(in_db(app, "SELECT code, name FROM facilities")[0]) == ("H1", "Main Hospital")
+
+
+@pytest.fixture
+def two_sites(client, app):
+    """The HIS on PostgreSQL with a second facility made on its page. Returns its id."""
+    if not app.config["DATABASE_URL"]:
+        pytest.skip("several facilities need PostgreSQL (pytest --postgres)")
+    app.config["MULTI_FACILITY"] = True
+    login(client)
+    r = client.post("/admin/facilities/new", data={"_csrf": token(client, "/admin/facilities/new"), "code": "B", "kind": "Hospital",
+                                                   "name": "Bravo Hospital", "legal_entity_id": "1"}, follow_redirects=True)
+    assert "Facility saved." in r.get_data(as_text=True)
+    return in_db(app, "SELECT id FROM facilities WHERE code = 'B'")[0][0]
+
+
+def work_at(client, fid):
+    t = token(client, "/patients/new")
+    r = client.post("/admin/facilities/work-at", data={"_csrf": t, "facility": fid, "_facility": "x"})
+    assert r.status_code == 302, r.get_data(as_text=True)[:300]
+
+
+def test_facilities_privileges_and_switch(client, app, two_sites):
+    """E2-2 rules 8, 9, 11."""
+    page = client.get("/patients/new").get_data(as_text=True)
+    here = re.search(r'name="hms-facility" content="(\d+)"', page).group(1)
+    assert here == "1" and "Bravo Hospital" in page
+    work_at(client, two_sites)
+    assert f'name="hms-facility" content="{two_sites}"' in client.get("/").get_data(as_text=True)
+    # a page opened before the change can't be saved any more
+    t = token(client, "/patients/new")
+    r = client.post("/patients/new", data={"_csrf": t, "first_name": "X", "_facility": here})
+    assert r.status_code == 409 and "changed to another facility" in r.get_data(as_text=True)
+    assert in_db(app, "SELECT facility FROM audit_log WHERE action = 'change_facility'")[0][0] is not None
+    with app.app_context():
+        from hms.security import verify
+        assert verify(get_db())["ok"]
+        rows = get_db().execute("SELECT facility_id, COUNT(*) FROM ip_buildings GROUP BY facility_id").fetchall()
+        assert get_db().execute("SELECT COUNT(*) FROM frontdesk_settings").fetchone()[0] == 2 and rows is not None
+
+
+MARK, THERE = "ZQXBRAVO", 7000001
+
+
+def fill_facility(fid, patient=1):
+    """One row in every owned table of facility `fid`, all with the id THERE, pointing at each other, every free text carrying MARK."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db, made, left = pg_suite._admin(), [], {}
+    for name, t in pg.load()["tables"].items():
+        if not owned(name) or name == "user_privileges":
+            continue
+        checks = " ".join(d for d in t["constraints"].values() if d.startswith("CHECK"))
+        keys = {c for d in t["constraints"].values() if d.startswith(("UNIQUE", "PRIMARY")) for c in re.findall(r"\w+", d.split("(", 1)[1])}
+        row = {}
+        for c, k in t["columns"].items():
+            if k.get("generated"):
+                continue
+            allowed = re.search(rf"\b{c} IN \(([^)]*)\)", checks)
+            if c == "facility_id":
+                row[c] = fid
+            elif c == "patient_id" or c in ("female_id", "mother_patient_id"):
+                row[c] = patient
+            elif c == "id" and "id" in t["columns"] and k.get("identity"):
+                row[c] = THERE
+            elif allowed:
+                v = allowed[1].split(",")[0].strip().strip("'")
+                row[c] = v if k["type"] in ("text", "citext") else float(v) if "." in v else int(v)
+            elif k["type"] in ("text", "citext"):
+                if re.search(r"_(at|on|date|until|from|to|time|start|end|due)$|^(at|date|day|start|end|due|valid)\b", c) and c not in keys:
+                    row[c] = f"{date.today()} 10:00:00" if c.endswith("_at") or c == "at" else str(date.today())
+                elif k.get("default") is not None and c not in keys and "status" in c:
+                    continue
+                elif c.endswith("json") or c in ("snapshot", "fields", "answers"):
+                    if k.get("required"):
+                        row[c] = "{}"
+                else:
+                    row[c] = MARK
+            elif c.endswith("_id") and c not in ("created_by_id",):
+                parent = next((re.search(r'REFERENCES "(\w+)"', d)[1] for d in t["constraints"].values() if d.startswith(f"FOREIGN KEY ({c})")), None)
+                row[c] = THERE if parent is None or owned(parent) else 1
+            elif c.endswith("_by"):
+                row[c] = 1
+            elif k.get("required") and k.get("default") is None:
+                row[c] = 1
+        try:
+            with db.transaction():
+                db.execute("SET LOCAL session_replication_role = replica")
+                db.execute(f'INSERT INTO public."{name}" ({", ".join(chr(34) + c + chr(34) for c in row)}) VALUES ({", ".join(["%s"] * len(row))}) ON CONFLICT DO NOTHING',
+                           list(row.values()))
+            made.append(name)
+            pg_suite.wrote.add(name)
+        except Exception as e:
+            left[name] = str(e).splitlines()[0]
+    return made, left
+
+
+def drop_dangling(fid):
+    """Without the made-up rows that refer to nothing (a parent table that is empty): a backup refuses those."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db, again = pg_suite._admin(), True
+    links = [(n, *re.match(r'FOREIGN KEY \((\w+)\) REFERENCES "(\w+)" \((\w+)\)', d).groups()) for n, t in pg.load()["tables"].items() if owned(n)
+             for d in t["constraints"].values() if re.match(r"FOREIGN KEY \(\w+\)", d)]
+    while again:
+        again = False
+        for table, col, parent, key in links:
+            with db.transaction():
+                db.execute("SET LOCAL session_replication_role = replica")
+                again |= db.execute(f"""DELETE FROM public."{table}" x WHERE facility_id = %s AND {col} IS NOT NULL
+                                        AND NOT EXISTS (SELECT 1 FROM public."{parent}" p WHERE p.{key} = x.{col})""", (fid,)).rowcount > 0
+
+
+def rows_of(fid):
+    """A fingerprint of everything facility `fid` owns."""
+    import pg_suite
+    from hms import pg
+    from hms.facility_map import owned
+    db = pg_suite._admin()
+    return {t: tuple(db.execute(f'SELECT COUNT(*), COALESCE(SUM(hashtextextended(x::text, 0)), 0)::text FROM public."{t}" x WHERE facility_id = %s', (fid,)).fetchone())
+            for t in pg.load()["tables"] if owned(t)}
+
+
+def every_get(client, app, ident):
+    """(route, answer) of every GET route, with `ident` for each number in its address."""
+    for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+        if "GET" not in rule.methods or rule.endpoint in {"auth.logout", "static"}:
+            continue
+        path = re.sub(r"<int:[^>]+>", str(ident), rule.rule)
+        path = re.sub(r"<[^>]+>", "x", path)
+        yield rule.endpoint, client.get(path)
+
+
+def every_post(client, app, ident, fid, look=True):
+    """Every POST route with `ident` for each number in its address and in every id field of the forms, working at facility `fid`."""
+    import pg_suite
+    db = pg_suite._admin()
+
+    def sign_in(client):
+        db.execute("""UPDATE public.users u SET password_hash = k.password_hash, active = 1, can_login = 1, role = 'admin', mfa_secret = NULL
+                      FROM kept.users k WHERE k.id = u.id AND k.username = 'admin'""")
+        login(client)
+        work_at(client, fid)
+        return client
+
+    client = sign_in(client if look is False else app.test_client())
+    names = {m for n in glob.glob(os.path.join(app.root_path, "**", "*.py"), recursive=True)
+             for m in re.findall(r"""(?:\.get|\.getlist|form)\(?\[?\(?["'](\w+)["']""", open(n, encoding="utf-8").read())}
+    ids = {n: str(ident) for n in names if re.search(r"(^id|_ids?|^ids|^[a-z]id)$", n) and n != "facility_id"}
+    free = {n: "1" for n in names if n not in ids and n not in ("_csrf", "_tab", "_facility", "facility", "facility_id", "next")}
+    answers = collections.Counter()
+    for rule in sorted(app.url_map.iter_rules(), key=lambda r: r.rule):
+        if ("POST" not in rule.methods or rule.endpoint in {"auth.logout", "sites.switch", "sites.edit", "auth.login", "auth.mfa"}
+                or rule.endpoint.startswith("portal")):
+            continue
+        path = re.sub(r"<[^>]+>", "x", re.sub(r"<int:[^>]+>", str(ident), rule.rule))
+        for data in (ids, {**free, **ids}):
+            with client.session_transaction() as s:
+                csrf = s.get("_csrf")
+            r = client.post(path, data={**data, "_csrf": csrf})
+            answers[r.status_code] += 1
+            assert not look or MARK.encode() not in r.data, rule.endpoint
+        if client.get("/").status_code != 200:  # the action ended this sign-in
+            client = sign_in(app.test_client())
+    return answers
+
+
+def test_facilities_nothing_leaks(client, app, two_sites):
+    """E2-5 rule 19, the exit criterion: whoever works at A sees nothing of B on any page and changes nothing there."""
+    made, left = fill_facility(two_sites)
+    assert not left, chr(10).join(f'{k}: {v}' for k, v in left.items())
+    seen, broken = set(), []
+    app.config["PROPAGATE_EXCEPTIONS"] = False  # the made-up rows make some pages at B fail; at A none may
+    work_at(client, two_sites)
+    for ep, r in every_get(client, app, THERE):  # the control: at B the marked rows do show
+        if MARK.encode() in r.data:
+            seen.add(ep)
+    assert len(seen) > 150, sorted(seen)
+    work_at(client, 1)
+    before, leaks = rows_of(two_sites), []
+    for ep, r in every_get(client, app, THERE):
+        if MARK.encode() in r.data:
+            leaks.append(ep)
+        if r.status_code >= 500:
+            broken.append(ep)
+    for ep, r in every_get(client, app, 1):  # the shared patient's own pages: his rows of B stay out of them
+        if MARK.encode() in r.data and ep != "privacy.export":  # answers a privacy request for the whole group (own privilege, audited)
+            leaks.append(f"{ep} of patient 1")
+    print("shown at B:", len(seen), "| leaks at A:", leaks, "| errors at A:", broken)
+    assert not leaks and not broken
+    assert rows_of(two_sites) == before
+    answers = every_post(client, app, THERE, 1)
+    after = rows_of(two_sites)
+    print("POST answers at A:", dict(answers))
+    assert {t: (before[t], after[t]) for t in after if before[t] != after[t]} == {}
+    # the control: the same attempts by someone who works at B do change B
+    answers = every_post(app.test_client(), app, THERE, two_sites, look=False)
+    after = rows_of(two_sites)
+    changed = [t for t in after if before[t] != after[t]]
+    print("POST answers at B:", dict(answers), "| changed there:", len(changed))
+    assert len(changed) > 40, changed
+
+
+def test_linked_identifiers(client, app):
+    """E2-3 rule 15: a number of an earlier system finds the patient; one number belongs to one patient."""
+    login(client)
+    add = lambda pid, **d: client.post(f"/front-office/identifiers/{pid}/add", data={"_csrf": token(client, "/patients/new"), **d}, follow_redirects=True).get_data(as_text=True)
+    assert "Number added." in add(1, issuer="Old City Hospital", identifier="OC-7781")
+    assert "OC-7781" in client.get("/patients/1").get_data(as_text=True)
+    mrn = in_db(app, "SELECT mrn FROM patients WHERE id = 1")[0][0]
+    assert mrn in client.get("/patients/?q=OC-7781").get_data(as_text=True)
+    assert f"already belongs to {mrn}" in add(2, issuer="old city hospital", identifier="oc-7781")
+    assert "Enter the hospital or system" in add(2, issuer="", identifier="5")
+    iid = in_db(app, "SELECT id FROM patient_identifiers")[0][0]
+    client.post(f"/front-office/identifiers/link/{iid}/remove", data={"_csrf": token(client, "/patients/new")})
+    assert mrn not in client.get("/patients/?q=OC-7781").get_data(as_text=True).split("<tbody")[-1]
+    assert client.get("/emr/other-facilities/1").status_code == 404  # one facility: there are no others
+
+
+def test_facilities_one_chart(client, app, two_sites):
+    """E2-3 rules 12 to 14 and 20: one patient at two facilities."""
+    eid = enc_id(check_in(client, 1))  # at the first facility
+    with app.app_context():
+        db = get_db()
+        pid, doc = db.execute("SELECT patient_id, doctor_id FROM encounters WHERE id = ?", (eid,)).fetchone()
+        gen = db.execute("SELECT id, name FROM drug_generics ORDER BY id LIMIT 1").fetchone()
+        db.execute("INSERT INTO medications (patient_id, encounter_id, drug, generic_id, status, facility_id) VALUES (?, ?, 'Alphadrug 5 mg', ?, 'Active', 1)", (pid, eid, gen["id"]))
+        db.execute("INSERT INTO ob_pregnancies (patient_id, status, facility_id) VALUES (?, 'Active', 1)", (pid,))
+        db.execute("""INSERT INTO encounter_diagnoses (encounter_id, patient_id, code, description, facility_id) VALUES (?, ?, 'E11.9', 'Diabetes at Alpha', 1)""", (eid, pid))
+        brq = db.execute("INSERT INTO bb_requests (request_no, patient_id, encounter_id, doctor_id, indication, facility_id) VALUES ('BRQX', ?, ?, ?, 'Anaemia', 1)", (pid, eid, doc)).lastrowid
+        for no, at in (("BBSX1", "2026-01-01 08:00:00"), ("BBSX2", "2026-01-02 08:00:00")):
+            db.execute("INSERT INTO bb_patient_samples (taken_by_name, sample_no, patient_id, request_id, taken_at, abo_group, rh_d, status, facility_id) VALUES ('Nurse', ?, ?, ?, ?, 'A', 'Positive', 'Authorised', 1)", (no, pid, brq, at))
+        db.commit()
+    work_at(client, two_sites)
+    # the chart here: only the notice that something exists, and where
+    chart = client.get(f"/emr/patient/{pid}").get_data(as_text=True)
+    assert "Records at other facilities" in chart and "active pregnancy" in chart and "Alphadrug" not in chart and "Diabetes at Alpha" not in chart
+    # not in the care team here: a reason first, then read-only, and recorded
+    url = f"/emr/other-facilities/{pid}"
+    r = client.get(url)
+    assert r.status_code == 302 and "break-glass" in r.headers["Location"] and "scope=other" in r.headers["Location"]
+    ask = client.get(r.headers["Location"]).get_data(as_text=True)
+    assert "belong to other facilities" in ask
+    from hms.frontdesk import BREAK_REASONS
+    r = client.post(r.headers["Location"], data={"_csrf": token(client, "/patients/new"), "scope": "other", "reason": BREAK_REASONS[0], "note": "New here", "next": url})
+    assert r.headers["Location"].endswith(url)
+    page = client.get(url).get_data(as_text=True)
+    assert "Alphadrug 5 mg" in page and "Diabetes at Alpha" in page
+    assert in_db(app, "SELECT scope FROM patient_access_breaks")[0][0] == "Other facilities"
+    assert in_db(app, "SELECT COUNT(*) FROM audit_log WHERE action = 'view' AND entity = 'patient_other_facilities'")[0][0] == 1
+    assert "Other facilities" in client.get("/front-office/restricted-access").get_data(as_text=True)
+    # rule 20: each facility has its own worklist
+    here_no = "BOPX77"
+    in_db(app, "INSERT INTO encounters (encounter_no, patient_id, doctor_id, encounter_type, encounter_at, facility_id) VALUES (?, ?, ?, 'OP', datetime('now', 'localtime'), ?)", (here_no, pid, doc, two_sites), save=True)
+    first_no = in_db(app, "SELECT encounter_no FROM encounters WHERE id = ?", (eid,))[0][0]
+    lists = "/encounters/"
+    both = client.get(lists).get_data(as_text=True)
+    assert here_no in both and first_no not in both
+    work_at(client, 1)
+    both = client.get(lists).get_data(as_text=True)
+    assert first_no in both and here_no not in both
+    work_at(client, two_sites)
+    # rule 13: the safety checks see the other facility's records, and say where
+    with app.test_request_context():
+        from flask import g
+        from hms import interactions, sites
+        from hms.blood_bank import patient_group
+        from hms.blood_bank.requests import history_conflict
+        db = get_db()
+        db.see(two_sites, [two_sites])
+        g.several_facilities, g.facility = True, {"id": two_sites}
+        assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 0
+        hit = interactions.check(db, pid, generic_id=gen["id"])
+        assert any(a["kind"] == "Duplicate" and "Alphadrug 5 mg (" in a["text"] for a in hit), hit
+        group = patient_group(db, pid)
+        assert group["abo"] == "A" and group["confirmed"] and "BBSX2" in history_conflict(db, pid, "O", "Positive")
+        # reading is all it allows, also when the save fails inside it
+        with sites.everywhere(db):
+            assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 1
+            assert db.execute("UPDATE medications SET status = 'Stopped'").rowcount == 0
+        db.rollback()
+        db.begin_write()
+        with pytest.raises(Exception):
+            with sites.everywhere(db):
+                db.execute("SELECT no_such_column FROM medications")
+        db.rollback()
+        assert db.execute("SELECT COUNT(*) FROM medications").fetchone()[0] == 0
+    assert "already recorded at" in client.get(f"/obstetrics/patient/{pid}/new").get_data(as_text=True)
+    # merging moves the rows of both facilities
+    work_at(client, two_sites)
+    other = in_db(app, "SELECT MIN(id) FROM patients WHERE id != ? AND deleted = 0 AND gender = (SELECT gender FROM patients WHERE id = ?)", (pid, pid))[0][0]
+    r = client.post("/patients/merge/", data={"_csrf": token(client, "/patients/new"), "keep": other, "dup": pid, "reason": "Same person", "confirm": "1"}, follow_redirects=True)
+    assert in_db(app, "SELECT patient_id FROM medications WHERE drug = 'Alphadrug 5 mg'")[0][0] == other, r.get_data(as_text=True)[-3000:]
+
+
+def test_facilities_numbers_and_shared_masters(client, app, two_sites):
+    """E2-4 rules 16 to 18: own numbers with the code, one MRN series, own seller and counter, shared masters need the group right."""
+    from hms import numbering
+    a = in_db(app, "SELECT encounter_no FROM encounters WHERE id = ?", (enc_id(check_in(client, 1)),))[0][0]
+    mrn_before = in_db(app, "SELECT next_value FROM number_series WHERE key = 'mrn'")[0][0]
+    work_at(client, two_sites)
+    with app.app_context():
+        db = get_db()
+        assert db.execute("SELECT COUNT(*) FROM number_series WHERE key LIKE '%@%'").fetchone()[0] == sum(not numbering.group_wide(k) for k in numbering.SERIES)
+        assert db.execute("SELECT COUNT(*) FROM number_series WHERE key LIKE 'mrn%'").fetchone()[0] == 1
+        db.see(two_sites, [two_sites])
+        db.begin_write()
+        for k in numbering.SERIES:  # every series works there, fits a bar code and never gives a number of the first facility
+            no = numbering.take(db, k)
+            assert len(no) <= numbering.MAX_LENGTH and (numbering.group_wide(k) or no.startswith("B")), (k, no)
+        db.rollback()
+    page = client.get("/master/number-series/").get_data(as_text=True)
+    assert "BOP" in page
+    t = token(client, "/master/number-series/visit_op")
+    mine = in_db(app, "SELECT * FROM number_series WHERE key = 'visit_op'")[0]
+    r = client.post("/master/number-series/visit_op", data={"_csrf": t, "prefix": "OP", "date_part": "YYYY", "separator": "", "digits": "6",
+                                                            "reset_every": "Yearly", "next_value": "", "action": "save"})
+    assert "already used by" in r.get_data(as_text=True)  # rule 16: never the pattern of another facility
+    assert in_db(app, "SELECT * FROM number_series WHERE key = 'visit_op'")[0] == mine
+    # the MRN goes on in the one series of the group
+    client.post("/patients/new", data={"_csrf": token(client, "/patients/new"), "first_name": "Badr", "last_name": "Two", "gender": "Male",
+                                       "date_of_birth": "1990-01-01", "phone": "0512345678", "nationality": "Saudi Arabia"})
+    if in_db(app, "SELECT COUNT(*) FROM patients WHERE first_name = 'Badr'")[0][0]:
+        assert in_db(app, "SELECT next_value FROM number_series WHERE key = 'mrn'")[0][0] != mrn_before
+    # legal entity and seller (rule 17)
+    client.post("/admin/facilities/entity/new", data={"_csrf": token(client, "/admin/facilities/entity/new"), "name": "Bravo Co", "vat_number": "300000000000003"})
+    eid = in_db(app, "SELECT id FROM legal_entities WHERE name = 'Bravo Co'")[0][0]
+    client.post(f"/admin/facilities/{two_sites}", data={"_csrf": token(client, f"/admin/facilities/{two_sites}"), "code": "B", "kind": "Hospital",
+                                                        "name": "Bravo Hospital", "legal_entity_id": eid, "active": "1"})
+    r = client.post("/master/e-invoicing/", data={"_csrf": token(client, "/master/e-invoicing/"), "vat_rate": "15", "vat_number": "310000000000003"}, follow_redirects=True)
+    assert "legal entity (Bravo Co: 300000000000003)" in r.get_data(as_text=True)
+    client.post("/master/e-invoicing/", data={"_csrf": token(client, "/master/e-invoicing/"), "vat_rate": "15", "vat_number": "300000000000003"})
+    assert in_db(app, "SELECT facility_id, vat_number FROM einvoice_settings WHERE vat_number = '300000000000003'") == [(two_sites, "300000000000003")]
+    # blood bank: each its own number
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE bb_settings SET facility_code = 'A1234' WHERE facility_id = 1")
+        db.commit()
+    r = client.post("/master/blood-bank/settings", data={"_csrf": token(client, "/master/blood-bank/settings"), "facility_code": "A1234", "result_source": "Laboratory"}, follow_redirects=True)
+    assert "Another facility of the group uses this number" in r.get_data(as_text=True)
+    assert "Bravo Hospital" in client.get("/ambulance/reports/print").get_data(as_text=True)
+    # rule 18: a login of one facility reads the shared masters, only the group right changes them
+    uid = make_user(client, app, "bravo.user", privs=("services:view", "services:create", "patients:view"))
+    uid = in_db(app, "SELECT id FROM users WHERE username = 'bravo.user'")[0][0]
+    other = app.test_client()
+    login(other, "bravo.user", "secret-pass-1")
+    assert other.get("/master/services/").status_code == 403  # may not work anywhere yet
+    with app.app_context():
+        db = get_db()
+        db.execute("INSERT INTO user_facilities (user_id, facility) VALUES (?, ?)", (uid, two_sites))
+        db.commit()
+    other = app.test_client()
+    login(other, "bravo.user", "secret-pass-1")
+    save = lambda: other.post("/master/services/", data={"_csrf": token(other, "/master/services/")}).status_code
+    assert other.get("/master/services/").status_code == 200 and save() == 403
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE users SET group_editor = 1 WHERE id = ?", (uid,))
+        db.commit()
+    assert save() != 403
+
+
+def test_facilities_jobs_and_downtime(client, app, two_sites, tmp_path):
+    """E2 rules 6 and 21: every job sees both facilities; one downtime sheet each, with its own patients only."""
+    from hms import downtime, jobs
+    app.config["DOWNTIME_DIR"] = str(tmp_path)
+    made, left = fill_facility(two_sites)
+    assert not left
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE encounters SET status = 'Open', encounter_type = 'ER', encounter_no = 'ZQXVISIT' WHERE id = ?", (THERE,))
+        db.commit()
+        paths = downtime.exports()
+        assert [os.path.basename(p).rsplit("-", 1)[1] for p in paths] == ["H1.html", "B.html"]
+        first, second = (open(p, encoding="utf-8").read() for p in paths)
+        assert get_db().execute("SELECT COUNT(*) FROM encounters WHERE facility_id = ?", (two_sites,)).fetchone()[0] == 1  # the whole group again
+        assert get_db().facility is None
+        assert "ZQXVISIT" not in first
+        assert "ZQXVISIT" in second
+        assert "Bravo Hospital" in second and "Bravo Hospital" not in first
+    with app.app_context():
+        for key in jobs.JOBS:
+            if key == "dr_bundle":  # made and checked in the backup tests
+                continue
+            jobs.run_job(get_db(), key, "test")
+        runs = [tuple(x) for x in get_db().execute("SELECT job_key, ok, message FROM job_runs")]
+        assert len(runs) >= 2 and all(ok for _k, ok, _m in runs), runs
+        db = get_db()  # the ledger sweep looked at the other facility's bill too
+        bill = db.execute("SELECT id FROM bills WHERE facility_id = ?", (two_sites,)).fetchone()[0]
+        assert db.execute("SELECT (SELECT COUNT(*) FROM gl_doc_state WHERE source = 'bill' AND source_id = ?) + (SELECT COUNT(*) FROM gl_exceptions WHERE source = 'bill' AND source_id = ?)", (bill, bill)).fetchone()[0] > 0
+
+
+def test_facilities_public_pages(client, app, two_sites):
+    """E2 rule 10: portal, donor link and monitor feed work for the facility of their record."""
+    app.config["ICU_DEVICE_KEYS"] = ["monitor-key-0123456789abcdef"]
+    marks = lambda sql, *p: in_db(app, sql, p)
+    with app.app_context():
+        db = get_db()
+        pid = db.execute("SELECT id FROM patients WHERE mrn = '10000001'").fetchone()[0]
+        doc = db.execute("SELECT id FROM doctors WHERE active = 1 ORDER BY id LIMIT 1").fetchone()[0]
+        day = (date.today() + timedelta(days=9)).isoformat()
+        for f, at in ((1, "09:00"), (two_sites, "10:00")):
+            db.execute("INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time, facility_id) VALUES (?, ?, ?, ?, ?)", (pid, doc, day, at, f))
+        don = db.execute("INSERT INTO bb_donors (donor_no, id_type, id_number, full_name, date_of_birth, gender, phone, facility_id) VALUES ('BBDX', 'Iqama', '2000000006', 'Dona', '1990-01-01', 'Male', '0500000000', ?)", (two_sites,)).lastrowid
+        dn = db.execute("INSERT INTO bb_donations (donation_no, donor_id, isbt_product_id, facility_id) VALUES ('BDNX', ?, (SELECT MIN(id) FROM bb_isbt_products), ?)", (don, two_sites)).lastrowid
+        db.execute("INSERT INTO bb_questionnaire_links (donation_id, token, expires_at, facility_id) VALUES (?, 'tok-bravo-1', ?, ?)", (dn, f"{day} 10:00:00", two_sites))
+        db.commit()
+    p = _portal_open(app)
+    page = p.get("/portal/appointments").get_data(as_text=True)  # the patient sees both hospitals, by name
+    assert "Bravo Hospital" in page and "09:00" in page and "10:00" in page
+    book = p.get(f"/portal/appointments/book?hospital={two_sites}&doctor_id={doc}&appt_date={day}").get_data(as_text=True)
+    free = re.findall(r'name="appt_time" value="(\d\d:\d\d)"', book)
+    assert free and "09:00" not in free and "10:00" not in free  # nor the time the doctor is at the other hospital
+    r = p.post("/portal/appointments/book", data={"_csrf": token(p, "/portal/profile"), "hospital": two_sites, "doctor_id": doc, "appt_date": day, "appt_time": free[0]}, follow_redirects=True)
+    assert "Appointment booked." in r.get_data(as_text=True)
+    assert marks("SELECT facility_id FROM appointments WHERE appt_time = ? AND appt_date = ?", free[0], day) == [(two_sites,)]
+    aid = marks("SELECT id FROM appointments WHERE appt_date = ? AND appt_time = '09:00'", day)[0][0]
+    p.post(f"/portal/appointments/{aid}/cancel", data={"_csrf": token(p, "/portal/profile")})
+    assert marks("SELECT status FROM appointments WHERE id = ?", aid)[0][0] == "Cancelled"
+    # the donor's link and the monitor
+    fill_facility(two_sites, patient=pid)
+    with app.app_context():
+        db = get_db()
+        db.execute("UPDATE icu_episodes SET status = 'Active' WHERE id = ?", (THERE,))
+        db.commit()
+    pub = app.test_client()
+    assert pub.get("/blood-bank/eq/tok-bravo-1").status_code == 200 and pub.get("/blood-bank/eq/other").status_code == 404
+    mrn = "10000001"
+    r = pub.post("/icu/bundles/feed", json={"mrn": mrn, "observed_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "values": {"heart_rate": 90}},
+                 headers={"X-Device-Key": "monitor-key-0123456789abcdef"}, as_script=False)
+    assert r.status_code == 201, r.get_data(as_text=True)
+    assert marks("SELECT facility_id FROM icu_device_readings WHERE id = ?", r.get_json()["id"]) == [(two_sites,)]
+
+
+def test_facilities_backup_and_restore(client, app, two_sites, empty_pg, tmp_path):
+    """E2 rule 6: a backup holds every facility, also a closed one, and goes back into an empty database. The worst failure would be a
+    backup that leaves out a site and reports success."""
+    from hms import dbapi
+    from hms.pg import data
+    made, left = fill_facility(two_sites)
+    assert not left
+    drop_dangling(two_sites)
+    in_db(app, "UPDATE facilities SET active = 0 WHERE id = ?", (two_sites,), save=True)
+    want = rows_of(two_sites)
+    file = tmp_path / "group.sqlite"
+    with app.app_context():
+        counts = data.export(app.config["DATABASE_URL"], str(file))
+        from hms import dr  # the recovery bundle is the same file, and the standby accepts it
+        folder, _manifest = dr.make_bundle(str(tmp_path / "bundles"), include_key=True)
+        again = dbapi.open_file(os.path.join(folder, "data", "hms.sqlite"))
+        assert again.execute("SELECT COUNT(*) FROM encounters WHERE facility_id = ?", (two_sites,)).fetchone()[0] == want["encounters"][0]
+        again.close()
+        assert dr.verify_bundle(folder)["ok"]
+    db = dbapi.open_file(file)
+    try:
+        for t, (n, _print) in want.items():
+            assert db.execute(f'SELECT COUNT(*) FROM "{t}" WHERE facility_id = ?', (two_sites,)).fetchone()[0] == n, t
+        assert db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] == 2 and sum(n for n, _p in want.values()) > 150
+        assert len(dbapi.triggers(db)) == 4
+        with pytest.raises(dbapi.IntegrityError):  # still unique inside one facility
+            db.execute("INSERT INTO clinics (name, facility_id) SELECT name, facility_id FROM clinics LIMIT 1")
+    finally:
+        db.close()
+    import psycopg
+    from hms.security import chain_key
+    with app.app_context():
+        found, _report = data.run(str(file), empty_pg, chain_key())  # restore into an empty PostgreSQL database
+    assert found == []
+    with psycopg.connect(empty_pg, autocommit=True) as back:
+        back.execute("SELECT set_config('hms.facilities', %s, false)", ("{1,%d}" % two_sites,))
+        assert back.execute("SELECT COUNT(*) FROM encounters WHERE facility_id = %s", (two_sites,)).fetchone()[0] == want["encounters"][0]
+        assert back.execute("SELECT COUNT(*) FROM diag_settings").fetchone()[0] == sum(rows_of(f)["diag_settings"][0] for f in (1, two_sites))
+    with pytest.raises(RuntimeError, match="several facilities"):  # never opened as the HIS's own SQLite database
+        create_app({"DATABASE": str(file), "DATABASE_URL": "", "SECRET_KEY": "x" * 32})

@@ -24,6 +24,14 @@
 <select name="relation">{% for r in fo_relations() if r != 'Self' %}<option value="{{ r }}">{{ tr(r) }}</option>{% endfor %}</select>
 <button class="btn small">{{ tr("Register a family member") }}</button></form>{% endif %}
 </section>
+{% set nums = patient_identifiers(p.id) %}
+{% if nums or can('patients', 'edit') %}
+<section class="card"><h2>{{ tr("Numbers in other systems") }}</h2>
+{% for n in nums %}<form method="post" action="{{ url_for('fo.identifier_remove', iid=n.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<span>{{ n.issuer }}</span> <span class="mono">{{ n.identifier }}</span>{% if can('patients', 'edit') %}<button class="btn small ghost">{{ tr("Remove") }}</button>{% endif %}</form>{% endfor %}
+{% if can('patients', 'edit') %}<form method="post" action="{{ url_for('fo.identifier_add', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+<input name="issuer" maxlength="80" required placeholder="{{ tr('Hospital or system') }}"><input name="identifier" maxlength="40" required placeholder="{{ tr('Number there') }}"><button class="btn small">{{ tr("Add") }}</button></form>{% endif %}
+</section>{% endif %}
 {% if can('patients', 'restrict') %}
 <section class="card"><h2>{{ tr("Record access") }}</h2>
 <form method="post" action="{{ url_for('fo.restrict', pid=p.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">

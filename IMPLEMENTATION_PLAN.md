@@ -3081,6 +3081,121 @@ server with more cores). These figures come from one short run each on a PC that
 
 **Still open, needs the hosting decision:** the live copy, archived WAL and automatic switch-over on the real servers, a shared uploads folder, load test and recovery drill there.
 
+## Stage E2 — Several facilities in one system (rules, 25 Dec 2026)
+
+Target: `vision.md` §3 and `ARCHITECTURE.md` §14.3. **This stage builds the foundation only.** The two-site pilot (E3), shared hubs and group finance (E4) and
+facility support inside every remaining module (E5) come later. Single sign-on needs the group's identity provider and waits for it.
+
+### The mechanism, and what was tested first
+
+- **PostgreSQL row-level security** hides other facilities' rows. The policies are generated from one classification of all tables; views and engines are not edited one by one.
+- **SQLite keeps exactly one facility.** Today's HIS doesn't change; a second facility is refused there with the reason.
+- **Spike (25 Dec, 200,000 visits):** the row filter alone undoes the day indexes of 57d-4c (list of one day 1 ms → 1,180 ms), because PostgreSQL doesn't let a function of ours
+  touch rows before the filter. With a plain text range beside the date condition (`encounter_at >= day AND encounter_at < day || '~'`) and an index on
+  (`facility_id`, column) it took 14 ms, also joined and grouped. The adapter adds the range (rule 5).
+- **Not chosen:** a filter written by hand in every statement (one forgotten place shows another site's patients); one schema or database per facility (no single chart);
+  views over the tables (`GROUP BY e.id` with `e.*` no longer works on a view); marking `day_of` leak-proof (needs a server administrator, often refused by managed services).
+
+### Decisions taken (the hospital group can change them before the second facility is added)
+
+| Question | Choice | Reason |
+|---|---|---|
+| Patient number | One MRN for the group; numbers of earlier systems are kept as linked identifiers and are searchable | One person, one chart |
+| Working facility | A user works in one facility at a time and switches in the header | Every new record belongs to a clear place |
+| Other sites' records | One patient's chart is readable for the care team; others give a reason (8 hours, audited) | Safety first, privacy by audit |
+| Worklists, bills, stock, shifts | Only the working facility | |
+| Document numbers | Unique in the whole group: each facility has a short code in its number series | A number on paper leads to one record |
+| Seller, VAT number, invoice counter | Per legal entity | The VAT number belongs to the entity; to confirm with ZATCA (branches, VAT group) |
+| NPHIES identity, blood bank number | Per facility | To confirm with CHI |
+
+### E2-1 — Structure and row protection
+
+1. `org_groups` (one) → `legal_entities` → `facilities` (code, names in both languages, type, licence, address, contact, active). The upgrade makes one of each, and every
+   existing row belongs to that facility. Until a second one is added no screen looks different.
+2. **Every table is classified** in one file (`hms/facility_map.py`): *shared*, *owned*, or *default with local override*. A test fails for a table that isn't listed. A child of an
+   owned table is itself owned and carries `facility_id`: child rows are also read by their own id.
+3. `facility_id` is filled by the database from the connection's facility. Without one the save fails; it is never guessed. On SQLite it is always the single facility.
+4. Policies are forced also for the tables' owner. No facility set = no rows. Writing a row of another facility **fails with an error**; changing or deleting one by its id is
+   answered as *not found*, never as *saved*.
+5. The adapter adds the text range to date conditions, and day indexes start with `facility_id`. `speed.py pages` stays within its figures of 57d-4c.
+6. **Whole-group scope** only by an explicit call, for: upgrades and starter data, the worker's jobs, ledger sweep, `pg-copy`, backup, audit check, retention, merge. A test makes
+   each of them run with two facilities: a backup that leaves out a site and still reports success is the worst failure of all.
+7. Unique rules that are per facility (bed, station, theatre, store codes, single-row settings) get the facility in the key. Database uniqueness ignores the row filter, so an
+   error message must not reveal another site's record.
+
+### E2-2 — Access
+
+8. Privileges are per user, menu, action **and facility**. The upgrade gives today's privileges at the default facility. `can()` reads those of the working facility.
+9. The working facility is kept in the server-side session record, checked at every request against the user's facilities, shown in the header and changed by a POST (audited).
+   A page opened under another facility can't be saved under the new one.
+10. Without a signed-in user (portal, kiosk, donor link, monitor feed) the facility comes from the record or the device, never from the browser.
+11. Audit rows name the facility. Existing hashes stay valid: the new content applies only to new rows.
+
+### E2-3 — One chart
+
+12. Shared: patient identity, allergies, policies, privacy consents, isolation. Clinical rows (visits, notes, diagnoses, orders, results, medicines, vitals, reports) of **one**
+    patient are readable from everywhere after the access check, read-only, each with its facility's name.
+13. **Safety checks always look at the whole group:** interactions, duplicate therapy, blood group history, pregnancy, isolation, critical results. When something exists that the
+    user may not open, the screen says that it exists and where.
+14. `restricted_gate` and break-the-glass (FO-5) also cover patients of another facility; the access report shows both.
+15. Linked identifiers (`patient_identifiers`), search by them, a queue of possible duplicates across sites; merging stays with *Merge Records*.
+
+### E2-4 — Numbers, identities, settings
+
+16. Number series per facility with its code; the MRN series belongs to the group. Two facilities can't have the same pattern.
+17. E-invoice seller, counter and hash chain per legal entity; NPHIES sender and blood bank facility number per facility. Single-row settings become one row per facility with the
+    group's value as default. Print headers show the visit's facility.
+18. Shared masters (medicines, services, code sets) are edited with a group privilege; prices, order sets and templates may have a local version.
+
+### E2-5 — Proof
+
+19. **The acceptance test is written first:** two facilities, marked records at B, a user of A only. Every GET route is opened with B's ids, every list is read and POSTs are tried:
+    no marker may appear and nothing at B may change. Each protection is switched off once to see the test fail.
+20. A user of both sees one chart and two separate worklists; the reading is audited.
+21. Downtime sheets per facility; `speed.py` with two facilities and 100 users.
+22. `vision.md` counts a module as *multi-site ready* only when its own screens were tried at two facilities, not because its tables are protected.
+
+**Built in this order**, each part tested and merged before the next. A second facility can be added only when 19 to 21 pass.
+
+### Built (25 Dec 2026) and the decisions taken on the way
+
+- **Where:** `hms/facility_map.py` (ownership of every table, keys per facility), `hms/sites.py` (working facility, whole group, one facility, public pages, the
+  Facilities page), `hms/groupchart.py` (records at other facilities), `hms/pg/` (policies, `reading`), `numbering.row_key`.
+- **Off by default:** a second facility needs PostgreSQL **and** `HMS_MULTI_FACILITY=yes`. With one facility nothing looks or works differently.
+- **Four policies per owned table** (read, add, change, remove): reading can be widened for one patient's record (`sites.everywhere`), changing never.
+- **Rule 6:** pages that act for the whole group are listed in `sites.WHOLE_GROUP` (merge, retention, privacy export, ledger sweep, bundle, run a job).
+- **Rule 13:** interactions, duplicate therapy and blood group read every facility and name it. Critical results, admission and an active pregnancy elsewhere are announced on
+  the chart. A doctor's time booked at one facility is taken at the others.
+- **Rule 15:** the duplicate queue is the existing one on *Merge Records*: patients are shared, so it already covers all sites.
+- **Rule 16:** the first facility keeps its numbers; every further one starts with its code before each prefix (`BOP2026000001`). MRN, HR, ledger, vendor and contract
+  numbers have one series for the group.
+- **Rule 17, changed:** the invoice counter and hash chain run **per facility**, as each facility is its own invoicing unit; the VAT number must be that of its legal
+  entity. *To confirm with ZATCA* (units, branches, VAT group) before a second facility issues invoices.
+- **Rule 18, simplified:** no local versions yet. Shared masters (`modules.GROUP_MENUS`) are read everywhere and changed only by administrators and logins with
+  *May change what all facilities share*. Pages that mix shared lists with local rooms (Bed Master is local; Diagnostics Setup, Stores & Taxes, OT Tariff, CSSD and Blood Bank Setup
+  are mixed) need the group right too, until E5 splits them.
+- **Rule 19:** `test_facilities_nothing_leaks` puts a marked row into every owned table of B, opens every GET page at A with B's ids and as the shared patient, and tries every POST
+  twice. Control: the same pages show the mark at B and the same POSTs change B. With the read or the change policy switched off it fails. One exception on purpose: the patient's data export
+  (privacy request, own privilege) covers the group.
+- **A backup of several facilities** needs keys per facility in the SQLite file too (`dbapi.keys_per_facility`); the first try stopped with an error. Such a file can't be used as
+  the HIS's own database: it goes back with `pg-copy`.
+- **Not in this stage:** single sign-on (needs the identity provider), files (scans, images) of another facility's results on the shared page (the page shows values and text),
+  transfer as one linked journey (E3), books per legal entity (E4), HR per facility, local versions of masters (E5).
+- **Speed with two facilities** (`speed.py data --facilities 2`; 25 Dec; the same PC as in 57d-4c, each facility with the full year of 200,000 visits, 60,000 shared patients, users spread over
+  both; no request failed). Screens alone: visits, vital signs, pharmacy, laboratory worklists 0.03–0.08 s, name search 0.15 s, billing 0.43 s, laboratory reports 0.46 s, doctor's list 0.41 s,
+  revenue report 0.75 s (one facility: 0.3 s; read behind the facility filter among twice the rows).
+
+  | At once, one action every 5 s | Saves/s | Save: median / slowest 1 % | Page: median / slowest 1 % |
+  |---|---|---|---|
+  | 1 user | 0.1 | 0.03 s / 0.17 s | 0.13 s / 0.16 s |
+  | 10 users | 1.0 | 0.03 s / 0.34 s | 0.14 s / 0.63 s |
+  | 50 users, 4 processes | 5.1 | 0.03 s / 0.48 s | 0.15 s / 2.9 s |
+  | 100 users, 4 processes | 8.8 | 0.04 s / 2.9 s | 0.24 s / 6.8 s |
+  | 100 users, 4 processes, one action every 15 s | 4.1 | 0.04 s / 0.70 s | 0.15 s / 0.18 s |
+
+  The usual times are those of one facility; the slowest 1 % at 50 and 100 busy users are up to ten times longer (pages at 50 users 2.9 s instead of 0.29 s) and miss the vision's 2 seconds. One short run each on a
+  PC where users, server and database share 4 cores: the cause was not looked for. Repeat it on the chosen hosting, and look at the slow pages there before a second site goes live.
+
 ## Number series — every document number configurable (built 25 Dec 2026)
 
 **Asked:** MRN, IP number, invoice number and every other number configurable, in line with systems used in Saudi Arabia. **Also fixes** 57d-4 rule 11:

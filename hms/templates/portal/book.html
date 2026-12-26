@@ -3,11 +3,12 @@
 {% block content %}
 <h1>{{ tr("Book an appointment") }}</h1>
 <section class="card"><form method="get" class="form">
+{% if hospitals|length > 1 %}<div class="fld"><label>{{ tr("Hospital") }}</label><select name="hospital">{% for h in hospitals %}<option value="{{ h.id }}" {% if h.id == hospital %}selected{% endif %}>{{ (h.name_ar if lang() == 'ar') or h.name }}</option>{% endfor %}</select></div>{% endif %}
 <div class="fld"><label>{{ tr("Doctor") }}</label><select name="doctor_id" required><option value="">{{ tr("Select") }}</option>{% for d in doctors %}<option value="{{ d.id }}" {% if did == d.id %}selected{% endif %}>{{ d.full_name }}{% if d.specialization %} – {{ d.specialization }}{% endif %}</option>{% endfor %}</select></div>
 <div class="fld"><label>{{ tr("Date") }}</label><input type="date" name="appt_date" min="{{ today }}" value="{{ day }}" required></div>
 <div class="form-actions"><button class="btn">{{ tr("Show free times") }}</button></div></form></section>
 {% if did and day %}<section class="card">
-{% if slots %}<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="doctor_id" value="{{ did }}"><input type="hidden" name="appt_date" value="{{ day }}">
+{% if slots %}<form method="post" class="form"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="doctor_id" value="{{ did }}">{% if hospitals|length > 1 %}<input type="hidden" name="hospital" value="{{ hospital }}">{% endif %}<input type="hidden" name="appt_date" value="{{ day }}">
 <div class="checks">{% for s in slots %}<label><input type="radio" name="appt_time" value="{{ s }}" required> {{ s }}</label>{% endfor %}</div>
 <div class="fld"><label>{{ tr("Reason for visit") }}</label><input name="reason" maxlength="200"></div>
 <label><input type="checkbox" name="telemedicine" value="1"> {{ tr("Telemedicine (video / phone)") }}</label>

@@ -182,7 +182,7 @@ def record(eid):
                              (e["patient_id"], eid, t["id"], t["name"], total, band["result"] if band else None,
                               band["flag"] if band else "", request.form.get("notes", "").strip()[:500] or None,
                               g.user["id"])).lastrowid
-            db.executemany("INSERT INTO assessment_answers VALUES (?, ?, ?, ?, ?)",
+            db.executemany("INSERT INTO assessment_answers (assessment_id, sort_order, question, answer, score) VALUES (?, ?, ?, ?, ?)",
                            [(aid, i, q["question"], a["answer"], a["score"]) for i, (q, a) in enumerate(picked, 1)])
             audit("create", "assessment", aid)
             db.commit()

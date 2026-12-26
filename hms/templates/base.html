@@ -14,6 +14,9 @@
   <script src="{{ url_for('static', filename='api.js') }}"></script>
   <script src="{{ url_for('static', filename='common.js') }}"></script>
   <meta name="csrf-token" content="{{ csrf_token() }}">
+{%- if working_facility %}
+  <meta name="hms-facility" content="{{ working_facility.id }}">
+{%- endif %}
   <script type="application/json" id="hmsI18n">{{ js_catalogue()|tojson }}</script>
 </head>
 {#- the sign-in page always looks signed out, also when a tab signs in again (per-tab sign-in) #}
@@ -40,6 +43,18 @@
     {% if crit_over %}<a class="crit-alert overdue" href="{{ crit_over_url }}" title="{{ tr("Critical results not acknowledged in time") }}">⏰ {{ tr("Overdue: %(n)s", n=crit_over) }}</a>{% endif %}
     {% if crit_n %}<a class="crit-alert" href="{{ crit_url }}" title="{{ tr("Critical lab results waiting") }}">‼ {{ tr("Critical results: %(n)s", n=crit_n) }}</a>{% endif %}
   </span>{% endif %}
+  {% if working_facility and my_facilities|length > 1 %}
+  <details class="usermenu">
+    <summary><span class="um-name">🏥 {{ (working_facility.name_ar if lang() == 'ar') or working_facility.name }}</span></summary>
+    <div class="um-pop">
+      <div class="muted small">{{ tr("Work at another facility") }}</div>
+      <form method="post" action="{{ url_for('sites.switch') }}">
+        <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+        {% for f in my_facilities if f.id != working_facility.id %}<button class="link" name="facility" value="{{ f.id }}">{{ (f.name_ar if lang() == 'ar') or f.name }}</button>{% endfor %}
+      </form>
+    </div>
+  </details>
+  {% elif working_facility %}<span class="muted small">🏥 {{ (working_facility.name_ar if lang() == 'ar') or working_facility.name }}</span>{% endif %}
   <details class="usermenu">
     <summary><span class="avatar-sm">{{ g.user.full_name[:1] }}</span><span class="um-name">{{ g.user.full_name }}</span></summary>
     <div class="um-pop">

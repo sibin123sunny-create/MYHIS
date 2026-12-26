@@ -76,6 +76,7 @@ def create_app(test_config=None):
 
     from . import db, dbapi
     app.config.setdefault("DATABASE_URL", os.environ.get("HMS_DATABASE_URL", ""))  # a secret: never log or show it
+    app.config.setdefault("MULTI_FACILITY", os.environ.get("HMS_MULTI_FACILITY") == "yes")  # E2: allows a second facility (PostgreSQL only)
     engine = dbapi.check_engine(app.config["DATABASE_URL"])
     db.register(app)
     app.config.setdefault("MAX_CONTENT_LENGTH", 5 * 1024 * 1024)  # photo uploads
@@ -260,6 +261,10 @@ def create_app(test_config=None):
                pharmacy.ip, allergies.bp, critical.bp, ews.bp, order_sets.bp, order_sets.use, incidents.bp, infection.bp, kpis.bp, privacy.bp, retention.bp, downtime.bp, dr.bp, jobs.bp, hl7.bp, interactions.bp, price_lists.bp, consignment.bp, intake_output.bp, verbal_orders.bp, verbal_orders.verify_bp, indents.bp, encounter_types.bp, numbering.bp, obstetrics.bp, labour.bp, postnatal.bp, nicu.bp, icu.bp, clinpharm.bp, pom.bp, controlled.bp, compounding.bp, compounding.doc, protocols.doc, protocols.nurse, protocols.amr, protocols.adr, pathology.bp, microbiology.bp, mortuary.bp, medrecords.bp, medrecords.doc, rehab.bp, rehab.doc, contracts.bp, oncology.bp, bill_cancel.bp, cashier.bp, receipts.bp, advances.bp, corporate.bp, reconcile.bp, pettycash.bp, gl.bp, gl_reports.bp, hr.bp, hr_plan.bp, hr_recruit.bp, hr_payroll.bp, hr_perf.bp, hr_exit.bp, lab_qc.bp, dietary.bp, dietary.doc, dietary.meals_bp, dialysis.bp, dialysis_orders.doc, ambulance.bp, homecare.bp, telemedicine.bp, rpm.bp, assets.bp, frontdesk.bp, facilities.bp, bi_builder.bp, portal.bp, portal.admin_bp, icu_bundles.bp, rad_safety.bp, onc_ext.bp, governance.bp, portal_extras.bp, portal_extras.staff_bp, hr_attendance.bp, icu_infusions.bp, dialysis_ext.bp, dialysis_ext.pbp, kiosk.bp, gl_extras.bp, mobile.bp, helpdesk.bp, sw_licences.bp, ivf.bp, ivf_cycles.bp, ivf_cycles.lab, ivf_billing.bp, ivf_donors.bp, ivf_consents.bp, ivf_consents.master, dental.bp, dental.master, dental_lab.lab, dental_lab.doc, ivf_lab.bp, er.bp, merge.bp, ot.doc, ot.bp, ot_tariff.bp, ot_pac.bp, ot_schedule.bp, ot_schedule.ward, ot_case.bp, ot_billing.bp, ot_billing.reports, insurance.preauth, insurance.claims, reports.bp,
                ipd.ipsetup, ipd.adt, ipd.ipemr, ipd.ipbill, ipd.housekeeping.bp, bb_masters.bp, bb_donors.bp, bb_donors.eq_bp, bb_collection.bp, bb_processing.bp, bb_units.bp, bb_lab_tests.bp, bb_requests.bp, bb_requests.doc, bb_patient_lab.bp, bb_issue.bp, bb_transfusion.bp, cssd_masters.bp, cssd_process.bp, cssd_qc.bp, cssd_requests.bp, cssd_requests.alloc, cssd_loaners.bp, cssd_quality.bp, cssd_dashboard.bp):
         app.register_blueprint(bp)
+    from . import sites
+    sites.register(app)
+    from . import groupchart
+    groupchart.register(app)
     from .pg import data as pg_data
     pg_data.register_cli(app)  # flask pg-copy [--check]
     retention.register_cli(app)  # flask retention-run [--apply]

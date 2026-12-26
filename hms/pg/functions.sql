@@ -93,3 +93,12 @@ BEGIN
     units := div(mantissa * ('1e' || n)::numeric + half, half * 2);
     RETURN sign(x) * (units::text || 'e-' || n)::double precision;
 END $$;
+
+-- E2: the facility new rows belong to, and the facilities whose rows this connection sees. Not set: none.
+CREATE OR REPLACE FUNCTION here() RETURNS bigint LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN nullif(current_setting('hms.facility', true), '')::bigint;
+CREATE OR REPLACE FUNCTION visible_facilities() RETURNS bigint[] LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN coalesce(nullif(current_setting('hms.facilities', true), ''), '{}')::bigint[];
+-- E2-3: while one patient's record is read across the group (`sites.everywhere`) more facilities can be read, never changed.
+CREATE OR REPLACE FUNCTION readable_facilities() RETURNS bigint[] LANGUAGE sql STABLE PARALLEL SAFE
+    RETURN coalesce(nullif(current_setting('hms.readable', true), ''), nullif(current_setting('hms.facilities', true), ''), '{}')::bigint[];

@@ -4,7 +4,7 @@
 <h1>{{ tr("Bills") }}</h1>
 <section class="card"><div class="table-wrap"><table>
 <thead><tr><th>{{ tr("Bill") }}</th><th>{{ tr("Date") }}</th><th>{{ tr("Payer") }}</th><th>{{ tr("Net") }}</th><th>{{ tr("Paid") }}</th><th>{{ tr("Due") }}</th><th></th></tr></thead>
-<tbody>{% for b in rows %}{% set due = (b.net or 0) - (b.paid or 0) %}<tr><td class="mono">{{ b.bill_no }}</td><td>{{ b.bill_at[:10]|nice_date }}</td><td>{{ tr(b.payer_type) }}</td>
+<tbody>{% for b in rows %}{% set due = (b.net or 0) - (b.paid or 0) %}<tr><td><span class="mono">{{ b.bill_no }}</span>{% if facility_name(b.facility_id) %}<div class="muted small">{{ facility_name(b.facility_id) }}</div>{% endif %}</td><td>{{ b.bill_at[:10]|nice_date }}</td><td>{{ tr(b.payer_type) }}</td>
 <td>{{ '%.2f'|format(b.net or 0) }}</td><td>{{ '%.2f'|format(b.paid or 0) }}</td><td>{{ '%.2f'|format(due) }}</td>
 <td>{% if b.pending_link %}{{ tr("Payment request waiting") }}{% elif due > 0 and b.payer_type == 'Self pay' %}
 <form method="post" action="{{ url_for('portal.pay', bid=b.id) }}" class="toolbar"><input type="hidden" name="_csrf" value="{{ csrf_token() }}">

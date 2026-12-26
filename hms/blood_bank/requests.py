@@ -105,9 +105,11 @@ def candidates(db, r, st):
 
 def history_conflict(db, patient_id, abo, rh, exclude_sample=None):
     """Message when (abo, rh) differs from the patient's earlier authorised group, else None."""
-    prev = db.execute("""SELECT sample_no, abo_group, rh_d FROM bb_patient_samples
-                         WHERE patient_id = ? AND status = 'Authorised' AND abo_group IS NOT NULL AND id != ?
-                         ORDER BY taken_at DESC LIMIT 1""", (patient_id, exclude_sample or -1)).fetchone()
+    from ..sites import everywhere
+    with everywhere(db):
+        prev = db.execute("""SELECT sample_no, abo_group, rh_d FROM bb_patient_samples
+                             WHERE patient_id = ? AND status = 'Authorised' AND abo_group IS NOT NULL AND id != ?
+                             ORDER BY taken_at DESC LIMIT 1""", (patient_id, exclude_sample or -1)).fetchone()
     if prev and (prev["abo_group"], prev["rh_d"]) != (abo, rh):
         return (f"Group {donor_group_text(abo, rh)} differs from the patient's earlier group "
                 f"{donor_group_text(prev['abo_group'], prev['rh_d'])} (sample {prev['sample_no']}). Possible wrong blood "

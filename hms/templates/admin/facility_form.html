@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Facility") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Edit facility") if fid else tr("New facility") }}</h1></div>
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="grid">
+    <label><span>{{ tr("Code") }}<b class="star">*</b></span><input name="code" value="{{ f.code or '' }}" required maxlength="4" pattern="[A-Za-z0-9]{1,4}">
+      <span class="small muted">{{ tr("Used in document numbers.") }}</span></label>
+    <label><span>{{ tr("Kind") }}<b class="star">*</b></span><select name="kind">{% for k in kinds %}<option value="{{ k }}" {{ 'selected' if f.kind == k }}>{{ tr(k) }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ f.name or '' }}" required maxlength="120"></label>
+    <label><span>{{ tr("Name (Arabic)") }}</span><input name="name_ar" dir="rtl" value="{{ f.name_ar or '' }}" maxlength="120"></label>
+    <label><span>{{ tr("Legal entity") }}<b class="star">*</b></span><select name="legal_entity_id">{% for e in entities %}<option value="{{ e.id }}" {{ 'selected' if f.legal_entity_id == e.id }}>{{ e.name }}</option>{% endfor %}</select></label>
+    <label><span>{{ tr("Licence number") }}</span><input name="licence_no" value="{{ f.licence_no or '' }}"></label>
+    <label><span>{{ tr("Address") }}</span><input name="address" value="{{ f.address or '' }}"></label>
+    <label><span>{{ tr("City") }}</span><input name="city" value="{{ f.city or '' }}"></label>
+    <label><span>{{ tr("Phone") }}</span><input name="phone" value="{{ f.phone or '' }}"></label>
+  </div>
+  {% if fid %}<label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if f.active }}> {{ tr("Open") }}</label>{% endif %}
+  <div class="actions"><button class="btn">{{ tr("Save") }}</button> <a class="btn ghost" href="{{ url_for('sites.index') }}">{{ tr("Cancel") }}</a></div>
+</form>
+{% endblock %}

@@ -150,6 +150,7 @@ class Savepoints:
 
 class Connection(Savepoints, sqlite3.Connection):
     engine = "sqlite"
+    facility = 1  # SQLite holds one (E2)
 
     def begin_write(self):
         """Take the write lock now, before the first read (views read then write: document numbers, stock, the audit
@@ -248,6 +249,27 @@ def check_references(db, on):
     db.execute(f"PRAGMA foreign_keys = {'ON' if on else 'OFF'}")
 
 
+def keys_per_facility(db):
+    """A backup file of several facilities (E2 rule 6): what is unique per facility there (`facility_map.PER_FACILITY`) must be so in the
+    file too, or a second hospital's settings, stations and privileges would not fit. For an empty file, outside a transaction."""
+    from .facility_map import PER_FACILITY
+    for table, key in PER_FACILITY.items():
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone()[0]
+        extra = [r[0] for r in db.execute("SELECT sql FROM sqlite_master WHERE type IN ('index', 'trigger') AND tbl_name = ? AND sql IS NOT NULL", (table,))]
+        whole = re.compile(rf",?\s*(UNIQUE|PRIMARY KEY)\s*\({re.escape(key).replace(', ', r',\s*').replace(chr(92) + ' ', r'\s*')}\)")
+        kind, new = "UNIQUE", whole.sub("", sql)
+        if new == sql:
+            new = re.sub(rf"(\n\s*{key}\s[^\n]*?)\s(UNIQUE|PRIMARY KEY)\b", r"\1", sql, count=1)
+        if new == sql:
+            raise RuntimeError(f"{table}: the rule for ({key}) wasn't found")
+        if "PRIMARY KEY" not in new:
+            kind = "PRIMARY KEY"
+        db.execute(f"DROP TABLE {table}")
+        db.execute(f"{new[:new.rindex(')')]}\n, {kind} (facility_id, {key}))")
+        for x in extra:
+            db.execute(x)
+
+
 def one_file(db):
     """A SQLite file without companions (-wal, -shm): it can be copied and moved."""
     db.execute("PRAGMA journal_mode = DELETE")
@@ -297,6 +319,80 @@ def _tokens(sql):
     return out
 
 
+# Columns of the growing tables whose lists ask for a day (scripts/make_pg_schema.py, DAYS)
+DAY_COLUMNS = {"ENCOUNTER_AT", "BILL_AT", "PAID_AT", "AUTHORISED_AT", "COLLECTED_AT", "AT", "ORDERED_AT"}
+
+
+@lru_cache(maxsize=8192)
+def with_day_ranges(sql):
+    """`date(e.encounter_at) = ?` → `(date(e.encounter_at) = ? AND e.encounter_at >= ? AND e.encounter_at < ? || '~')`: the same rows, but
+    PostgreSQL may use an index for the plain comparison while the facility filter is on; for a function of ours it may not (E2-1 rule 5).
+    Returns (statement, which value goes to which placeholder – None when nothing changed)."""
+    toks = [t for t in _tokens(sql) if t[0] not in ("space", "comment")]
+    words = [t.upper() if k == "word" else t for k, t in toks]
+    at = lambda i: words[i] if 0 <= i < len(words) else ""
+
+    def value(i):
+        """The end of a value without columns at i, or None."""
+        if at(i) == "?" or i < len(toks) and toks[i][0] == "text":
+            end = i + 1
+        elif at(i) == "DATE" and at(i + 1) == "(":
+            depth, end = 0, i + 1
+            while True:
+                if end >= len(words) or toks[end][0] == "word" and at(end) != "DATE":
+                    return None
+                depth += {"(": 1, ")": -1}.get(at(end), 0)
+                end += 1
+                if depth == 0:
+                    break
+        else:
+            return None
+        return None if at(end) in ("||", "+", "-", "*", "/", ".") else end
+
+    out, order, i, marks, changed = [], [], 0, 0, False
+
+    def put(a, b, first):
+        """The tokens a … b; `first` = the number of the first placeholder among them."""
+        for j in range(a, b):
+            out.append(toks[j][1])
+            if at(j) == "?":
+                order.append(first)
+                first += 1
+        return first
+
+    while i < len(toks):
+        j = i + 2
+        if at(j + 1) == ".":
+            j += 2
+        if not (at(i) == "DATE" and at(i + 1) == "(" and at(j) in DAY_COLUMNS and at(j + 1) == ")" and at(i - 1) in ("WHERE", "AND", "ON", "(")):
+            marks, i = put(i, i + 1, marks), i + 1
+            continue
+        op, low, high = at(j + 2), j + 3, None
+        end = value(low) if op in ("=", ">=", "<=", "<", ">", "BETWEEN") else None
+        if end and op == "BETWEEN":
+            high = end + 1
+            end = value(high) if at(end) == "AND" else None
+        if not end:
+            marks, i = put(i, i + 1, marks), i + 1
+            continue
+        column, changed = "".join(toks[k][1] for k in range(i + 2, j + 1)), True
+        start = marks
+        out.append("(")
+        marks = put(i, end, marks)
+        second = start + words[low:high - 1].count("?") if high else start
+        if op in ("=", ">=", ">", "BETWEEN"):
+            out.extend(["AND", column, ">="])
+            put(low, high - 1 if high else end, start)
+        if op != ">=" and op != ">":
+            out.extend(["AND", column, "<"])
+            put(high or low, end, second)
+            if op != "<":
+                out.append("|| '~'")
+        out.append(")")
+        i = end
+    return (" ".join(out), tuple(order)) if changed else (sql, None)
+
+
 @lru_cache(maxsize=8192)
 def to_postgres(sql):
     """The same statement for PostgreSQL (psycopg placeholders). Raises UntranslatedSQL for a construct it knows it
@@ -309,6 +405,12 @@ def to_postgres(sql):
     out = [t.replace("%", "%%") for _k, t in toks]
     pre, post = [""] * len(toks), [""] * len(toks)  # brackets added around a token (calls inside calls)
     ignore = False
+    if words[:1] == ["INSERT"] and "CONFLICT" in words:
+        from .facility_map import PER_FACILITY
+        own = PER_FACILITY.get(words[words.index("INTO") + 1].strip('"').lower())  # the key holds the facility there (E2-1 rule 7)
+        n = words.index("CONFLICT") + 1
+        if own and words[n:n + 1] == ["("] and " ".join(words[n + 1:words.index(")", n)]).lower().replace(" ,", ",") == own:
+            post[sig[n]] = "facility_id, "
 
     def at(n):
         return words[n] if 0 <= n < len(words) else ""

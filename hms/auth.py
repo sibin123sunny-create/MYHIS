@@ -278,6 +278,8 @@ def start_session(db, user, nxt=""):
     g.user = user
     audit("login", "user", user["id"])
     db.commit()
+    from .sites import start
+    start(db, user)
     return redirect(safe_path(nxt, landing_page(user)))
 
 

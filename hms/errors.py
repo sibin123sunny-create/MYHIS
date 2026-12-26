@@ -84,6 +84,8 @@ def register(app):
     def server_error(e):
         # the exception itself is already in the log (Flask logs unhandled errors before calling this);
         # the request's transaction is never committed, so nothing was saved
+        if g.get("db") is not None:
+            g.db.rollback()  # PostgreSQL answers nothing more in a failed transaction, and the page below reads
         if is_json_request():
             return json_error("Server error", 500)
         return render_template("error.html", code=500, message=MESSAGES[500]), 500

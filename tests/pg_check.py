@@ -26,6 +26,8 @@ class Server:
         self.db.execute(f"CREATE SCHEMA {self.schema}")
         self.db.execute(f"SET search_path = {self.schema}, public")
         self.db.execute("SET hms.time_zone = 'Asia/Riyadh'")
+        self.db.execute("SET hms.facility = '1'")
+        self.db.execute("SET hms.facilities = '{1}'")  # what the application does for one facility (E2)
         try:
             if tables:
                 pg.upgrade(self.db, any_locale=True)

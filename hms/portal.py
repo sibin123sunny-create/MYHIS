@@ -137,6 +137,29 @@ def _account(db):
     return acc
 
 
+def place(db):
+    """(facility,) that new rows of this portal request belong to (E2 rule 10): of the booking, bill or visit it is about; for a new
+    booking the hospital chosen from the open ones; else where the patient was last. Called before the sign-in is checked, so it only decides
+    where, never whether."""
+    s = session.get("portal") or {}
+    acc = db.execute("SELECT patient_id FROM portal_accounts WHERE id = ?", (s.get("aid"),)).fetchone()
+    if acc is None:
+        return None
+    pid, args = s.get("act_as") or acc["patient_id"], request.view_args or {}
+    for table, rid in (("appointments", args.get("aid")), ("bills", args.get("bid")), ("encounters", request.form.get("encounter_id", type=int))):
+        if rid:
+            return db.execute(f"SELECT facility_id FROM {table} WHERE id = ? AND patient_id = ?", (rid, pid)).fetchone()
+    if request.blueprint == "portalpd":
+        r = db.execute("SELECT facility_id FROM dialysis_patients WHERE patient_id = ? ORDER BY id DESC LIMIT 1", (pid,)).fetchone()
+        if r:
+            return r
+    wanted = request.values.get("hospital", type=int) if request.endpoint == "portal.book" else None
+    return (db.execute("SELECT id FROM facilities WHERE id = ? AND active = 1", (wanted,)).fetchone()
+            or db.execute("""SELECT f.id FROM encounters e JOIN facilities f ON f.id = e.facility_id AND f.active = 1
+                             WHERE e.patient_id = ? ORDER BY e.encounter_at DESC, e.id DESC LIMIT 1""", (pid,)).fetchone()
+            or db.execute("SELECT MIN(id) FROM facilities WHERE active = 1").fetchone())
+
+
 def proxies(db, pid):
     """The account holder's own children under 18 linked on the family record (parent ↔ Son / Daughter)."""
     from .frontdesk import family
@@ -331,7 +354,9 @@ def book():
             db.commit()
             flash("Appointment booked.", "success")
             return redirect(url_for("portal.appointments"))
-    return render_template("portal/book.html", doctors=doctors, did=did, day=day, slots=slots, today=date.today().isoformat())
+    hospitals = db.execute("SELECT id, name, name_ar FROM facilities WHERE active = 1 AND kind != 'Warehouse' ORDER BY name").fetchall()
+    return render_template("portal/book.html", doctors=doctors, did=did, day=day, slots=slots, today=date.today().isoformat(),
+                           hospitals=hospitals if g.get("several_facilities") else [], hospital=(g.get("facility") or {}).get("id"))
 
 
 @bp.route("/appointments/<int:aid>/cancel", methods=("POST",))

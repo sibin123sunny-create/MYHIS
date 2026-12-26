@@ -791,6 +791,10 @@ uploads, sessions, cross-site requests): see `handoff.md` section 66. What the h
      can't come back on its own. Drill on one PC: `postgresql-test/scripts/standby_drill.py`.
   7. **Several HIS processes** (one per processor core) behind the reverse proxy may share one database; they need the same secret key and the same uploads folder.
      Set `HMS_DATABASE_POOL` (default 8 per process) below the server's `max_connections`. Run only one `worker` service.
+- **Several hospitals in one system** (stage E2; PostgreSQL only): set `HMS_MULTI_FACILITY=yes`, then User Management → *Facilities*. Before the second facility: confirm invoicing units and
+  branches with ZATCA and the provider identity with CHI, choose the short codes (they start the new facility's document numbers), and decide who may change the shared masters.
+  Tick for each login where it may work; its privileges are given at each facility. A new facility starts without privileges, beds, stores and e-invoicing settings. Backups hold all facilities; restore
+  them with `pg-copy`, never as a SQLite HIS. The database user must not be a superuser or have `BYPASSRLS`: the HIS refuses to start with it.
 - Patient data is sensitive health information: follow your local rules
   (e.g. India DPDP Act / ABDM, HIPAA, GDPR) for access, retention and hosting.
 

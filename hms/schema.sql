@@ -1,3 +1,33 @@
+-- Structure of the hospital group (stage E2-1). Owned tables (hms/facility_map.py) carry `facility_id`; PostgreSQL shows only the working facility's rows.
+CREATE TABLE IF NOT EXISTS org_groups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    name_ar TEXT
+);
+CREATE TABLE IF NOT EXISTS legal_entities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    group_id INTEGER NOT NULL REFERENCES org_groups(id),
+    name TEXT NOT NULL UNIQUE,
+    name_ar TEXT,
+    cr_number TEXT,                              -- commercial registration
+    vat_number TEXT,
+    active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS facilities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    legal_entity_id INTEGER NOT NULL REFERENCES legal_entities(id),
+    code TEXT NOT NULL UNIQUE,                   -- short, used in document numbers
+    name TEXT NOT NULL UNIQUE,
+    name_ar TEXT,
+    kind TEXT NOT NULL DEFAULT 'Hospital',
+    licence_no TEXT,                             -- MOH licence
+    address TEXT,
+    city TEXT,
+    phone TEXT,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+
 ﻿PRAGMA foreign_keys = ON;
 
 -- Employees (shown as "Employees" in the app). An employee may or may not have a system
@@ -17,7 +47,8 @@ CREATE TABLE IF NOT EXISTS users (
     designation   TEXT,
     phone         TEXT,
     email         TEXT,
-    can_login     INTEGER NOT NULL DEFAULT 1
+    can_login     INTEGER NOT NULL DEFAULT 1,
+    group_editor  INTEGER NOT NULL DEFAULT 0   -- may change the masters all facilities share (E2-4)
 );
 
 CREATE TABLE IF NOT EXISTS departments (
@@ -32,7 +63,8 @@ CREATE TABLE IF NOT EXISTS clinics (
     code          TEXT,
     department_id INTEGER NOT NULL REFERENCES departments(id),
     description   TEXT,
-    active        INTEGER NOT NULL DEFAULT 1
+    active        INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Doctor profile (scheduling details). Linked to a login via users.doctor_id.
@@ -75,7 +107,8 @@ CREATE TABLE IF NOT EXISTS ivf_couples (
     created_by     INTEGER REFERENCES users(id),
     unlinked_at    TEXT,
     unlinked_by    INTEGER REFERENCES users(id),
-    unlink_reason  TEXT
+    unlink_reason  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_female ON ivf_couples(female_id) WHERE status = 'Active';
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_couples_male ON ivf_couples(male_id) WHERE status = 'Active';
@@ -126,7 +159,8 @@ CREATE TABLE IF NOT EXISTS ivf_cycles (
     created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by         INTEGER REFERENCES users(id),
     updated_at         TEXT,
-    updated_by         INTEGER REFERENCES users(id)
+    updated_by         INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_cycles_couple_id ON ivf_cycles(couple_id);
 
@@ -148,7 +182,8 @@ CREATE TABLE IF NOT EXISTS ivf_scans (
     recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted          INTEGER NOT NULL DEFAULT 0,
     deleted_by       INTEGER REFERENCES users(id),
-    deleted_at       TEXT
+    deleted_at       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_scans_cycle_id ON ivf_scans(cycle_id);
 
@@ -176,6 +211,7 @@ CREATE TABLE IF NOT EXISTS ivf_embryos (
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at        TEXT,
     updated_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (cycle_id, embryo_no)
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_embryos_cycle_id ON ivf_embryos(cycle_id);
@@ -211,7 +247,8 @@ CREATE TABLE IF NOT EXISTS ivf_charges (
     stage           TEXT    NOT NULL,
     amount          REAL    NOT NULL,
     posted_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    posted_by       INTEGER REFERENCES users(id)
+    posted_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_ivf_charges_once ON ivf_charges(cycle_id, package_item_id, COALESCE(embryo_id, 0));
 CREATE INDEX IF NOT EXISTS ix_ivf_charges_bill_id ON ivf_charges(bill_id);
@@ -244,7 +281,8 @@ CREATE TABLE IF NOT EXISTS ivf_donors (
     created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by            INTEGER REFERENCES users(id),
     updated_at            TEXT,
-    updated_by            INTEGER REFERENCES users(id)
+    updated_by            INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ivf_donor_tests (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -254,7 +292,8 @@ CREATE TABLE IF NOT EXISTS ivf_donor_tests (
     abnormal     INTEGER NOT NULL DEFAULT 0,
     result       TEXT,
     recorded_by  INTEGER REFERENCES users(id),
-    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_donor_tests_donor_id ON ivf_donor_tests(donor_id);
 -- Frozen donor sperm vials
@@ -274,7 +313,8 @@ CREATE TABLE IF NOT EXISTS ivf_donor_samples (
     discard_reason TEXT,
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by     INTEGER REFERENCES users(id),
-    updated_by     INTEGER REFERENCES users(id)
+    updated_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_donor_samples_donor_id ON ivf_donor_samples(donor_id);
 
@@ -317,7 +357,8 @@ CREATE TABLE IF NOT EXISTS ivf_consents (
     withdrawn_by    INTEGER REFERENCES users(id),
     withdraw_reason TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_consents_cycle_id ON ivf_consents(cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_consents_donor_id ON ivf_consents(donor_id);
@@ -369,7 +410,8 @@ CREATE TABLE IF NOT EXISTS dental_entries (
     closed_by          INTEGER REFERENCES users(id),
     closed_at          TEXT,
     created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by         INTEGER REFERENCES users(id)
+    created_by         INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dental_entries_patient_id ON dental_entries(patient_id);
 
@@ -410,7 +452,8 @@ CREATE TABLE IF NOT EXISTS dental_lab_orders (
     cancel_reason    TEXT,
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by       INTEGER REFERENCES users(id),
-    updated_at       TEXT
+    updated_at       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dental_lab_orders_patient_id ON dental_lab_orders(patient_id);
 CREATE INDEX IF NOT EXISTS ix_dental_lab_orders_status ON dental_lab_orders(status);
@@ -424,7 +467,8 @@ CREATE TABLE IF NOT EXISTS dental_lab_assignments (
     assigned_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     assigned_by   INTEGER REFERENCES users(id),
     done_at       TEXT,
-    done_note     TEXT
+    done_note     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dental_lab_assignments_order_id ON dental_lab_assignments(order_id);
 CREATE INDEX IF NOT EXISTS ix_dental_lab_assignments_technician ON dental_lab_assignments(technician_id, status);
@@ -440,6 +484,7 @@ CREATE TABLE IF NOT EXISTS dental_lab_tryins (
     doctor_note  TEXT,
     result_at    TEXT,
     result_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (order_id, round)
 );
 CREATE TABLE IF NOT EXISTS dental_lab_events (
@@ -448,7 +493,8 @@ CREATE TABLE IF NOT EXISTS dental_lab_events (
     event     TEXT    NOT NULL,
     note      TEXT,
     at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    by_user   INTEGER REFERENCES users(id)
+    by_user   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dental_lab_events_order_id ON dental_lab_events(order_id);
 
@@ -472,7 +518,8 @@ CREATE TABLE IF NOT EXISTS ivf_sperm_samples (
     status          TEXT    NOT NULL DEFAULT 'Prepared' CHECK (status IN ('Prepared', 'Used', 'Discarded')),
     embryologist_id INTEGER REFERENCES users(id),
     witness_id      INTEGER REFERENCES users(id),
-    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_sperm_samples_cycle_id ON ivf_sperm_samples(cycle_id);
 CREATE TABLE IF NOT EXISTS ivf_inseminations (
@@ -485,7 +532,8 @@ CREATE TABLE IF NOT EXISTS ivf_inseminations (
     embryologist_id INTEGER REFERENCES users(id),
     witness_id      INTEGER REFERENCES users(id),
     notes           TEXT,
-    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_inseminations_cycle_id ON ivf_inseminations(cycle_id);
 
@@ -501,7 +549,8 @@ CREATE TABLE IF NOT EXISTS ivf_room_bookings (
     notes         TEXT,
     cancel_reason TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_cycle_id ON ivf_room_bookings(cycle_id);
 CREATE INDEX IF NOT EXISTS ix_ivf_room_bookings_room_start ON ivf_room_bookings(room, start_at);
@@ -513,7 +562,8 @@ CREATE TABLE IF NOT EXISTS perio_exams (
     encounter_id  INTEGER REFERENCES encounters(id),
     notes         TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_perio_exams_patient_id ON perio_exams(patient_id);
 CREATE TABLE IF NOT EXISTS perio_teeth (
@@ -525,7 +575,8 @@ CREATE TABLE IF NOT EXISTS perio_teeth (
     bop        TEXT,                                      -- '010000': bleeding on probing per site
     plaque     TEXT,                                      -- '000100'
     mobility   INTEGER,                                   -- 0-3
-    furcation  INTEGER,                                   -- 0-3 (grade)
+    furcation  INTEGER,
+    facility_id INTEGER NOT NULL DEFAULT 1,                                   -- 0-3 (grade)
     UNIQUE (exam_id, tooth)
 );
 CREATE INDEX IF NOT EXISTS ix_perio_teeth_exam_id ON perio_teeth(exam_id);
@@ -545,7 +596,8 @@ CREATE TABLE IF NOT EXISTS dental_images (
     uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted       INTEGER NOT NULL DEFAULT 0,
     deleted_at    TEXT,
-    deleted_by    INTEGER REFERENCES users(id)
+    deleted_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dental_images_patient_id ON dental_images(patient_id);
 
@@ -573,7 +625,8 @@ CREATE TABLE IF NOT EXISTS ot_tariff (
     recovery_rate     REAL NOT NULL DEFAULT 0,
     room_applies      TEXT,                               -- parts the room-category % applies to (comma list)
     emergency_applies TEXT,
-    updated_at        TEXT
+    updated_at        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ot_theatres (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -581,7 +634,8 @@ CREATE TABLE IF NOT EXISTS ot_theatres (
     theatre_type    TEXT    NOT NULL DEFAULT 'Major',
     first_hour_rate REAL    NOT NULL DEFAULT 0 CHECK (first_hour_rate >= 0),
     extra_30_rate   REAL    NOT NULL DEFAULT 0 CHECK (extra_30_rate >= 0),
-    active          INTEGER NOT NULL DEFAULT 1
+    active          INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ot_anaesthesia_types (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -616,7 +670,8 @@ CREATE TABLE IF NOT EXISTS ot_requests (
     estimate_json       TEXT,                            -- lines + tariff values used
     estimated_at        TEXT,
     created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by          INTEGER REFERENCES users(id)
+    created_by          INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_requests_patient_id ON ot_requests(patient_id);
 CREATE INDEX IF NOT EXISTS ix_ot_requests_status ON ot_requests(status, planned_date);
@@ -627,7 +682,8 @@ CREATE TABLE IF NOT EXISTS ot_request_procedures (
     code       TEXT    NOT NULL,
     name       TEXT    NOT NULL,
     side       TEXT    NOT NULL DEFAULT 'N/A' CHECK (side IN ('N/A', 'Left', 'Right', 'Bilateral')),
-    is_primary INTEGER NOT NULL DEFAULT 0
+    is_primary INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_request_procedures_request_id ON ot_request_procedures(request_id);
 
@@ -654,7 +710,8 @@ CREATE TABLE IF NOT EXISTS ot_pac (
     premedication       TEXT,
     notes               TEXT,
     created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by          INTEGER REFERENCES users(id)
+    created_by          INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_pac_request_id ON ot_pac(request_id);
 CREATE TABLE IF NOT EXISTS ot_consent_templates (
@@ -685,7 +742,8 @@ CREATE TABLE IF NOT EXISTS ot_consents (
     withdrawn_by    INTEGER REFERENCES users(id),
     withdrawn_at    TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_consents_request_id ON ot_consents(request_id);
 
@@ -706,7 +764,8 @@ CREATE TABLE IF NOT EXISTS ot_preop (
     checked_by     INTEGER REFERENCES users(id),
     checked_at     TEXT,
     sent_at        TEXT,
-    sent_by        INTEGER REFERENCES users(id)
+    sent_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- The operation in theatre: WHO checklist (JSON per step), anaesthesia record, operation note, recovery
@@ -724,7 +783,8 @@ CREATE TABLE IF NOT EXISTS ot_cases (
     surgery_end_at      TEXT, op_note_by INTEGER REFERENCES users(id), op_note_at TEXT,
     sign_out            TEXT, sign_out_by INTEGER REFERENCES users(id), out_of_room_at TEXT,
     recovery_in_at      TEXT, recovery_out_at TEXT, destination TEXT, recovery_note TEXT,
-    recovery_by         INTEGER REFERENCES users(id)
+    recovery_by         INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ot_case_procedures (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -732,7 +792,8 @@ CREATE TABLE IF NOT EXISTS ot_case_procedures (
     service_id INTEGER NOT NULL REFERENCES services(id),
     code       TEXT    NOT NULL,
     name       TEXT    NOT NULL,
-    side       TEXT    NOT NULL DEFAULT 'N/A'
+    side       TEXT    NOT NULL DEFAULT 'N/A',
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_case_procedures_case_id ON ot_case_procedures(case_id);
 CREATE TABLE IF NOT EXISTS ot_case_vitals (
@@ -741,7 +802,8 @@ CREATE TABLE IF NOT EXISTS ot_case_vitals (
     phase       TEXT    NOT NULL CHECK (phase IN ('Intra-op', 'Recovery')),
     at          TEXT    NOT NULL,
     bp TEXT, pulse INTEGER, spo2 INTEGER, etco2 INTEGER, pain INTEGER, aldrete INTEGER, note TEXT,
-    recorded_by INTEGER REFERENCES users(id)
+    recorded_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_case_vitals_case_id ON ot_case_vitals(case_id);
 
@@ -756,7 +818,8 @@ CREATE TABLE IF NOT EXISTS ot_charges (
     snapshot       TEXT    NOT NULL,                     -- tariff values used
     adjust_reason  TEXT,
     posted_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    posted_by      INTEGER REFERENCES users(id)
+    posted_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ot_charge_items (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -767,7 +830,8 @@ CREATE TABLE IF NOT EXISTS ot_charge_items (
     qty          INTEGER NOT NULL,
     note         TEXT,
     issued_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    issued_by    INTEGER REFERENCES users(id)
+    issued_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_charge_items_request_id ON ot_charge_items(request_id);
 
@@ -809,7 +873,8 @@ CREATE TABLE IF NOT EXISTS einvoice_settings (
     enabled        INTEGER NOT NULL DEFAULT 0,
     seller_name    TEXT, seller_name_ar TEXT, vat_number TEXT, cr_number TEXT,
     building_no    TEXT, street TEXT, district TEXT, city TEXT, postal_code TEXT, additional_no TEXT,
-    vat_rate       REAL    NOT NULL DEFAULT 15
+    vat_rate       REAL    NOT NULL DEFAULT 15,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS einvoices (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -828,7 +893,8 @@ CREATE TABLE IF NOT EXISTS einvoices (
     reason          TEXT,
     ref_einvoice_id INTEGER REFERENCES einvoices(id),
     issued_at       TEXT    NOT NULL,
-    issued_by       INTEGER REFERENCES users(id)
+    issued_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_einvoices_bill_id ON einvoices(bill_id);
 
@@ -857,7 +923,8 @@ CREATE TABLE IF NOT EXISTS er_code_blue (
     team         TEXT,
     notes        TEXT,
     created_by   INTEGER REFERENCES users(id),
-    ended_by     INTEGER REFERENCES users(id)
+    ended_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_er_code_blue_encounter_id ON er_code_blue(encounter_id);
 
@@ -917,7 +984,8 @@ CREATE TABLE IF NOT EXISTS appointments (
     guest_name    TEXT,               -- caller's details while not registered
     guest_phone   TEXT,
     guest_gender  TEXT,
-    guest_age     INTEGER
+    guest_age     INTEGER,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS idx_appt_doctor_day ON appointments(doctor_id, appt_date);
@@ -961,7 +1029,13 @@ CREATE TABLE IF NOT EXISTS user_privileges (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     menu TEXT NOT NULL,
     action TEXT NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (user_id, menu, action)
+);
+CREATE TABLE IF NOT EXISTS user_facilities (          -- where a login may work (E2-2); administrators everywhere
+    user_id  INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    facility INTEGER NOT NULL REFERENCES facilities(id),
+    PRIMARY KEY (user_id, facility)
 );
 
 -- Encounters (visits): created when a patient arrives, from a checked-in appointment or as a walk-in.
@@ -991,7 +1065,8 @@ CREATE TABLE IF NOT EXISTS encounters (
     call_count      INTEGER NOT NULL DEFAULT 0,
     doctor_note     TEXT,                           -- front office → doctor (e.g. needs a translator)
     doctor_note_by  INTEGER REFERENCES users(id),
-    doctor_note_at  TEXT
+    doctor_note_at  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_enc_patient ON encounters(patient_id);
 CREATE INDEX IF NOT EXISTS idx_enc_doctor_day ON encounters(doctor_id, encounter_at);
@@ -1015,7 +1090,8 @@ CREATE TABLE IF NOT EXISTS bills (
                   CHECK (status IN ('Unpaid', 'Partly paid', 'Paid', 'Cancelled')),
     cancel_reason TEXT,
     bill_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_bill_patient ON bills(patient_id);
 CREATE INDEX IF NOT EXISTS idx_bill_encounter ON bills(encounter_id);
@@ -1028,7 +1104,8 @@ CREATE TABLE IF NOT EXISTS bill_items (
     description TEXT    NOT NULL,
     qty         REAL    NOT NULL DEFAULT 1,
     rate        REAL    NOT NULL DEFAULT 0,
-    amount      REAL    NOT NULL DEFAULT 0
+    amount      REAL    NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_bill_items ON bill_items(bill_id);
 
@@ -1040,7 +1117,8 @@ CREATE TABLE IF NOT EXISTS payments (
     mode        TEXT    NOT NULL,
     reference   TEXT,
     paid_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    received_by INTEGER REFERENCES users(id)
+    received_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_pay_bill ON payments(bill_id);
 
@@ -1061,7 +1139,8 @@ CREATE TABLE IF NOT EXISTS medications (
     stopped_at   TEXT,
     stopped_by   INTEGER REFERENCES users(id),
     created_by   INTEGER REFERENCES users(id),
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_med_patient ON medications(patient_id, status);
 
@@ -1077,7 +1156,8 @@ CREATE TABLE IF NOT EXISTS clinical_reports (
     abnormal     INTEGER NOT NULL DEFAULT 0,
     file         TEXT,                               -- file name under instance/uploads
     created_by   INTEGER REFERENCES users(id),
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_report_patient ON clinical_reports(patient_id, report_date);
 
@@ -1097,7 +1177,8 @@ CREATE TABLE IF NOT EXISTS nursing_intake (
     recorded_by    INTEGER REFERENCES users(id),
     recorded_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_by     INTEGER REFERENCES users(id),
-    updated_at     TEXT
+    updated_at     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_nursing_intake_patient ON nursing_intake(patient_id);
 
@@ -1121,7 +1202,8 @@ CREATE TABLE IF NOT EXISTS vitals (
     fall_risk     TEXT,                    -- Low | Moderate | High
     triage_level  INTEGER,                 -- 1 (resuscitation) … 5 (non-urgent)
     notes         TEXT,
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_vitals_encounter ON vitals(encounter_id);
 -- Master → Vitals: the vital signs nurses can record (built-in codes are used for BP pair, °F, BMI).
@@ -1168,6 +1250,7 @@ CREATE TABLE IF NOT EXISTS vital_values (
     param_id       INTEGER NOT NULL REFERENCES vital_params(id),
     value_num      REAL,
     value_text     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (vitals_id, param_id)
 );
 CREATE INDEX IF NOT EXISTS idx_vitals_patient ON vitals(patient_id, recorded_at);
@@ -1192,7 +1275,8 @@ CREATE TABLE IF NOT EXISTS vital_template_answers (
     question_id  INTEGER NOT NULL REFERENCES vital_template_questions(id),
     answer       TEXT    NOT NULL,
     score        REAL    NOT NULL DEFAULT 0,
-    sort_order   INTEGER NOT NULL DEFAULT 0
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS vital_template_bands (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1215,7 +1299,8 @@ CREATE TABLE IF NOT EXISTS assessments (
     flag          TEXT    NOT NULL DEFAULT '',
     notes         TEXT,
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_assessments_encounter ON assessments(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_assessments_patient ON assessments(patient_id, recorded_at);
@@ -1225,6 +1310,7 @@ CREATE TABLE IF NOT EXISTS assessment_answers (
     question      TEXT    NOT NULL,
     answer        TEXT    NOT NULL,
     score         REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (assessment_id, sort_order)
 );
 
@@ -1276,7 +1362,8 @@ CREATE TABLE IF NOT EXISTS clinical_notes (
     recorded_by      INTEGER REFERENCES users(id),
     updated_at       TEXT,
     verified_at      TEXT,
-    verified_by      INTEGER REFERENCES users(id)
+    verified_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_clinical_notes_patient ON clinical_notes(patient_id, recorded_at);
 CREATE INDEX IF NOT EXISTS idx_clinical_notes_encounter ON clinical_notes(encounter_id);
@@ -1305,7 +1392,8 @@ CREATE TABLE IF NOT EXISTS encounter_complaints (
     name          TEXT    NOT NULL,
     duration      INTEGER,
     duration_unit TEXT,                 -- Hours | Days | Weeks | Months | Years
-    sort_order    INTEGER NOT NULL DEFAULT 0
+    sort_order    INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_enc_complaints ON encounter_complaints(encounter_id);
 -- Diagnoses of an encounter (ICD-10 code and description copied).
@@ -1321,7 +1409,8 @@ CREATE TABLE IF NOT EXISTS encounter_diagnoses (
     remark       TEXT,
     sort_order   INTEGER NOT NULL DEFAULT 0,
     created_by   INTEGER REFERENCES users(id),
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_enc_diagnoses ON encounter_diagnoses(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_diagnoses_patient ON encounter_diagnoses(patient_id);
@@ -1382,7 +1471,8 @@ CREATE TABLE IF NOT EXISTS service_orders (
     ordered_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     cancelled_by     INTEGER REFERENCES users(id),
     cancelled_at     TEXT,
-    cancel_reason    TEXT
+    cancel_reason    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_orders_encounter ON service_orders(encounter_id);
 CREATE INDEX IF NOT EXISTS idx_orders_patient ON service_orders(patient_id, ordered_at);
@@ -1455,6 +1545,7 @@ CREATE TABLE IF NOT EXISTS diag_resources (
     modality    TEXT,
     sort_order  INTEGER NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (section, name)
 );
 -- Workflow settings per section: authorisation levels and the PACS viewer link.
@@ -1466,7 +1557,8 @@ CREATE TABLE IF NOT EXISTS diag_settings (
     level3_name     TEXT,
     distinct_users  INTEGER NOT NULL DEFAULT 1,       -- each level signed by a different user
     pacs_url        TEXT,                             -- viewer link, {accession} and {mrn} are filled in
-    label_size      TEXT    NOT NULL DEFAULT '50x25'  -- Laboratory: sample label size (lab.LABEL_SIZES)
+    label_size      TEXT    NOT NULL DEFAULT '50x25',
+    facility_id INTEGER NOT NULL DEFAULT 1  -- Laboratory: sample label size (lab.LABEL_SIZES)
 );
 -- Lab samples: one per sample type per collection.
 CREATE TABLE IF NOT EXISTS lab_samples (
@@ -1484,13 +1576,15 @@ CREATE TABLE IF NOT EXISTS lab_samples (
     accepted_at   TEXT,
     rejected_by   INTEGER REFERENCES users(id),
     rejected_at   TEXT,
-    reject_reason TEXT
+    reject_reason TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_lab_samples_status ON lab_samples(status, collected_at);
 -- Every test that was in a sample, kept after a rejection (service_orders.sample_id then moves on to the new sample).
 CREATE TABLE IF NOT EXISTS lab_sample_tests (
     sample_id INTEGER NOT NULL REFERENCES lab_samples(id),
     order_id  INTEGER NOT NULL REFERENCES service_orders(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (sample_id, order_id)
 );
 CREATE INDEX IF NOT EXISTS idx_lab_sample_tests_order ON lab_sample_tests(order_id);
@@ -1510,7 +1604,8 @@ CREATE TABLE IF NOT EXISTS diag_results (
     entered_by      INTEGER REFERENCES users(id),
     entered_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     submitted_at    TEXT,
-    authorised_at   TEXT
+    authorised_at   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_diag_results_status ON diag_results(section, status);
 CREATE TABLE IF NOT EXISTS diag_result_values (
@@ -1522,7 +1617,8 @@ CREATE TABLE IF NOT EXISTS diag_result_values (
     value        TEXT,
     ref_range    TEXT,
     flag         TEXT,                                 -- H | L
-    sort_order   INTEGER NOT NULL DEFAULT 0
+    sort_order   INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_diag_values_result ON diag_result_values(result_id);
 -- A lab result with critical values (flag HH / LL / C), raised when the result is authorised:
@@ -1545,7 +1641,8 @@ CREATE TABLE IF NOT EXISTS critical_alerts (
     notify_note     TEXT,
     acknowledged_by INTEGER REFERENCES users(id),
     acknowledged_at TEXT,
-    ack_note        TEXT                                     -- action taken
+    ack_note        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1                                     -- action taken
 );
 CREATE INDEX IF NOT EXISTS idx_critical_status ON critical_alerts(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_critical_patient ON critical_alerts(patient_id, status);
@@ -1556,7 +1653,8 @@ CREATE TABLE IF NOT EXISTS diag_result_auth (
     action    TEXT    NOT NULL,                        -- Authorised | Returned
     remark    TEXT,
     user_id   INTEGER NOT NULL REFERENCES users(id),
-    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_diag_auth_result ON diag_result_auth(result_id);
 CREATE TABLE IF NOT EXISTS diag_result_files (
@@ -1566,7 +1664,8 @@ CREATE TABLE IF NOT EXISTS diag_result_files (
     original_name TEXT,
     kind          TEXT    NOT NULL DEFAULT 'image',    -- image | report
     uploaded_by   INTEGER REFERENCES users(id),
-    uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    uploaded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- ---------------- Purchase & Inventory ----------------
@@ -1577,7 +1676,8 @@ CREATE TABLE IF NOT EXISTS inv_stores (
     store_type    TEXT    NOT NULL DEFAULT 'Sub',    -- Main (receives purchases) | Sub
     is_pharmacy   INTEGER NOT NULL DEFAULT 0,        -- the OP Panel dispenses from this store
     department_id INTEGER REFERENCES departments(id),
-    active        INTEGER NOT NULL DEFAULT 1
+    active        INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 -- Taxes: a group (GST 18%, VAT 15%) is made of components (CGST 9% + SGST 9%).
 CREATE TABLE IF NOT EXISTS tax_groups (
@@ -1661,14 +1761,16 @@ CREATE TABLE IF NOT EXISTS purchase_requests (
     created_by    INTEGER REFERENCES users(id),
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by   INTEGER REFERENCES users(id),
-    approved_at   TEXT
+    approved_at   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS pr_lines (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     pr_id   INTEGER NOT NULL REFERENCES purchase_requests(id),
     item_id INTEGER NOT NULL REFERENCES drug_items(id),
     qty     REAL    NOT NULL,
-    remarks TEXT
+    remarks TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rfqs (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1679,14 +1781,16 @@ CREATE TABLE IF NOT EXISTS rfqs (
     remarks    TEXT,
     status     TEXT    NOT NULL DEFAULT 'Open',   -- Open | Closed (POs made) | Cancelled
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rfq_lines (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     rfq_id     INTEGER NOT NULL REFERENCES rfqs(id),
     item_id    INTEGER NOT NULL REFERENCES drug_items(id),
     qty        REAL    NOT NULL,
-    pr_line_id INTEGER REFERENCES pr_lines(id)
+    pr_line_id INTEGER REFERENCES pr_lines(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rfq_vendors (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1696,6 +1800,7 @@ CREATE TABLE IF NOT EXISTS rfq_vendors (
     quoted_at     TEXT,
     delivery_days INTEGER,
     remarks       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (rfq_id, vendor_id)
 );
 CREATE TABLE IF NOT EXISTS rfq_quotes (
@@ -1706,6 +1811,7 @@ CREATE TABLE IF NOT EXISTS rfq_quotes (
     discount_pct REAL    NOT NULL DEFAULT 0,
     tax_group_id INTEGER REFERENCES tax_groups(id),
     selected     INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (rfq_line_id, vendor_id)
 );
 CREATE TABLE IF NOT EXISTS purchase_orders (
@@ -1728,7 +1834,8 @@ CREATE TABLE IF NOT EXISTS purchase_orders (
     created_by    INTEGER REFERENCES users(id),
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by   INTEGER REFERENCES users(id),
-    approved_at   TEXT
+    approved_at   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS po_lines (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1743,7 +1850,8 @@ CREATE TABLE IF NOT EXISTS po_lines (
     tax_detail   TEXT,                          -- JSON: [{"name": "CGST", "rate": 9, "amount": 4.5}, …]
     amount       REAL    NOT NULL DEFAULT 0,    -- after discount and tax
     received_qty REAL    NOT NULL DEFAULT 0,
-    pr_line_id   INTEGER REFERENCES pr_lines(id)
+    pr_line_id   INTEGER REFERENCES pr_lines(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS grns (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1764,7 +1872,8 @@ CREATE TABLE IF NOT EXISTS grns (
     created_by        INTEGER REFERENCES users(id),
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by       INTEGER REFERENCES users(id),
-    approved_at       TEXT
+    approved_at       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS grn_lines (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1784,7 +1893,8 @@ CREATE TABLE IF NOT EXISTS grn_lines (
     tax_detail   TEXT,
     amount       REAL    NOT NULL DEFAULT 0,
     mrp          REAL,
-    batch_id     INTEGER REFERENCES stock_batches(id)
+    batch_id     INTEGER REFERENCES stock_batches(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 -- Stock: quantity per store, item and batch; every change is a movement.
 CREATE TABLE IF NOT EXISTS stock_batches (
@@ -1797,7 +1907,8 @@ CREATE TABLE IF NOT EXISTS stock_batches (
     cost_rate   REAL    NOT NULL DEFAULT 0,    -- landed cost per unit (after discount, with tax)
     mrp         REAL,
     vendor_id   INTEGER REFERENCES vendors(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_stock_batches ON stock_batches(store_id, item_id, expiry_date);
 CREATE TABLE IF NOT EXISTS stock_moves (
@@ -1811,7 +1922,8 @@ CREATE TABLE IF NOT EXISTS stock_moves (
     ref_no   TEXT,
     ref_id   INTEGER,
     note     TEXT,
-    user_id  INTEGER REFERENCES users(id)
+    user_id  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_stock_moves ON stock_moves(item_id, store_id, at);
 CREATE TABLE IF NOT EXISTS purchase_returns (
@@ -1828,7 +1940,8 @@ CREATE TABLE IF NOT EXISTS purchase_returns (
     created_by  INTEGER REFERENCES users(id),
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by INTEGER REFERENCES users(id),
-    approved_at TEXT
+    approved_at TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS purchase_return_lines (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1840,7 +1953,8 @@ CREATE TABLE IF NOT EXISTS purchase_return_lines (
     tax_rate    REAL    NOT NULL DEFAULT 0,
     tax_amount  REAL    NOT NULL DEFAULT 0,
     tax_detail  TEXT,
-    amount      REAL    NOT NULL DEFAULT 0
+    amount      REAL    NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS supplier_invoices (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1860,7 +1974,8 @@ CREATE TABLE IF NOT EXISTS supplier_invoices (
     created_by          INTEGER REFERENCES users(id),
     created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by         INTEGER REFERENCES users(id),
-    approved_at         TEXT
+    approved_at         TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS supplier_payments (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1872,7 +1987,8 @@ CREATE TABLE IF NOT EXISTS supplier_payments (
     reference  TEXT,
     paid_on    TEXT    NOT NULL DEFAULT (date('now', 'localtime')),
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS stock_transfers (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1881,7 +1997,8 @@ CREATE TABLE IF NOT EXISTS stock_transfers (
     to_store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
     remarks       TEXT,
     created_by    INTEGER REFERENCES users(id),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS stock_adjustments (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1889,14 +2006,16 @@ CREATE TABLE IF NOT EXISTS stock_adjustments (
     store_id   INTEGER NOT NULL REFERENCES inv_stores(id),
     reason     TEXT    NOT NULL,
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 -- Batches a dispensed bill line was taken from (put back if the pharmacy invoice is cancelled).
 CREATE TABLE IF NOT EXISTS dispense_batches (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     bill_item_id INTEGER NOT NULL REFERENCES bill_items(id),
     batch_id     INTEGER NOT NULL REFERENCES stock_batches(id),
-    qty          REAL    NOT NULL
+    qty          REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Manual stock entry (stock received outside a purchase order, e.g. opening stock or a local buy).
@@ -1908,7 +2027,8 @@ CREATE TABLE IF NOT EXISTS stock_entries (
     reference  TEXT,
     remarks    TEXT,
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 -- A sub-store asks its main store for items; the main store issues them (a stock transfer).
 -- Status: Pending → Partly issued → Issued (or Closed with the rest not issued, Rejected, Cancelled).
@@ -1924,7 +2044,8 @@ CREATE TABLE IF NOT EXISTS store_requests (
     created_by    INTEGER REFERENCES users(id),
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     closed_by     INTEGER REFERENCES users(id),
-    closed_at     TEXT
+    closed_at     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS store_request_lines (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1932,7 +2053,8 @@ CREATE TABLE IF NOT EXISTS store_request_lines (
     item_id    INTEGER NOT NULL REFERENCES drug_items(id),
     qty        REAL    NOT NULL,
     issued_qty REAL    NOT NULL DEFAULT 0,
-    remarks    TEXT
+    remarks    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- ---------------- Allergies (Clinical Decision Support) ----------------
@@ -1968,7 +2090,8 @@ CREATE TABLE IF NOT EXISTS allergy_overrides (
     allergy       TEXT    NOT NULL,                 -- the allergy as it read then
     reason        TEXT    NOT NULL,
     created_by    INTEGER REFERENCES users(id),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_allergy_override_patient ON allergy_overrides(patient_id);
 -- The reactions of an allergy: one allergen (generic / class / food) can cause several reactions,
@@ -2012,7 +2135,8 @@ CREATE TABLE IF NOT EXISTS prescribing_overrides (
     detail        TEXT    NOT NULL,
     reason        TEXT    NOT NULL,
     created_by    INTEGER REFERENCES users(id),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_rx_override_med ON prescribing_overrides(medication_id);
 CREATE INDEX IF NOT EXISTS idx_rx_override_patient ON prescribing_overrides(patient_id);
@@ -2035,7 +2159,8 @@ CREATE TABLE IF NOT EXISTS ip_buildings (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     name    TEXT    NOT NULL UNIQUE,
     code    TEXT,
-    active  INTEGER NOT NULL DEFAULT 1
+    active  INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ip_floors (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2043,6 +2168,7 @@ CREATE TABLE IF NOT EXISTS ip_floors (
     name        TEXT    NOT NULL,                    -- Ground floor, 1st floor, ...
     sort_order  INTEGER NOT NULL DEFAULT 0,
     active      INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (building_id, name)
 );
 CREATE TABLE IF NOT EXISTS ip_stations (
@@ -2050,7 +2176,8 @@ CREATE TABLE IF NOT EXISTS ip_stations (
     name    TEXT    NOT NULL UNIQUE,                 -- nursing station
     code    TEXT,
     floor_id INTEGER REFERENCES ip_floors(id),
-    active  INTEGER NOT NULL DEFAULT 1
+    active  INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ip_wards (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2058,7 +2185,8 @@ CREATE TABLE IF NOT EXISTS ip_wards (
     station_id    INTEGER NOT NULL REFERENCES ip_stations(id),
     department_id INTEGER REFERENCES departments(id),
     floor         TEXT,
-    active        INTEGER NOT NULL DEFAULT 1
+    active        INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 -- A room of a nursing station (no unit / ward): its beds are the occupancy (Single 1, Dual 2, Triple 3, Multi more).
 CREATE TABLE IF NOT EXISTS ip_rooms (
@@ -2069,6 +2197,7 @@ CREATE TABLE IF NOT EXISTS ip_rooms (
     capacity      INTEGER NOT NULL DEFAULT 1,
     department_id INTEGER REFERENCES departments(id),
     active        INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (station_id, room_no)
 );
 -- A bed is in a unit / ward (ward_id) or in a room (room_id), never both.
@@ -2081,6 +2210,7 @@ CREATE TABLE IF NOT EXISTS ip_beds (
     category_id    INTEGER NOT NULL REFERENCES ip_bed_categories(id),
     blocked_reason TEXT,                             -- not available (cleaning, maintenance); NULL = usable
     active         INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (ward_id, bed_no)
 );
 -- The doctor asks for an admission from the EMR; ADT admits the patient.
@@ -2099,7 +2229,8 @@ CREATE TABLE IF NOT EXISTS admission_requests (
     cancel_reason TEXT,
     admission_id  INTEGER REFERENCES admissions(id),
     requested_by  INTEGER REFERENCES users(id),
-    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_adm_req_status ON admission_requests(status, requested_at);
 -- An admission is an IP encounter (EMR, orders, medicines, vitals and notes work on it) plus these details.
@@ -2134,7 +2265,8 @@ CREATE TABLE IF NOT EXISTS admission_request_orders (
     executed_at        TEXT,                    -- executed by the ward nurse after the patient arrived
     executed_by        INTEGER REFERENCES users(id),
     created_by         INTEGER REFERENCES users(id),
-    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_adm_req_orders ON admission_request_orders(request_id, status);
 
@@ -2163,7 +2295,8 @@ CREATE TABLE IF NOT EXISTS admissions (
     clearance_note  TEXT,
     discharged_at   TEXT,
     discharged_by   INTEGER REFERENCES users(id),
-    cancel_reason   TEXT
+    cancel_reason   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_admissions_status ON admissions(status);
 -- Bed occupancy: one row per bed the patient was in; the charge basis and rate are copied when allocated.
@@ -2181,7 +2314,8 @@ CREATE TABLE IF NOT EXISTS bed_stays (
     created_by    INTEGER REFERENCES users(id),
     -- how the stay began: NULL admission, Permanent / Hold (the new bed) / Return (back to a held bed) transfer;
     -- Held = the bed kept for the patient during a Hold (charged too), Temporary = OT / procedure bed (not charged)
-    transfer_type TEXT
+    transfer_type TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_bed_stays_adm ON bed_stays(admission_id);
 CREATE INDEX IF NOT EXISTS idx_bed_stays_bed ON bed_stays(bed_id, to_at);
@@ -2199,7 +2333,8 @@ CREATE TABLE IF NOT EXISTS bed_cleaning (
     started_by    INTEGER REFERENCES users(id),
     done_at       TEXT,
     done_by       INTEGER REFERENCES users(id),
-    note          TEXT
+    note          TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_bed_cleaning_status ON bed_cleaning(status, bed_id);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bed_cleaning_open ON bed_cleaning(bed_id) WHERE status != 'Done';
@@ -2220,7 +2355,8 @@ CREATE TABLE IF NOT EXISTS transfer_requests (
     decided_at TEXT,
     decided_by INTEGER REFERENCES users(id),
     decision_note TEXT,
-    bed_stay_id INTEGER REFERENCES bed_stays(id)
+    bed_stay_id INTEGER REFERENCES bed_stays(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_transfer_requests_status ON transfer_requests(status, requested_at);
 CREATE INDEX IF NOT EXISTS idx_transfer_requests_adm ON transfer_requests(admission_id);
@@ -2235,7 +2371,8 @@ CREATE TABLE IF NOT EXISTS nursing_handovers (
     shift_date TEXT NOT NULL,
     note TEXT,
     handed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    received_at TEXT              -- the incoming nurse acknowledged it
+    received_at TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1              -- the incoming nurse acknowledged it
 );
 CREATE INDEX IF NOT EXISTS idx_nursing_handovers_to ON nursing_handovers(to_nurse_id, received_at);
 CREATE TABLE IF NOT EXISTS nurse_assignments (
@@ -2247,7 +2384,8 @@ CREATE TABLE IF NOT EXISTS nurse_assignments (
     handover_id INTEGER REFERENCES nursing_handovers(id),   -- set when it came by a handover
     ended_at TEXT,
     ended_by INTEGER REFERENCES users(id),
-    end_reason TEXT CHECK (end_reason IN ('Reassigned', 'Unassigned', 'Handover', 'Discharged', 'Cancelled'))
+    end_reason TEXT CHECK (end_reason IN ('Reassigned', 'Unassigned', 'Handover', 'Discharged', 'Cancelled')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_nurse_assignments_nurse ON nurse_assignments(nurse_id, ended_at);
 CREATE INDEX IF NOT EXISTS idx_nurse_assignments_adm ON nurse_assignments(admission_id);
@@ -2262,7 +2400,8 @@ CREATE TABLE IF NOT EXISTS nursing_shift_notes (
     written_by INTEGER NOT NULL REFERENCES users(id),
     written_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at TEXT,
-    deleted INTEGER NOT NULL DEFAULT 0
+    deleted INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_nursing_shift_notes_adm ON nursing_shift_notes(admission_id, shift_date);
 CREATE UNIQUE INDEX IF NOT EXISTS uq_nursing_shift_notes ON nursing_shift_notes(admission_id, shift_date, shift, written_by)
@@ -2300,7 +2439,8 @@ CREATE TABLE IF NOT EXISTS med_administrations (
     recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted INTEGER NOT NULL DEFAULT 0,
     deleted_at TEXT,
-    deleted_by INTEGER REFERENCES users(id)
+    deleted_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_med_administrations_adm ON med_administrations(admission_id, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_med_administrations_med ON med_administrations(medication_id);
@@ -2322,7 +2462,8 @@ CREATE TABLE IF NOT EXISTS io_entries (
     recorded_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
     deleted INTEGER NOT NULL DEFAULT 0,
     deleted_at TEXT,
-    deleted_by INTEGER REFERENCES users(id)
+    deleted_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_io_entries_adm ON io_entries(admission_id, measured_at);
 
@@ -2344,7 +2485,8 @@ CREATE TABLE IF NOT EXISTS verbal_orders (
     status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Verified')),
     verified_by INTEGER REFERENCES users(id),
     verified_at TEXT,
-    verify_note TEXT
+    verify_note TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_verbal_orders_doctor ON verbal_orders(doctor_id, status);
 CREATE INDEX IF NOT EXISTS idx_verbal_orders_adm ON verbal_orders(admission_id);
@@ -2362,7 +2504,8 @@ CREATE TABLE IF NOT EXISTS patient_indents (
     request_id INTEGER REFERENCES store_requests(id),    -- the replacement request
     remarks TEXT,
     created_by INTEGER REFERENCES users(id),
-    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_patient_indents_adm ON patient_indents(admission_id);
 CREATE TABLE IF NOT EXISTS patient_indent_lines (
@@ -2370,7 +2513,8 @@ CREATE TABLE IF NOT EXISTS patient_indent_lines (
     indent_id INTEGER NOT NULL REFERENCES patient_indents(id),
     item_id INTEGER NOT NULL REFERENCES drug_items(id),
     qty REAL NOT NULL,
-    bill_item_id INTEGER REFERENCES bill_items(id)
+    bill_item_id INTEGER REFERENCES bill_items(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_patient_indent_lines_indent ON patient_indent_lines(indent_id);
 
@@ -2396,7 +2540,8 @@ CREATE TABLE IF NOT EXISTS discharge_summaries (
     updated_at TEXT,
     verified_by INTEGER REFERENCES users(id),
     verified_at TEXT,
-    reopen_reason TEXT
+    reopen_reason TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Price lists per payer: service and item prices agreed with an insurance company (or for all of a payer type);
@@ -2497,7 +2642,8 @@ CREATE TABLE IF NOT EXISTS insurance_preauths (
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by        INTEGER REFERENCES users(id),
     updated_at        TEXT,
-    updated_by        INTEGER REFERENCES users(id)
+    updated_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_preauths_patient_id ON insurance_preauths(patient_id);
 CREATE INDEX IF NOT EXISTS ix_insurance_preauths_status ON insurance_preauths(status);
@@ -2538,7 +2684,8 @@ CREATE TABLE IF NOT EXISTS insurance_claims (
     cancelled_at      TEXT,
     cancelled_by      INTEGER REFERENCES users(id),
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by        INTEGER REFERENCES users(id)
+    created_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_claims_patient_id ON insurance_claims(patient_id);
 CREATE INDEX IF NOT EXISTS ix_insurance_claims_status ON insurance_claims(status);
@@ -2558,6 +2705,7 @@ CREATE TABLE IF NOT EXISTS insurance_claim_bills (
     paid_amount        REAL    NOT NULL DEFAULT 0,
     written_off_amount REAL    NOT NULL DEFAULT 0,
     denial_reason      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (claim_id, bill_id)
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_claim_bills_bill_id ON insurance_claim_bills(bill_id);
@@ -2573,7 +2721,8 @@ CREATE TABLE IF NOT EXISTS insurance_remittances (
     notes            TEXT,
     is_final         INTEGER NOT NULL DEFAULT 0,
     recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by      INTEGER REFERENCES users(id)
+    recorded_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_remittances_claim_id ON insurance_remittances(claim_id);
 
@@ -2585,7 +2734,8 @@ CREATE TABLE IF NOT EXISTS insurance_remittance_lines (
     payment_id        INTEGER REFERENCES payments(id),
     paid_amount       REAL    NOT NULL DEFAULT 0,
     disallowed_amount REAL    NOT NULL DEFAULT 0,
-    denial_reason     TEXT
+    denial_reason     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_remittance_lines_remittance_id ON insurance_remittance_lines(remittance_id);
 
@@ -2600,7 +2750,8 @@ CREATE TABLE IF NOT EXISTS nphies_settings (
     endpoint_url  TEXT,       -- CHI sandbox or production endpoint URL
     timeout_sec   INTEGER NOT NULL DEFAULT 20,
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS nphies_payers (
@@ -2633,7 +2784,8 @@ CREATE TABLE IF NOT EXISTS nphies_messages (
     response_json TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by    INTEGER REFERENCES users(id),
-    sent_at       TEXT
+    sent_at       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nphies_messages_patient_id ON nphies_messages(patient_id);
 CREATE INDEX IF NOT EXISTS ix_nphies_messages_preauth_id ON nphies_messages(preauth_id);
@@ -2656,7 +2808,8 @@ CREATE TABLE IF NOT EXISTS insurance_eligibilities (
     benefit_summary   TEXT,
     message_id        INTEGER REFERENCES nphies_messages(id),
     checked_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    checked_by        INTEGER REFERENCES users(id)
+    checked_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_patient_id ON insurance_eligibilities(patient_id);
 CREATE INDEX IF NOT EXISTS ix_insurance_eligibilities_encounter_id ON insurance_eligibilities(encounter_id);
@@ -2676,7 +2829,8 @@ CREATE TABLE IF NOT EXISTS mar_scan_logs (
     warnings              TEXT,
     override_reason       TEXT,
     scanned_by            INTEGER REFERENCES users(id),
-    scanned_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    scanned_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_adm ON mar_scan_logs(admission_id, scanned_at);
 CREATE INDEX IF NOT EXISTS idx_mar_scan_logs_pat ON mar_scan_logs(patient_id);
@@ -2698,7 +2852,8 @@ CREATE TABLE IF NOT EXISTS ews_alerts (
     acknowledged_by INTEGER REFERENCES users(id),
     acknowledged_at TEXT,
     action_taken    TEXT,
-    superseded_by   INTEGER REFERENCES ews_alerts(id)
+    superseded_by   INTEGER REFERENCES ews_alerts(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_ews_alerts_status ON ews_alerts(status, doctor_id);
 CREATE INDEX IF NOT EXISTS idx_ews_alerts_encounter ON ews_alerts(encounter_id);
@@ -2770,7 +2925,8 @@ CREATE TABLE IF NOT EXISTS incidents (
     lessons              TEXT,
     reject_reason        TEXT,
     closed_by            INTEGER REFERENCES users(id),
-    closed_at            TEXT
+    closed_at            TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents(status, reported_at);
 CREATE INDEX IF NOT EXISTS idx_incidents_patient ON incidents(patient_id);
@@ -2787,7 +2943,8 @@ CREATE TABLE IF NOT EXISTS incident_actions (
     done_by     INTEGER REFERENCES users(id),
     done_at     TEXT,
     created_by  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_incident_actions_incident ON incident_actions(incident_id);
 
@@ -2820,7 +2977,8 @@ CREATE TABLE IF NOT EXISTS hai_cases (
     reported_by  INTEGER REFERENCES users(id),
     reported_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     confirmed_by INTEGER REFERENCES users(id),
-    confirmed_at TEXT
+    confirmed_at TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_hai_cases_onset ON hai_cases(onset_date, status);
 CREATE INDEX IF NOT EXISTS idx_hai_cases_patient ON hai_cases(patient_id);
@@ -3056,7 +3214,8 @@ CREATE TABLE IF NOT EXISTS bb_donors (
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by       INTEGER REFERENCES users(id),
     updated_at       TEXT,
-    updated_by       INTEGER REFERENCES users(id)
+    updated_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_bb_donors_id ON bb_donors(id_type, id_number);
 CREATE INDEX IF NOT EXISTS ix_bb_donors_patient_id ON bb_donors(patient_id);
@@ -3075,7 +3234,8 @@ CREATE TABLE IF NOT EXISTS bb_donations (
     deferral_reason TEXT,
     cancel_reason   TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_donations_donor ON bb_donations(donor_id, status);
 
@@ -3092,7 +3252,8 @@ CREATE TABLE IF NOT EXISTS bb_donor_blocks (
     blocked_by     INTEGER REFERENCES users(id),
     unblocked_at   TEXT,
     unblocked_by   INTEGER REFERENCES users(id),
-    unblock_reason TEXT
+    unblock_reason TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_donor_blocks_donor ON bb_donor_blocks(donor_id, active);
 
@@ -3103,7 +3264,8 @@ CREATE TABLE IF NOT EXISTS bb_questionnaire_links (
     expires_at  TEXT    NOT NULL,
     used_at     TEXT,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_eq_links_donation ON bb_questionnaire_links(donation_id);
 
@@ -3123,7 +3285,8 @@ CREATE TABLE IF NOT EXISTS bb_questionnaires (
                        CHECK (status IN ('Pending verification', 'Verified', 'Deferred')),
     verified_at        TEXT,
     verified_by        INTEGER REFERENCES users(id),
-    verification_note  TEXT
+    verification_note  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS bb_questionnaire_answers (
@@ -3134,7 +3297,8 @@ CREATE TABLE IF NOT EXISTS bb_questionnaire_answers (
     answer             TEXT,
     triggered_deferral TEXT    NOT NULL DEFAULT 'None' CHECK (triggered_deferral IN ('None', 'Temporary', 'Permanent')),
     deferral_days      INTEGER,
-    deferral_reason    TEXT
+    deferral_reason    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_q_answers_qid ON bb_questionnaire_answers(questionnaire_id);
 
@@ -3156,7 +3320,8 @@ CREATE TABLE IF NOT EXISTS bb_physical_exams (
     deferral_days   INTEGER,
     deferral_reason TEXT,
     examined_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    examined_by     INTEGER REFERENCES users(id)
+    examined_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Blood Bank (phase 58b): settings (ISBT 128 facility number), collection with the donation identification number (DIN),
@@ -3165,7 +3330,8 @@ CREATE TABLE IF NOT EXISTS bb_settings (
     id            INTEGER PRIMARY KEY CHECK (id = 1),
     facility_code TEXT    NOT NULL DEFAULT 'W0000',   -- ISBT 128 FIN assigned by ICCBBA (placeholder until entered)
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS bb_collections (
@@ -3190,7 +3356,8 @@ CREATE TABLE IF NOT EXISTS bb_collections (
     rh_d           TEXT    CHECK (rh_d IN ('Positive', 'Negative')),
     grouping_note  TEXT,
     grouped_at     TEXT,
-    grouped_by     INTEGER REFERENCES users(id)
+    grouped_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_collections_donor ON bb_collections(donor_id);
 
@@ -3218,7 +3385,8 @@ CREATE TABLE IF NOT EXISTS bb_units (
     discarded_by    INTEGER REFERENCES users(id),
     discard_reason  TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_units_collection_id ON bb_units(collection_id);
 CREATE INDEX IF NOT EXISTS ix_bb_units_status ON bb_units(status, isbt_product_id);
@@ -3252,6 +3420,7 @@ CREATE TABLE IF NOT EXISTS bb_donation_tests (
     decision_note TEXT,
     decided_at    TEXT,
     decided_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (collection_id, test_id, attempt)
 );
 CREATE INDEX IF NOT EXISTS ix_bb_donation_tests_donation_id ON bb_donation_tests(donation_id);
@@ -3265,7 +3434,8 @@ CREATE TABLE IF NOT EXISTS bb_manual_releases (
     requested_at  TEXT    NOT NULL,
     verified_by   INTEGER REFERENCES users(id),
     verified_at   TEXT,
-    verify_note   TEXT
+    verify_note   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_manual_releases_collection_id ON bb_manual_releases(collection_id);
 
@@ -3288,7 +3458,8 @@ CREATE TABLE IF NOT EXISTS bb_requests (
     closed_at         TEXT,
     closed_by         INTEGER REFERENCES users(id),
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by        INTEGER REFERENCES users(id)
+    created_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_requests_patient_id ON bb_requests(patient_id);
 CREATE INDEX IF NOT EXISTS ix_bb_requests_status ON bb_requests(status, created_at);
@@ -3297,7 +3468,8 @@ CREATE TABLE IF NOT EXISTS bb_request_items (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id INTEGER NOT NULL REFERENCES bb_requests(id),
     category   TEXT    NOT NULL CHECK (category IN ('Whole Blood', 'Red Cells', 'Plasma', 'Platelets', 'Cryoprecipitate')),
-    units      INTEGER NOT NULL
+    units      INTEGER NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_request_items_request_id ON bb_request_items(request_id);
 
@@ -3318,7 +3490,8 @@ CREATE TABLE IF NOT EXISTS bb_patient_samples (
     entered_at      TEXT,
     authorised_by   INTEGER REFERENCES users(id),
     authorised_at   TEXT,
-    note            TEXT
+    note            TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_patient_samples_patient_id ON bb_patient_samples(patient_id);
 CREATE INDEX IF NOT EXISTS ix_bb_patient_samples_request_id ON bb_patient_samples(request_id);
@@ -3337,7 +3510,8 @@ CREATE TABLE IF NOT EXISTS bb_crossmatches (
     entered_at    TEXT,
     authorised_by INTEGER REFERENCES users(id),
     authorised_at TEXT,
-    note          TEXT
+    note          TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_request_id ON bb_crossmatches(request_id);
 CREATE INDEX IF NOT EXISTS ix_bb_crossmatches_unit_id ON bb_crossmatches(unit_id);
@@ -3373,7 +3547,8 @@ CREATE TABLE IF NOT EXISTS bb_issues (
     ended_at          TEXT,
     ended_by          INTEGER REFERENCES users(id),
     volume_ml         INTEGER,
-    over_time         INTEGER NOT NULL DEFAULT 0
+    over_time         INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_issues_request_id ON bb_issues(request_id);
 CREATE INDEX IF NOT EXISTS ix_bb_issues_patient_id ON bb_issues(patient_id);
@@ -3390,7 +3565,8 @@ CREATE TABLE IF NOT EXISTS bb_transfusion_vitals (
     resp_rate    INTEGER,
     spo2         INTEGER,
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_transfusion_vitals_issue_id ON bb_transfusion_vitals(issue_id);
 
@@ -3408,7 +3584,8 @@ CREATE TABLE IF NOT EXISTS bb_reactions (
     investigation TEXT,
     outcome       TEXT,
     closed_at     TEXT,
-    closed_by     INTEGER REFERENCES users(id)
+    closed_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_reactions_issue_id ON bb_reactions(issue_id);
 CREATE INDEX IF NOT EXISTS ix_bb_reactions_patient_id ON bb_reactions(patient_id);
@@ -3420,7 +3597,8 @@ CREATE TABLE IF NOT EXISTS bb_bedside_logs (
     scanned_mrn  TEXT,
     scanned_unit TEXT,
     result       TEXT    NOT NULL,
-    at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bb_bedside_logs_issue_id ON bb_bedside_logs(issue_id);
 
@@ -3469,7 +3647,8 @@ CREATE TABLE IF NOT EXISTS cssd_locations (
     theatre_id    INTEGER REFERENCES ot_theatres(id),
     clinic_id     INTEGER REFERENCES clinics(id),
     station_id    INTEGER REFERENCES ip_stations(id),
-    active        INTEGER NOT NULL DEFAULT 1
+    active        INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Sets a surgery / procedure service needs (pick list when issuing for a case)
@@ -3489,7 +3668,8 @@ CREATE TABLE IF NOT EXISTS cssd_machines (
     programs TEXT,                                     -- e.g. "134 °C 4 min|121 °C 20 min" (separated by |)
     bi_item_id INTEGER REFERENCES drug_items(id),      -- biological indicator taken from the CSSD sub-store per load
     location TEXT,
-    active   INTEGER NOT NULL DEFAULT 1
+    active   INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS cssd_copies (
@@ -3502,7 +3682,8 @@ CREATE TABLE IF NOT EXISTS cssd_copies (
     last_wash_id INTEGER,                              -- the passed wash cycle before packing (cssd_washes.id)
     location   TEXT,
     updated_at TEXT,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_copies_set_id ON cssd_copies(set_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_copies_status ON cssd_copies(status);
@@ -3514,7 +3695,8 @@ CREATE TABLE IF NOT EXISTS cssd_washes (
     result      TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
     note        TEXT,
     done_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    done_by     INTEGER REFERENCES users(id)
+    done_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS cssd_loads (
@@ -3544,7 +3726,8 @@ CREATE TABLE IF NOT EXISTS cssd_loads (
     released_at      TEXT,
     released_by      INTEGER REFERENCES users(id),
     early_release    INTEGER NOT NULL DEFAULT 0,
-    early_reason     TEXT
+    early_reason     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_loads_machine ON cssd_loads(machine_id, started_at);
 
@@ -3578,7 +3761,8 @@ CREATE TABLE IF NOT EXISTS cssd_packs (
     used_by       INTEGER REFERENCES users(id),
     patient_id    INTEGER REFERENCES patients(id),
     encounter_id  INTEGER REFERENCES encounters(id),
-    ot_case_id    INTEGER REFERENCES ot_cases(id)
+    ot_case_id    INTEGER REFERENCES ot_cases(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_packs_copy_id ON cssd_packs(copy_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_packs_load_id ON cssd_packs(load_id);
@@ -3595,7 +3779,8 @@ CREATE TABLE IF NOT EXISTS cssd_events (
     department_id INTEGER REFERENCES departments(id),
     note          TEXT,
     at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    by_user       INTEGER REFERENCES users(id)
+    by_user       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_events_copy_id ON cssd_events(copy_id);
 
@@ -3618,7 +3803,8 @@ CREATE TABLE IF NOT EXISTS cssd_receipts (
     location_id   INTEGER REFERENCES cssd_locations(id),
     note          TEXT,
     received_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    received_by   INTEGER REFERENCES users(id)
+    received_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS cssd_receipt_lines (
@@ -3626,7 +3812,8 @@ CREATE TABLE IF NOT EXISTS cssd_receipt_lines (
     receipt_id INTEGER NOT NULL REFERENCES cssd_receipts(id),
     copy_id    INTEGER NOT NULL REFERENCES cssd_copies(id),
     pack_id    INTEGER REFERENCES cssd_packs(id),
-    pack_outcome TEXT                                  -- Used / Returned unused (the pack's status when received)
+    pack_outcome TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1                                  -- Used / Returned unused (the pack's status when received)
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_receipt_lines_receipt_id ON cssd_receipt_lines(receipt_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_receipt_lines_copy_id ON cssd_receipt_lines(copy_id);
@@ -3640,7 +3827,8 @@ CREATE TABLE IF NOT EXISTS cssd_inspections (
     dry          INTEGER NOT NULL DEFAULT 1,
     note         TEXT,
     inspected_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    inspected_by INTEGER REFERENCES users(id)
+    inspected_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_inspections_copy_id ON cssd_inspections(copy_id);
 
@@ -3651,7 +3839,8 @@ CREATE TABLE IF NOT EXISTS cssd_inspection_lines (
     item_id       INTEGER REFERENCES drug_items(id),
     expected      INTEGER NOT NULL,
     found         INTEGER NOT NULL,
-    damaged       INTEGER NOT NULL DEFAULT 0
+    damaged       INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_inspection_lines_inspection_id ON cssd_inspection_lines(inspection_id);
 
@@ -3673,7 +3862,8 @@ CREATE TABLE IF NOT EXISTS cssd_qc_tests (
     lot        TEXT,
     note       TEXT,
     done_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    done_by    INTEGER REFERENCES users(id)
+    done_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_qc_tests_machine ON cssd_qc_tests(machine_id, test, done_at);
 
@@ -3694,7 +3884,8 @@ CREATE TABLE IF NOT EXISTS cssd_repairs (
     created_by    INTEGER REFERENCES users(id),
     updated_at    TEXT,
     updated_by    INTEGER REFERENCES users(id),
-    closed_at     TEXT
+    closed_at     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- CSSD 59c-1: sterile store bins (rack / shelf / bin); packs carry bin_id and a surgery reservation (EXTRA_COLUMNS)
@@ -3706,7 +3897,8 @@ CREATE TABLE IF NOT EXISTS cssd_bins (
     bin        TEXT,
     note       TEXT,
     active     INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- CSSD 59c-2: department requests for sets (packs issued for one carry cssd_packs.request_id; ack_at / ack_by when the
@@ -3727,7 +3919,8 @@ CREATE TABLE IF NOT EXISTS cssd_requests (
     decided_by    INTEGER REFERENCES users(id),
     reject_reason TEXT,
     received_at   TEXT,
-    received_by   INTEGER REFERENCES users(id)
+    received_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_requests_status ON cssd_requests(status);
 
@@ -3736,7 +3929,8 @@ CREATE TABLE IF NOT EXISTS cssd_request_lines (
     request_id INTEGER NOT NULL REFERENCES cssd_requests(id),
     set_id     INTEGER NOT NULL REFERENCES cssd_sets(id),
     qty        INTEGER NOT NULL DEFAULT 1,
-    issued_qty INTEGER NOT NULL DEFAULT 0
+    issued_qty INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_request_lines_request_id ON cssd_request_lines(request_id);
 
@@ -3760,7 +3954,8 @@ CREATE TABLE IF NOT EXISTS cssd_loaners (
     returned_by     INTEGER REFERENCES users(id),
     return_count_ok INTEGER,
     return_note     TEXT,
-    collected_by    TEXT
+    collected_by    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_loaners_ot_request_id ON cssd_loaners(ot_request_id);
 
@@ -3780,7 +3975,8 @@ CREATE TABLE IF NOT EXISTS cssd_nonconformances (
     patient_id       INTEGER REFERENCES patients(id),
     incident_id      INTEGER NOT NULL REFERENCES incidents(id),
     raised_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    raised_by        INTEGER REFERENCES users(id)
+    raised_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_nonconformances_incident_id ON cssd_nonconformances(incident_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_nonconformances_patient_id ON cssd_nonconformances(patient_id);
@@ -3797,7 +3993,8 @@ CREATE TABLE IF NOT EXISTS cssd_recalls (
     opened_by      INTEGER REFERENCES users(id),
     close_note     TEXT,
     closed_at      TEXT,
-    closed_by      INTEGER REFERENCES users(id)
+    closed_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS cssd_recall_notices (
@@ -3810,7 +4007,8 @@ CREATE TABLE IF NOT EXISTS cssd_recall_notices (
     notified_to TEXT,
     note        TEXT,
     notified_at TEXT,
-    notified_by INTEGER REFERENCES users(id)
+    notified_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_recall_id ON cssd_recall_notices(recall_id);
 CREATE INDEX IF NOT EXISTS ix_cssd_recall_notices_patient_id ON cssd_recall_notices(patient_id);
@@ -3823,6 +4021,7 @@ CREATE TABLE IF NOT EXISTS cssd_par_levels (
     qty         INTEGER NOT NULL DEFAULT 1,
     updated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (location_id, set_id)
 );
 CREATE INDEX IF NOT EXISTS ix_cssd_par_levels_set_id ON cssd_par_levels(set_id);
@@ -3850,7 +4049,8 @@ CREATE TABLE IF NOT EXISTS ot_implant_uses (
     recorded_by    INTEGER REFERENCES users(id),
     removed_at     TEXT,                             -- entered in error (kept, with the reason)
     removed_by     INTEGER REFERENCES users(id),
-    removed_reason TEXT
+    removed_reason TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_request_id ON ot_implant_uses(request_id);
 CREATE INDEX IF NOT EXISTS ix_ot_implant_uses_patient_id ON ot_implant_uses(patient_id);
@@ -3876,7 +4076,8 @@ CREATE TABLE IF NOT EXISTS ob_pregnancies (
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by      INTEGER REFERENCES users(id),
     closed_at       TEXT,
-    closed_by       INTEGER REFERENCES users(id)
+    closed_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_pregnancies_patient_id ON ob_pregnancies(patient_id);
 CREATE INDEX IF NOT EXISTS ix_ob_pregnancies_status ON ob_pregnancies(status);
@@ -3898,7 +4099,8 @@ CREATE TABLE IF NOT EXISTS ob_anc_visits (
     recorded_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     recorded_by       INTEGER REFERENCES users(id),
     updated_at        TEXT,
-    updated_by        INTEGER REFERENCES users(id)
+    updated_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_pregnancy_id ON ob_anc_visits(pregnancy_id);
 CREATE INDEX IF NOT EXISTS ix_ob_anc_visits_visit_date ON ob_anc_visits(visit_date);
@@ -3911,7 +4113,8 @@ CREATE TABLE IF NOT EXISTS ob_risk_assessments (
     other         TEXT,
     note          TEXT,
     assessed_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    assessed_by   INTEGER REFERENCES users(id)
+    assessed_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_risk_assessments_pregnancy_id ON ob_risk_assessments(pregnancy_id);
 CREATE TABLE IF NOT EXISTS ob_anc_tests (
@@ -3931,7 +4134,8 @@ CREATE TABLE IF NOT EXISTS ob_investigations (
     service_order_id  INTEGER NOT NULL UNIQUE REFERENCES service_orders(id),
     gest_weeks        INTEGER,
     ordered_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    ordered_by        INTEGER REFERENCES users(id)
+    ordered_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_investigations_pregnancy_id ON ob_investigations(pregnancy_id);
 
@@ -3952,7 +4156,8 @@ CREATE TABLE IF NOT EXISTS ob_labours (
     started_by    INTEGER REFERENCES users(id),
     ended_at      TEXT,
     ended_by      INTEGER REFERENCES users(id),
-    end_reason    TEXT
+    end_reason    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_labours_pregnancy_id ON ob_labours(pregnancy_id);
 CREATE INDEX IF NOT EXISTS ix_ob_labours_status ON ob_labours(status);
@@ -3976,7 +4181,8 @@ CREATE TABLE IF NOT EXISTS ob_partograph_entries (
     medicine            TEXT,
     note                TEXT,
     recorded_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by         INTEGER REFERENCES users(id)
+    recorded_by         INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_partograph_entries_labour_id ON ob_partograph_entries(labour_id);
 
@@ -3998,7 +4204,8 @@ CREATE TABLE IF NOT EXISTS ob_deliveries (
     assisted_by    TEXT,
     notes          TEXT,
     recorded_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by    INTEGER REFERENCES users(id)
+    recorded_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS ob_babies (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4021,7 +4228,8 @@ CREATE TABLE IF NOT EXISTS ob_babies (
     death_recorded_by INTEGER REFERENCES users(id),
     notes            TEXT,
     baby_patient_id  INTEGER REFERENCES patients(id),
-    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_babies_delivery_id ON ob_babies(delivery_id);
 CREATE INDEX IF NOT EXISTS ix_ob_babies_baby_patient_id ON ob_babies(baby_patient_id);
@@ -4052,7 +4260,8 @@ CREATE TABLE IF NOT EXISTS ob_mtp_requests (
     performed_at       TEXT,
     performed_by       INTEGER REFERENCES users(id),
     performed_note     TEXT,
-    cancel_reason      TEXT
+    cancel_reason      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_mtp_requests_pregnancy_id ON ob_mtp_requests(pregnancy_id);
 
@@ -4075,7 +4284,8 @@ CREATE TABLE IF NOT EXISTS ob_postnatal_visits (
     notes            TEXT,
     next_visit_date  TEXT,
     recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by      INTEGER REFERENCES users(id)
+    recorded_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_postnatal_visits_delivery_id ON ob_postnatal_visits(delivery_id);
 CREATE TABLE IF NOT EXISTS ob_newborn_checks (
@@ -4094,7 +4304,8 @@ CREATE TABLE IF NOT EXISTS ob_newborn_checks (
     hepb             INTEGER NOT NULL DEFAULT 0,
     notes            TEXT,
     recorded_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by      INTEGER REFERENCES users(id)
+    recorded_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_ob_newborn_checks_baby_id ON ob_newborn_checks(baby_id);
 
@@ -4114,7 +4325,8 @@ CREATE TABLE IF NOT EXISTS nicu_episodes (
     started_by        INTEGER REFERENCES users(id),
     ended_at          TEXT,
     ended_by          INTEGER REFERENCES users(id),
-    end_note          TEXT
+    end_note          TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_episodes_patient_id ON nicu_episodes(patient_id);
 CREATE INDEX IF NOT EXISTS ix_nicu_episodes_status ON nicu_episodes(status);
@@ -4142,7 +4354,8 @@ CREATE TABLE IF NOT EXISTS nicu_obs (
     bilirubin     INTEGER,
     note          TEXT,
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_obs_episode_id ON nicu_obs(episode_id);
 
@@ -4155,7 +4368,8 @@ CREATE TABLE IF NOT EXISTS nicu_growth (
     length_cm    REAL,
     head_cm      REAL,
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_growth_episode_id ON nicu_growth(episode_id);
 CREATE TABLE IF NOT EXISTS nicu_screens (
@@ -4167,7 +4381,8 @@ CREATE TABLE IF NOT EXISTS nicu_screens (
     finding      TEXT,
     follow_up    TEXT,
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nicu_screens_episode_id ON nicu_screens(episode_id);
 
@@ -4179,6 +4394,7 @@ CREATE TABLE IF NOT EXISTS ob_rooming_in (
     mother_admission_id  INTEGER NOT NULL REFERENCES admissions(id),
     created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by           INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (baby_id, mother_admission_id)
 );
 CREATE INDEX IF NOT EXISTS ix_ob_rooming_in_mother_admission_id ON ob_rooming_in(mother_admission_id);
@@ -4195,7 +4411,8 @@ CREATE TABLE IF NOT EXISTS nb_referrals (
     cover_until          TEXT,
     ins_bill_id          INTEGER REFERENCES bills(id),
     created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by           INTEGER REFERENCES users(id)
+    created_by           INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nb_referrals_patient_id ON nb_referrals(patient_id);
 
@@ -4212,7 +4429,8 @@ CREATE TABLE IF NOT EXISTS icu_episodes (
     started_by    INTEGER REFERENCES users(id),
     ended_at      TEXT,
     ended_by      INTEGER REFERENCES users(id),
-    end_note      TEXT
+    end_note      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_icu_episodes_patient_id ON icu_episodes(patient_id);
 CREATE TABLE IF NOT EXISTS icu_obs (
@@ -4226,7 +4444,8 @@ CREATE TABLE IF NOT EXISTS icu_obs (
     vasopressor TEXT, vaso_dose REAL, glucose REAL, intake_ml REAL, urine_ml REAL,
     note          TEXT,
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_icu_obs_episode_id ON icu_obs(episode_id);
 CREATE TABLE IF NOT EXISTS icu_devices (
@@ -4238,7 +4457,8 @@ CREATE TABLE IF NOT EXISTS icu_devices (
     removed_at    TEXT,
     note          TEXT,
     recorded_by   INTEGER REFERENCES users(id),
-    removed_by    INTEGER REFERENCES users(id)
+    removed_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_icu_devices_episode_id ON icu_devices(episode_id);
 
@@ -4250,7 +4470,8 @@ CREATE TABLE IF NOT EXISTS icu_apache (
     sodium REAL, potassium REAL, creatinine REAL, acute_renal_failure INTEGER NOT NULL DEFAULT 0, hematocrit REAL,
     wbc REAL, gcs INTEGER, age INTEGER, chronic_health TEXT NOT NULL DEFAULT 'None',
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS icu_sofa (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4260,6 +4481,7 @@ CREATE TABLE IF NOT EXISTS icu_sofa (
     dopamine REAL, dobutamine REAL, adrenaline REAL, noradrenaline REAL, gcs INTEGER, creatinine REAL, urine_ml REAL,
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (episode_id, day)
 );
 CREATE INDEX IF NOT EXISTS ix_icu_sofa_episode_id ON icu_sofa(episode_id);
@@ -4276,7 +4498,8 @@ CREATE TABLE IF NOT EXISTS pharm_interventions (
     responded_at    TEXT,
     responded_by    INTEGER REFERENCES users(id),
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pharm_interventions_medication_id ON pharm_interventions(medication_id);
 CREATE INDEX IF NOT EXISTS ix_pharm_interventions_patient_id ON pharm_interventions(patient_id);
@@ -4311,7 +4534,8 @@ CREATE TABLE IF NOT EXISTS pom_items (
     disposed_note   TEXT,
     witness_id      INTEGER REFERENCES users(id),
     disposed_at     TEXT,
-    disposed_by     INTEGER REFERENCES users(id)
+    disposed_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pom_items_admission_id ON pom_items(admission_id);
 CREATE INDEX IF NOT EXISTS ix_pom_items_patient_id ON pom_items(patient_id);
@@ -4327,7 +4551,8 @@ CREATE TABLE IF NOT EXISTS cd_wastage (
     note         TEXT,
     witness_id   INTEGER NOT NULL REFERENCES users(id),
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cd_wastage_patient_id ON cd_wastage(patient_id);
 CREATE TABLE IF NOT EXISTS cd_counts (
@@ -4340,7 +4565,8 @@ CREATE TABLE IF NOT EXISTS cd_counts (
     note         TEXT,
     counted_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     counted_by   INTEGER REFERENCES users(id),
-    witness_id   INTEGER NOT NULL REFERENCES users(id)
+    witness_id   INTEGER NOT NULL REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- CP4 compounding: IV admixture (for an IP IV medication) and TPN (the doctor's order per kg); figures are computed
@@ -4364,7 +4590,8 @@ CREATE TABLE IF NOT EXISTS cmp_orders (
     prepared_at TEXT, prepared_by INTEGER REFERENCES users(id), prep_note TEXT,
     checked_at TEXT, checked_by INTEGER REFERENCES users(id),
     expires_at      TEXT,
-    cancel_reason   TEXT
+    cancel_reason   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cmp_orders_patient_id ON cmp_orders(patient_id);
 CREATE INDEX IF NOT EXISTS ix_cmp_orders_encounter_id ON cmp_orders(encounter_id);
@@ -4390,7 +4617,8 @@ CREATE TABLE IF NOT EXISTS pca_orders (
     ordered_by    INTEGER REFERENCES users(id),
     stop_reason   TEXT,
     stopped_at    TEXT,
-    stopped_by    INTEGER REFERENCES users(id)
+    stopped_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pca_orders_admission_id ON pca_orders(admission_id);
 CREATE INDEX IF NOT EXISTS ix_pca_orders_patient_id ON pca_orders(patient_id);
@@ -4401,7 +4629,8 @@ CREATE TABLE IF NOT EXISTS pca_obs (
     pain REAL, sedation TEXT, resp_rate REAL, spo2 REAL, attempts REAL, delivered REAL, amount_used REAL,
     note         TEXT,
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pca_obs_pca_id ON pca_obs(pca_id);
 CREATE TABLE IF NOT EXISTS amr_reviews (
@@ -4411,7 +4640,8 @@ CREATE TABLE IF NOT EXISTS amr_reviews (
     decision       TEXT    NOT NULL,
     note           TEXT,
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by     INTEGER REFERENCES users(id)
+    created_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amr_reviews_medication_id ON amr_reviews(medication_id);
 CREATE TABLE IF NOT EXISTS adr_reports (
@@ -4429,7 +4659,8 @@ CREATE TABLE IF NOT EXISTS adr_reports (
     sfda_reference  TEXT,
     sent_at         TEXT,
     reported_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    reported_by     INTEGER REFERENCES users(id)
+    reported_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_adr_reports_patient_id ON adr_reports(patient_id);
 
@@ -4456,7 +4687,8 @@ CREATE TABLE IF NOT EXISTS path_cases (
     category          TEXT,
     signed_out_at     TEXT,
     signed_out_by     INTEGER REFERENCES users(id),
-    result_id         INTEGER REFERENCES diag_results(id)
+    result_id         INTEGER REFERENCES diag_results(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_cases_patient_id ON path_cases(patient_id);
 CREATE TABLE IF NOT EXISTS path_specimens (
@@ -4467,7 +4699,8 @@ CREATE TABLE IF NOT EXISTS path_specimens (
     description    TEXT,
     container      TEXT,
     fixative       TEXT,
-    fixation_start TEXT
+    fixation_start TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_specimens_case_id ON path_specimens(case_id);
 CREATE TABLE IF NOT EXISTS path_blocks (
@@ -4477,7 +4710,8 @@ CREATE TABLE IF NOT EXISTS path_blocks (
     description  TEXT,
     location     TEXT,
     created_by   INTEGER REFERENCES users(id),
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_blocks_specimen_id ON path_blocks(specimen_id);
 CREATE TABLE IF NOT EXISTS path_slides (
@@ -4492,7 +4726,8 @@ CREATE TABLE IF NOT EXISTS path_slides (
     requested_by  INTEGER REFERENCES users(id),
     requested_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     ready_by      INTEGER REFERENCES users(id),
-    ready_at      TEXT
+    ready_at      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_slides_case_id ON path_slides(case_id);
 CREATE TABLE IF NOT EXISTS path_frozen (
@@ -4503,7 +4738,8 @@ CREATE TABLE IF NOT EXISTS path_frozen (
     diagnosis     TEXT,
     reported_at   TEXT,
     reported_by   INTEGER REFERENCES users(id),
-    called_to     TEXT
+    called_to     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_frozen_case_id ON path_frozen(case_id);
 CREATE TABLE IF NOT EXISTS path_addenda (
@@ -4513,7 +4749,8 @@ CREATE TABLE IF NOT EXISTS path_addenda (
     text        TEXT    NOT NULL,
     reason      TEXT,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_addenda_case_id ON path_addenda(case_id);
 CREATE TABLE IF NOT EXISTS path_loans (
@@ -4525,7 +4762,8 @@ CREATE TABLE IF NOT EXISTS path_loans (
     lent_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     lent_by      INTEGER REFERENCES users(id),
     returned_at  TEXT,
-    returned_by  INTEGER REFERENCES users(id)
+    returned_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_loans_case_id ON path_loans(case_id);
 
@@ -4561,7 +4799,8 @@ CREATE TABLE IF NOT EXISTS micro_cases (
     called_to        TEXT,
     final_at         TEXT,
     final_by         INTEGER REFERENCES users(id),
-    result_id        INTEGER REFERENCES diag_results(id)
+    result_id        INTEGER REFERENCES diag_results(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_micro_cases_patient_id ON micro_cases(patient_id);
 CREATE TABLE IF NOT EXISTS micro_isolates (
@@ -4572,7 +4811,8 @@ CREATE TABLE IF NOT EXISTS micro_isolates (
     significance  TEXT    NOT NULL,
     markers       TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_micro_isolates_case_id ON micro_isolates(case_id);
 CREATE TABLE IF NOT EXISTS micro_ast (
@@ -4584,6 +4824,7 @@ CREATE TABLE IF NOT EXISTS micro_ast (
     result         TEXT    NOT NULL CHECK (result IN ('S', 'I', 'R')),
     reported       INTEGER NOT NULL DEFAULT 1,
     entered_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (isolate_id, antibiotic_id)
 );
 CREATE INDEX IF NOT EXISTS ix_micro_ast_isolate_id ON micro_ast(isolate_id);
@@ -4621,7 +4862,8 @@ CREATE TABLE IF NOT EXISTS mort_deaths (
     certified_at        TEXT,
     certified_by        INTEGER REFERENCES users(id),
     registered_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    registered_by       INTEGER REFERENCES users(id)
+    registered_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS mort_corrections (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4629,14 +4871,16 @@ CREATE TABLE IF NOT EXISTS mort_corrections (
     previous    TEXT,
     reason      TEXT    NOT NULL,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_mort_corrections_death_id ON mort_corrections(death_id);
 CREATE TABLE IF NOT EXISTS mort_slots (
     id        INTEGER PRIMARY KEY AUTOINCREMENT,
     code      TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     location  TEXT,
-    active    INTEGER NOT NULL DEFAULT 1
+    active    INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS mort_bodies (
     id                 INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4657,7 +4901,8 @@ CREATE TABLE IF NOT EXISTS mort_bodies (
     receiver_relation  TEXT,
     receiver_id        TEXT,
     receiver_phone     TEXT,
-    destination        TEXT
+    destination        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_mort_bodies_slot_in ON mort_bodies(slot_id) WHERE status = 'In mortuary';
 
@@ -4672,7 +4917,8 @@ CREATE TABLE IF NOT EXISTS mr_coding (
     note          TEXT,
     status        TEXT    NOT NULL DEFAULT 'Coded',
     coded_by      INTEGER REFERENCES users(id),
-    coded_at      TEXT
+    coded_at      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_mr_coding_patient_id ON mr_coding(patient_id);
 CREATE TABLE IF NOT EXISTS mr_queries (
@@ -4688,7 +4934,8 @@ CREATE TABLE IF NOT EXISTS mr_queries (
     answered_by   INTEGER REFERENCES users(id),
     answered_at   TEXT,
     closed_by     INTEGER REFERENCES users(id),
-    closed_at     TEXT
+    closed_at     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_mr_queries_encounter_id ON mr_queries(encounter_id);
 CREATE INDEX IF NOT EXISTS ix_mr_queries_patient_id ON mr_queries(patient_id);
@@ -4714,7 +4961,8 @@ CREATE TABLE IF NOT EXISTS mr_roi_requests (
     delivery           TEXT,
     pages              INTEGER,
     released_by        INTEGER REFERENCES users(id),
-    released_at        TEXT
+    released_at        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_mr_roi_requests_patient_id ON mr_roi_requests(patient_id);
 
@@ -4725,7 +4973,8 @@ CREATE TABLE IF NOT EXISTS rehab_rooms (
     name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     discipline  TEXT    NOT NULL,
     capacity    INTEGER NOT NULL DEFAULT 1,
-    active      INTEGER NOT NULL DEFAULT 1
+    active      INTEGER NOT NULL DEFAULT 1,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rehab_referrals (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4745,7 +4994,8 @@ CREATE TABLE IF NOT EXISTS rehab_referrals (
     summary         TEXT,
     home_programme  TEXT,
     closed_at       TEXT,
-    closed_by       INTEGER REFERENCES users(id)
+    closed_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_referrals_patient_id ON rehab_referrals(patient_id);
 CREATE TABLE IF NOT EXISTS rehab_lines (
@@ -4762,7 +5012,8 @@ CREATE TABLE IF NOT EXISTS rehab_lines (
     approval_no       TEXT,
     approved_by       INTEGER REFERENCES users(id),
     approved_at       TEXT,
-    cash_order_id     INTEGER REFERENCES service_orders(id) -- sessions not approved, paid by the patient
+    cash_order_id     INTEGER REFERENCES service_orders(id),
+    facility_id INTEGER NOT NULL DEFAULT 1 -- sessions not approved, paid by the patient
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_lines_referral_id ON rehab_lines(referral_id);
 CREATE TABLE IF NOT EXISTS rehab_assessments (
@@ -4776,7 +5027,8 @@ CREATE TABLE IF NOT EXISTS rehab_assessments (
     findings       TEXT    NOT NULL,
     plan           TEXT,
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by     INTEGER REFERENCES users(id)
+    created_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_assessments_referral_id ON rehab_assessments(referral_id);
 CREATE TABLE IF NOT EXISTS rehab_goals (
@@ -4784,7 +5036,8 @@ CREATE TABLE IF NOT EXISTS rehab_goals (
     referral_id  INTEGER NOT NULL REFERENCES rehab_referrals(id),
     goal         TEXT    NOT NULL,
     target_date  TEXT,
-    status       TEXT    NOT NULL DEFAULT 'Not met'
+    status       TEXT    NOT NULL DEFAULT 'Not met',
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_goals_referral_id ON rehab_goals(referral_id);
 CREATE TABLE IF NOT EXISTS rehab_appointments (
@@ -4797,7 +5050,8 @@ CREATE TABLE IF NOT EXISTS rehab_appointments (
     minutes       INTEGER NOT NULL DEFAULT 30,
     status        TEXT    NOT NULL DEFAULT 'Booked',
     booked_by     INTEGER REFERENCES users(id),
-    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_appointments_referral_id ON rehab_appointments(referral_id);
 CREATE INDEX IF NOT EXISTS ix_rehab_appointments_room ON rehab_appointments(room_id, start_at);
@@ -4813,13 +5067,15 @@ CREATE TABLE IF NOT EXISTS rehab_sessions (
     pain_after      INTEGER,
     response        TEXT,
     therapist_id    INTEGER REFERENCES users(id),
-    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_sessions_referral_id ON rehab_sessions(referral_id);
 CREATE TABLE IF NOT EXISTS rehab_session_lines (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     session_id  INTEGER NOT NULL REFERENCES rehab_sessions(id),
-    line_id     INTEGER NOT NULL REFERENCES rehab_lines(id)
+    line_id     INTEGER NOT NULL REFERENCES rehab_lines(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_session_id ON rehab_session_lines(session_id);
 CREATE INDEX IF NOT EXISTS ix_rehab_session_lines_line_id ON rehab_session_lines(line_id);
@@ -4859,7 +5115,8 @@ CREATE TABLE IF NOT EXISTS insurance_preauth_items (
     requested_amount  REAL    NOT NULL DEFAULT 0,
     approved_qty      REAL,
     approved_amount   REAL,
-    status            TEXT    NOT NULL DEFAULT 'Pending'
+    status            TEXT    NOT NULL DEFAULT 'Pending',
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_insurance_preauth_items_preauth_id ON insurance_preauth_items(preauth_id);
 
@@ -4872,6 +5129,7 @@ CREATE TABLE IF NOT EXISTS micro_reports (
     text        TEXT    NOT NULL,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (case_id, version)
 );
 CREATE TABLE IF NOT EXISTS micro_bottles (
@@ -4882,7 +5140,8 @@ CREATE TABLE IF NOT EXISTS micro_bottles (
     loaded_at    TEXT    NOT NULL,
     status       TEXT    NOT NULL DEFAULT 'Incubating',
     flagged_at   TEXT,
-    created_by   INTEGER REFERENCES users(id)
+    created_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_micro_bottles_case_id ON micro_bottles(case_id);
 CREATE TABLE IF NOT EXISTS micro_readings (
@@ -4892,7 +5151,8 @@ CREATE TABLE IF NOT EXISTS micro_readings (
     finding    TEXT    NOT NULL,
     note       TEXT,
     read_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    read_by    INTEGER REFERENCES users(id)
+    read_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_micro_readings_case_id ON micro_readings(case_id);
 CREATE TABLE IF NOT EXISTS micro_calls (
@@ -4902,7 +5162,8 @@ CREATE TABLE IF NOT EXISTS micro_calls (
     result     TEXT    NOT NULL,
     read_back  INTEGER NOT NULL DEFAULT 0,
     called_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    called_by  INTEGER REFERENCES users(id)
+    called_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_micro_calls_case_id ON micro_calls(case_id);
 CREATE TABLE IF NOT EXISTS micro_incubation (
@@ -4958,7 +5219,8 @@ CREATE TABLE IF NOT EXISTS path_reviews (
     decision     TEXT    NOT NULL,
     note         TEXT,
     reviewed_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    reviewed_by  INTEGER REFERENCES users(id)
+    reviewed_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_reviews_case_id ON path_reviews(case_id);
 CREATE TABLE IF NOT EXISTS path_calls (
@@ -4968,7 +5230,8 @@ CREATE TABLE IF NOT EXISTS path_calls (
     result     TEXT    NOT NULL,
     read_back  INTEGER NOT NULL DEFAULT 0,
     called_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    called_by  INTEGER REFERENCES users(id)
+    called_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_calls_case_id ON path_calls(case_id);
 CREATE TABLE IF NOT EXISTS path_images (
@@ -4978,7 +5241,8 @@ CREATE TABLE IF NOT EXISTS path_images (
     file         TEXT    NOT NULL,
     caption      TEXT,
     uploaded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    uploaded_by  INTEGER REFERENCES users(id)
+    uploaded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_images_case_id ON path_images(case_id);
 CREATE TABLE IF NOT EXISTS path_cancer_cases (
@@ -4994,7 +5258,8 @@ CREATE TABLE IF NOT EXISTS path_cancer_cases (
     board_status    TEXT    NOT NULL DEFAULT 'To discuss',
     board_date      TEXT,
     board_decision  TEXT,
-    board_by        INTEGER REFERENCES users(id)
+    board_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_path_cancer_cases_patient_id ON path_cancer_cases(patient_id);
 
@@ -5018,7 +5283,8 @@ CREATE TABLE IF NOT EXISTS onc_episodes (
     status           TEXT    NOT NULL DEFAULT 'Active',
     closed_at        TEXT,
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by       INTEGER REFERENCES users(id)
+    created_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_episodes_patient_id ON onc_episodes(patient_id);
 CREATE TABLE IF NOT EXISTS onc_regimens (
@@ -5065,7 +5331,8 @@ CREATE TABLE IF NOT EXISTS onc_plans (
     stop_reason     TEXT,
     stopped_at      TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_plans_episode_id ON onc_plans(episode_id);
 CREATE TABLE IF NOT EXISTS onc_cycles (
@@ -5093,7 +5360,8 @@ CREATE TABLE IF NOT EXISTS onc_cycles (
     verified_at      TEXT,
     verified_by      INTEGER REFERENCES users(id),
     pharmacist_bsa   REAL,
-    given_at         TEXT
+    given_at         TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_cycles_plan_id ON onc_cycles(plan_id);
 CREATE TABLE IF NOT EXISTS onc_cycle_drugs (
@@ -5112,7 +5380,8 @@ CREATE TABLE IF NOT EXISTS onc_cycle_drugs (
     capped           INTEGER NOT NULL DEFAULT 0,
     vesicant         INTEGER NOT NULL DEFAULT 0,
     medication_id    INTEGER REFERENCES medications(id),
-    sort_order       INTEGER NOT NULL DEFAULT 0
+    sort_order       INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_cycle_drugs_cycle_id ON onc_cycle_drugs(cycle_id);
 CREATE TABLE IF NOT EXISTS onc_admins (
@@ -5124,6 +5393,7 @@ CREATE TABLE IF NOT EXISTS onc_admins (
     second_by      INTEGER REFERENCES users(id),
     reaction       TEXT,
     note           TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (cycle_drug_id, day_no)
 );
 CREATE TABLE IF NOT EXISTS onc_education (
@@ -5131,7 +5401,8 @@ CREATE TABLE IF NOT EXISTS onc_education (
     episode_id   INTEGER NOT NULL REFERENCES onc_episodes(id),
     given_to     TEXT,
     educated_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    educated_by  INTEGER REFERENCES users(id)
+    educated_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_education_episode_id ON onc_education(episode_id);
 CREATE TABLE IF NOT EXISTS onc_adherence (
@@ -5140,7 +5411,8 @@ CREATE TABLE IF NOT EXISTS onc_adherence (
     missed      INTEGER NOT NULL DEFAULT 0,
     reason      TEXT,
     checked_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    checked_by  INTEGER REFERENCES users(id)
+    checked_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_adherence_episode_id ON onc_adherence(episode_id);
 CREATE TABLE IF NOT EXISTS onc_toxicities (
@@ -5150,7 +5422,8 @@ CREATE TABLE IF NOT EXISTS onc_toxicities (
     grade        INTEGER NOT NULL,
     note         TEXT,
     recorded_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_toxicities_episode_id ON onc_toxicities(episode_id);
 CREATE TABLE IF NOT EXISTS onc_responses (
@@ -5160,7 +5433,8 @@ CREATE TABLE IF NOT EXISTS onc_responses (
     method       TEXT,
     response     TEXT    NOT NULL,
     note         TEXT,
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_responses_episode_id ON onc_responses(episode_id);
 
@@ -5194,7 +5468,8 @@ CREATE TABLE IF NOT EXISTS bill_line_cancellations (
     requested_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     requested_by   INTEGER REFERENCES users(id),
     approved_by    INTEGER REFERENCES users(id),
-    done_at        TEXT
+    done_at        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_bill_line_cancellations_bill_id ON bill_line_cancellations(bill_id);
 CREATE TABLE IF NOT EXISTS cashier_shifts (
@@ -5212,7 +5487,8 @@ CREATE TABLE IF NOT EXISTS cashier_shifts (
     total_refunded   REAL,
     received_by      INTEGER REFERENCES users(id),
     received_at      TEXT,
-    finance_note     TEXT
+    finance_note     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_cashier_shifts_user_id ON cashier_shifts(user_id);
 CREATE TABLE IF NOT EXISTS payment_mode_changes (
@@ -5222,7 +5498,8 @@ CREATE TABLE IF NOT EXISTS payment_mode_changes (
     new_mode    TEXT    NOT NULL,
     reason      TEXT    NOT NULL,
     changed_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    changed_by  INTEGER REFERENCES users(id)
+    changed_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_payment_mode_changes_payment_id ON payment_mode_changes(payment_id);
 
@@ -5250,7 +5527,8 @@ CREATE TABLE IF NOT EXISTS patient_advances (
     created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by   INTEGER REFERENCES users(id),
     approved_by  INTEGER REFERENCES users(id),
-    approved_at  TEXT
+    approved_at  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_patient_advances_patient_id ON patient_advances(patient_id);
 CREATE TABLE IF NOT EXISTS advance_allocations (
@@ -5260,7 +5538,8 @@ CREATE TABLE IF NOT EXISTS advance_allocations (
     payment_id  INTEGER REFERENCES payments(id),
     amount      REAL    NOT NULL,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_advance_allocations_patient_id ON advance_allocations(patient_id);
 CREATE INDEX IF NOT EXISTS ix_advance_allocations_bill_id ON advance_allocations(bill_id);
@@ -5290,14 +5569,16 @@ CREATE TABLE IF NOT EXISTS corporate_statements (
     due_date      TEXT    NOT NULL,
     status        TEXT    NOT NULL DEFAULT 'Issued',
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_corporate_statements_account_id ON corporate_statements(account_id);
 CREATE TABLE IF NOT EXISTS corporate_statement_bills (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     statement_id  INTEGER NOT NULL REFERENCES corporate_statements(id),
     bill_id       INTEGER NOT NULL REFERENCES bills(id),
-    amount        REAL    NOT NULL
+    amount        REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_corporate_statement_bills_statement_id ON corporate_statement_bills(statement_id);
 CREATE INDEX IF NOT EXISTS ix_corporate_statement_bills_bill_id ON corporate_statement_bills(bill_id);
@@ -5308,7 +5589,8 @@ CREATE TABLE IF NOT EXISTS corporate_receipts (
     mode          TEXT,
     reference     TEXT,
     received_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    received_by   INTEGER REFERENCES users(id)
+    received_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_corporate_receipts_statement_id ON corporate_receipts(statement_id);
 
@@ -5331,7 +5613,8 @@ CREATE TABLE IF NOT EXISTS card_settlements (
     status          TEXT    NOT NULL,
     note            TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by      INTEGER REFERENCES users(id)
+    created_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS bank_deposits (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5345,7 +5628,8 @@ CREATE TABLE IF NOT EXISTS bank_deposits (
     bank_ref         TEXT,
     credited_by      INTEGER REFERENCES users(id),
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by       INTEGER REFERENCES users(id)
+    created_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- FA5 petty cash: imprest funds, vouchers, replenishment claims, cash counts
@@ -5357,7 +5641,8 @@ CREATE TABLE IF NOT EXISTS petty_funds (
     voucher_limit  REAL,
     active         INTEGER NOT NULL DEFAULT 1,
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by     INTEGER REFERENCES users(id)
+    created_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS petty_replenishments (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5371,7 +5656,8 @@ CREATE TABLE IF NOT EXISTS petty_replenishments (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by  INTEGER REFERENCES users(id),
     paid_at     TEXT,
-    paid_by     INTEGER REFERENCES users(id)
+    paid_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_petty_replenishments_fund_id ON petty_replenishments(fund_id);
 CREATE TABLE IF NOT EXISTS petty_vouchers (
@@ -5388,7 +5674,8 @@ CREATE TABLE IF NOT EXISTS petty_vouchers (
     replenishment_id  INTEGER REFERENCES petty_replenishments(id),
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by        INTEGER REFERENCES users(id),
-    approved_by       INTEGER REFERENCES users(id)
+    approved_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_petty_vouchers_fund_id ON petty_vouchers(fund_id);
 CREATE TABLE IF NOT EXISTS petty_counts (
@@ -5399,7 +5686,8 @@ CREATE TABLE IF NOT EXISTS petty_counts (
     difference  REAL    NOT NULL,
     note        TEXT,
     counted_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    counted_by  INTEGER REFERENCES users(id)
+    counted_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_petty_counts_fund_id ON petty_counts(fund_id);
 
@@ -5886,7 +6174,8 @@ CREATE TABLE IF NOT EXISTS lab_qc_materials (
     sd            REAL    NOT NULL,
     active        INTEGER NOT NULL DEFAULT 1,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by    INTEGER REFERENCES users(id)
+    created_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_lab_qc_materials_parameter_id ON lab_qc_materials(parameter_id);
 CREATE TABLE IF NOT EXISTS lab_qc_runs (
@@ -5898,7 +6187,8 @@ CREATE TABLE IF NOT EXISTS lab_qc_runs (
     rules              TEXT,
     corrective_action  TEXT,
     performed_by       INTEGER REFERENCES users(id),
-    reviewed_by        INTEGER REFERENCES users(id)
+    reviewed_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_lab_qc_runs_parameter ON lab_qc_runs(parameter_id, run_at);
 CREATE TABLE IF NOT EXISTS lab_qc_values (
@@ -5906,7 +6196,8 @@ CREATE TABLE IF NOT EXISTS lab_qc_values (
     run_id       INTEGER NOT NULL REFERENCES lab_qc_runs(id),
     material_id  INTEGER NOT NULL REFERENCES lab_qc_materials(id),
     value        REAL    NOT NULL,
-    z            REAL    NOT NULL
+    z            REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_lab_qc_values_run_id ON lab_qc_values(run_id);
 CREATE INDEX IF NOT EXISTS ix_lab_qc_values_material_id ON lab_qc_values(material_id);
@@ -5926,13 +6217,15 @@ CREATE TABLE IF NOT EXISTS lab_eqa (
     investigation    TEXT,
     investigated_by  INTEGER REFERENCES users(id),
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by       INTEGER REFERENCES users(id)
+    created_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS lab_qc_settings (
     id               INTEGER PRIMARY KEY CHECK (id = 1),
     validity_hours   INTEGER,
     stat_minutes     INTEGER,
-    routine_minutes  INTEGER
+    routine_minutes  INTEGER,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Server-side session register (OWASP ASVS 3.3.1): signing out or the idle timeout ends the session here, so a copy
@@ -5981,7 +6274,8 @@ CREATE TABLE IF NOT EXISTS diet_orders (
     ordered_by        INTEGER REFERENCES users(id),
     stopped_at        TEXT,
     stopped_by        INTEGER REFERENCES users(id),
-    stop_reason       TEXT
+    stop_reason       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_diet_orders_admission_id ON diet_orders(admission_id);
 CREATE INDEX IF NOT EXISTS ix_diet_orders_patient_id ON diet_orders(patient_id);
@@ -6006,7 +6300,8 @@ CREATE TABLE IF NOT EXISTS nutrition_screens (
     screened_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     screened_by      INTEGER REFERENCES users(id),
     assessed_at      TEXT,
-    assessed_by      INTEGER REFERENCES users(id)
+    assessed_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nutrition_screens_admission_id ON nutrition_screens(admission_id);
 CREATE INDEX IF NOT EXISTS ix_nutrition_screens_patient_id ON nutrition_screens(patient_id);
@@ -6035,6 +6330,7 @@ CREATE TABLE IF NOT EXISTS diet_trays (
     recorded_by   INTEGER REFERENCES users(id),
     note          TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (admission_id, meal_date, meal_slot)
 );
 CREATE INDEX IF NOT EXISTS ix_diet_trays_meal_date ON diet_trays(meal_date);
@@ -6050,7 +6346,8 @@ CREATE TABLE IF NOT EXISTS dialysis_chairs (
                 CHECK (zone IN ('General', 'Hep B isolation', 'Hep C isolation', 'HIV isolation')),
     machine_no  TEXT,
     active      INTEGER NOT NULL DEFAULT 1,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS dialysis_patients (
@@ -6072,7 +6369,8 @@ CREATE TABLE IF NOT EXISTS dialysis_patients (
     enrolled_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     enrolled_by         INTEGER REFERENCES users(id),
     updated_at          TEXT,
-    updated_by          INTEGER REFERENCES users(id)
+    updated_by          INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_patients_patient_id ON dialysis_patients(patient_id);
 CREATE INDEX IF NOT EXISTS ix_dialysis_patients_status ON dialysis_patients(status);
@@ -6089,7 +6387,8 @@ CREATE TABLE IF NOT EXISTS dialysis_access (
                 CHECK (status IN ('Active', 'Maturing', 'Failed', 'Removed')),
     note        TEXT,
     recorded_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by INTEGER REFERENCES users(id)
+    recorded_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_access_dp_id ON dialysis_access(dp_id);
 CREATE INDEX IF NOT EXISTS ix_dialysis_access_patient_id ON dialysis_access(patient_id);
@@ -6127,7 +6426,8 @@ CREATE TABLE IF NOT EXISTS dialysis_sessions (
     notes          TEXT,
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by     INTEGER REFERENCES users(id),
-    completed_by   INTEGER REFERENCES users(id)
+    completed_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_sessions_date ON dialysis_sessions(session_date, shift);
 CREATE INDEX IF NOT EXISTS ix_dialysis_sessions_dp_id ON dialysis_sessions(dp_id);
@@ -6148,7 +6448,8 @@ CREATE TABLE IF NOT EXISTS dialysis_obs (
     heparin_given TEXT,
     note          TEXT,
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    recorded_by   INTEGER REFERENCES users(id)
+    recorded_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_obs_session_id ON dialysis_obs(session_id);
 
@@ -6163,7 +6464,8 @@ CREATE TABLE IF NOT EXISTS dialysis_water_qc (
     bacteria_cfu_ml  REAL,
     status           TEXT    NOT NULL CHECK (status IN ('Pass', 'Fail')),
     action_taken     TEXT,
-    tested_by        INTEGER REFERENCES users(id)
+    tested_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_water_qc_tested_at ON dialysis_water_qc(tested_at);
 
@@ -6185,7 +6487,8 @@ CREATE TABLE IF NOT EXISTS nutrition_consults (
     follow_up_date  TEXT,
     counselled_by   INTEGER REFERENCES users(id),
     counselled_at   TEXT,
-    cancel_reason   TEXT
+    cancel_reason   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_nutrition_consults_encounter_id ON nutrition_consults(encounter_id);
 CREATE INDEX IF NOT EXISTS ix_nutrition_consults_patient_id ON nutrition_consults(patient_id);
@@ -6213,7 +6516,8 @@ CREATE TABLE IF NOT EXISTS meal_requests (
     requested_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_by      INTEGER REFERENCES users(id),
     updated_at      TEXT,
-    cancel_reason   TEXT
+    cancel_reason   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_meal_requests_admission_id ON meal_requests(admission_id);
 CREATE INDEX IF NOT EXISTS ix_meal_requests_patient_id ON meal_requests(patient_id);
@@ -6248,7 +6552,8 @@ CREATE TABLE IF NOT EXISTS diet_order_requests (
     decision_note     TEXT,
     confirmed_via     TEXT,
     read_back         INTEGER NOT NULL DEFAULT 0,
-    order_id          INTEGER REFERENCES diet_orders(id)
+    order_id          INTEGER REFERENCES diet_orders(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_diet_order_requests_admission_id ON diet_order_requests(admission_id);
 CREATE INDEX IF NOT EXISTS ix_diet_order_requests_patient_id ON diet_order_requests(patient_id);
@@ -6263,6 +6568,7 @@ CREATE TABLE IF NOT EXISTS dialysis_session_meds (
     route          TEXT,
     given_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     given_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (session_id, medication_id)
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_session_meds_session_id ON dialysis_session_meds(session_id);
@@ -6298,7 +6604,8 @@ CREATE TABLE IF NOT EXISTS dialysis_orders (
     stopped_by            INTEGER REFERENCES users(id),
     stopped_at            TEXT,
     accepted_by           INTEGER REFERENCES users(id),
-    accepted_at           TEXT
+    accepted_at           TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_orders_patient_id ON dialysis_orders(patient_id);
 CREATE INDEX IF NOT EXISTS ix_dialysis_orders_dp_id ON dialysis_orders(dp_id);
@@ -6317,7 +6624,8 @@ CREATE TABLE IF NOT EXISTS dialysis_order_meds (
     instructions TEXT,
     active       INTEGER NOT NULL DEFAULT 1,
     created_by   INTEGER REFERENCES users(id),
-    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_order_meds_order_id ON dialysis_order_meds(order_id);
 
@@ -6335,7 +6643,8 @@ CREATE TABLE IF NOT EXISTS dialysis_approvals (
     status             TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Cancelled')),
     note               TEXT,
     created_by         INTEGER REFERENCES users(id),
-    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_approvals_dp_id ON dialysis_approvals(dp_id);
 CREATE INDEX IF NOT EXISTS ix_dialysis_approvals_patient_id ON dialysis_approvals(patient_id);
@@ -6346,6 +6655,7 @@ CREATE TABLE IF NOT EXISTS dialysis_kit_items (
     modality  TEXT    NOT NULL,
     item_id   INTEGER NOT NULL REFERENCES drug_items(id),
     qty       REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (modality, item_id)
 );
 
@@ -6360,7 +6670,8 @@ CREATE TABLE IF NOT EXISTS dialysis_session_items (
     bill_item_id  INTEGER REFERENCES bill_items(id),
     medication_id INTEGER REFERENCES medications(id),
     issued_by     INTEGER REFERENCES users(id),
-    issued_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    issued_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_session_items_session_id ON dialysis_session_items(session_id);
 
@@ -6387,7 +6698,8 @@ CREATE TABLE IF NOT EXISTS amb_vehicles (
     created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by         INTEGER REFERENCES users(id),
     updated_at         TEXT,
-    updated_by         INTEGER REFERENCES users(id)
+    updated_by         INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_vehicles_status ON amb_vehicles(status, active);
 
@@ -6412,7 +6724,8 @@ CREATE TABLE IF NOT EXISTS amb_checks (
     result      TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
     note        TEXT,                                           -- action taken when a line failed
     checked_by  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_checks_vehicle_at ON amb_checks(vehicle_id, checked_at DESC);
 CREATE INDEX IF NOT EXISTS ix_amb_checks_result ON amb_checks(result);
@@ -6430,7 +6743,8 @@ CREATE TABLE IF NOT EXISTS amb_check_lines (
     seal_no       TEXT,
     lot_no        TEXT,
     expiry_date   TEXT,
-    note          TEXT
+    note          TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_check_lines_check_id ON amb_check_lines(check_id);
 
@@ -6463,7 +6777,8 @@ CREATE TABLE IF NOT EXISTS amb_requests (
     requested_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     requested_by      INTEGER REFERENCES users(id),
     updated_at        TEXT,
-    updated_by        INTEGER REFERENCES users(id)
+    updated_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_requests_status ON amb_requests(status, urgency, requested_at);
 CREATE INDEX IF NOT EXISTS ix_amb_requests_patient ON amb_requests(patient_id);
@@ -6488,7 +6803,8 @@ CREATE TABLE IF NOT EXISTS amb_trips (
     crew_note       TEXT,
     dispatched_by   INTEGER REFERENCES users(id),
     updated_at      TEXT,
-    updated_by      INTEGER REFERENCES users(id)
+    updated_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_trips_request ON amb_trips(request_id);
 CREATE INDEX IF NOT EXISTS ix_amb_trips_vehicle ON amb_trips(vehicle_id, status);
@@ -6509,7 +6825,8 @@ CREATE TABLE IF NOT EXISTS amb_staff (
     created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by            INTEGER REFERENCES users(id),
     updated_at            TEXT,
-    updated_by            INTEGER REFERENCES users(id)
+    updated_by            INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_staff_active ON amb_staff(active, ems_role);
 
@@ -6524,7 +6841,8 @@ CREATE TABLE IF NOT EXISTS amb_crew_shifts (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by  INTEGER REFERENCES users(id),
     updated_at  TEXT,
-    updated_by  INTEGER REFERENCES users(id)
+    updated_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_amb_crew_shifts_slot ON amb_crew_shifts(vehicle_id, shift_date, shift)
     WHERE status = 'Active';
@@ -6542,7 +6860,8 @@ CREATE TABLE IF NOT EXISTS amb_crew_members (
     override_reason TEXT,
     override_by     INTEGER REFERENCES users(id),
     override_at     TEXT,
-    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_crew_members_shift_id ON amb_crew_members(shift_id);
 
@@ -6555,7 +6874,8 @@ CREATE TABLE IF NOT EXISTS amb_trip_crew (
     crew_role      TEXT    NOT NULL,
     icu_nurse      INTEGER NOT NULL DEFAULT 0,
     nicu_nurse     INTEGER NOT NULL DEFAULT 0,
-    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_trip_crew_trip_id ON amb_trip_crew(trip_id);
 
@@ -6588,7 +6908,8 @@ CREATE TABLE IF NOT EXISTS amb_transfer_records (
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by      INTEGER REFERENCES users(id),
     updated_at      TEXT,
-    updated_by      INTEGER REFERENCES users(id)
+    updated_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_transfer_records_trip ON amb_transfer_records(trip_id);
 
@@ -6606,7 +6927,8 @@ CREATE TABLE IF NOT EXISTS amb_transfer_vitals (
     incubator_temp_c REAL,
     news2_score     INTEGER,
     news2_risk      TEXT,
-    recorded_by     INTEGER REFERENCES users(id)
+    recorded_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_transfer_vitals_record ON amb_transfer_vitals(record_id, recorded_at);
 
@@ -6619,7 +6941,8 @@ CREATE TABLE IF NOT EXISTS amb_transfer_medicines (
     route           TEXT,
     given_by        INTEGER REFERENCES users(id),
     witnessed_by    INTEGER REFERENCES users(id),                -- controlled drugs need a witness
-    note            TEXT
+    note            TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_transfer_medicines_record ON amb_transfer_medicines(record_id);
 
@@ -6629,7 +6952,8 @@ CREATE TABLE IF NOT EXISTS amb_transfer_events (
     occurred_at     TEXT    NOT NULL,
     kind            TEXT    NOT NULL,                              -- Intervention | Deterioration | Note
     detail          TEXT    NOT NULL,
-    recorded_by     INTEGER REFERENCES users(id)
+    recorded_by     INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_transfer_events_record ON amb_transfer_events(record_id);
 
@@ -6648,7 +6972,8 @@ CREATE TABLE IF NOT EXISTS amb_maint_plans (
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by    INTEGER REFERENCES users(id),
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_maint_plans_vehicle ON amb_maint_plans(vehicle_id, active);
 
@@ -6669,7 +6994,8 @@ CREATE TABLE IF NOT EXISTS amb_work_orders (
     work_done           TEXT,
     notes               TEXT,
     created_by          INTEGER REFERENCES users(id),
-    completed_by        INTEGER REFERENCES users(id)
+    completed_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_work_orders_vehicle ON amb_work_orders(vehicle_id, status);
 
@@ -6684,7 +7010,8 @@ CREATE TABLE IF NOT EXISTS amb_fuel_log (
     card_ref    TEXT,
     filled_by   INTEGER REFERENCES users(id),
     note        TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_fuel_log_vehicle ON amb_fuel_log(vehicle_id, filled_at);
 
@@ -6701,7 +7028,8 @@ CREATE TABLE IF NOT EXISTS amb_accidents (
     driver_id    INTEGER REFERENCES users(id),
     incident_id  INTEGER REFERENCES incidents(id),                -- the Quality incident opened for it
     created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by   INTEGER REFERENCES users(id)
+    created_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_accidents_vehicle ON amb_accidents(vehicle_id, occurred_at);
 
@@ -6712,7 +7040,8 @@ CREATE TABLE IF NOT EXISTS amb_disinfections (
     done_at    TEXT    NOT NULL,
     method     TEXT,
     done_by    INTEGER REFERENCES users(id),
-    note       TEXT
+    note       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_amb_disinfections_vehicle ON amb_disinfections(vehicle_id, done_at);
 
@@ -6739,7 +7068,8 @@ CREATE TABLE IF NOT EXISTS hc_enrolments (
     notes         TEXT,
     created_by    INTEGER REFERENCES users(id),
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_enrolments_patient ON hc_enrolments(patient_id);
 CREATE INDEX IF NOT EXISTS ix_hc_enrolments_status ON hc_enrolments(status);
@@ -6758,7 +7088,8 @@ CREATE TABLE IF NOT EXISTS hc_care_plans (
     approved_at       TEXT,
     active            INTEGER NOT NULL DEFAULT 1,
     created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by        INTEGER REFERENCES users(id)
+    created_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_care_plans_enrolment ON hc_care_plans(enrolment_id, active);
 
@@ -6790,7 +7121,8 @@ CREATE TABLE IF NOT EXISTS hc_visits (
     created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by    INTEGER REFERENCES users(id),
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_visits_enrolment ON hc_visits(enrolment_id, scheduled_at);
 CREATE INDEX IF NOT EXISTS ix_hc_visits_day ON hc_visits(scheduled_at, status);
@@ -6819,7 +7151,8 @@ CREATE TABLE IF NOT EXISTS hc_deliveries (
     created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by          INTEGER REFERENCES users(id),
     updated_at          TEXT,
-    updated_by          INTEGER REFERENCES users(id)
+    updated_by          INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_deliveries_enrolment ON hc_deliveries(enrolment_id, status);
 CREATE INDEX IF NOT EXISTS ix_hc_deliveries_bill ON hc_deliveries(bill_id);
@@ -6847,7 +7180,8 @@ CREATE TABLE IF NOT EXISTS tm_sessions (
     created_by       INTEGER REFERENCES users(id),
     created_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     updated_at       TEXT,
-    updated_by       INTEGER REFERENCES users(id)
+    updated_by       INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_tm_sessions_patient ON tm_sessions(patient_id);
 CREATE INDEX IF NOT EXISTS ix_tm_sessions_day ON tm_sessions(scheduled_at, status);
@@ -6863,7 +7197,8 @@ CREATE TABLE IF NOT EXISTS tm_monitor_readings (
     source       TEXT,                                            -- device make / model or Patient reported
     alert        INTEGER NOT NULL DEFAULT 0,
     alert_reason TEXT,
-    recorded_by  INTEGER REFERENCES users(id)
+    recorded_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_tm_monitor_readings_patient ON tm_monitor_readings(patient_id, read_at);
 
@@ -6877,7 +7212,8 @@ CREATE TABLE IF NOT EXISTS tm_link_messages (
     text        TEXT    NOT NULL,
     status      TEXT    NOT NULL DEFAULT 'Queued' CHECK (status IN ('Queued', 'Sent', 'Failed')),
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    sent_at     TEXT
+    sent_at     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_tm_link_messages_session ON tm_link_messages(session_id);
 
@@ -6898,7 +7234,8 @@ CREATE TABLE IF NOT EXISTS payment_links (
     paid_at      TEXT,
     payment_id   INTEGER REFERENCES payments(id),
     cancelled_at TEXT,
-    cancelled_by INTEGER REFERENCES users(id)
+    cancelled_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_payment_links_bill ON payment_links(bill_id, status);
 
@@ -6935,7 +7272,8 @@ CREATE TABLE IF NOT EXISTS rsd_events (
                  CHECK (status IN ('Queued', 'Sent', 'Failed', 'Not applicable')),
     created_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     sent_at      TEXT,
-    note         TEXT
+    note         TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_rsd_events_status ON rsd_events(status, created_at);
 
@@ -6948,7 +7286,8 @@ CREATE TABLE IF NOT EXISTS einvoice_submissions (
     ref          TEXT,
     note         TEXT,
     submitted_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    submitted_by INTEGER REFERENCES users(id)
+    submitted_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_einvoice_submissions_invoice ON einvoice_submissions(einvoice_id);
 
@@ -6978,7 +7317,8 @@ CREATE TABLE IF NOT EXISTS er_ems_handovers (
     treatment      TEXT,
     amb_request_id INTEGER REFERENCES amb_requests(id),
     received_by    INTEGER REFERENCES users(id),
-    received_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    received_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_encounter_id ON er_ems_handovers(encounter_id);
 CREATE INDEX IF NOT EXISTS ix_er_ems_handovers_patient_id ON er_ems_handovers(patient_id);
@@ -7005,7 +7345,8 @@ CREATE TABLE IF NOT EXISTS tm_rpm_enrolments (
     created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by           INTEGER REFERENCES users(id),
     updated_at           TEXT,
-    updated_by           INTEGER REFERENCES users(id)
+    updated_by           INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_tm_rpm_enrolments_patient ON tm_rpm_enrolments(patient_id, status);
 CREATE TABLE IF NOT EXISTS tm_rpm_thresholds (
@@ -7016,6 +7357,7 @@ CREATE TABLE IF NOT EXISTS tm_rpm_thresholds (
     high          REAL,
     critical_low  REAL,
     critical_high REAL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (enrolment_id, parameter)
 );
 CREATE TABLE IF NOT EXISTS tm_rpm_alerts (
@@ -7040,7 +7382,8 @@ CREATE TABLE IF NOT EXISTS tm_rpm_alerts (
     acknowledged_at  TEXT,
     outcome          TEXT,
     closed_by        INTEGER REFERENCES users(id),
-    closed_at        TEXT
+    closed_at        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_tm_rpm_alerts_enrolment ON tm_rpm_alerts(enrolment_id, status);
 CREATE INDEX IF NOT EXISTS ix_tm_rpm_alerts_patient ON tm_rpm_alerts(patient_id, status);
@@ -7061,7 +7404,8 @@ CREATE TABLE IF NOT EXISTS hc_visit_bag (
     state       TEXT    NOT NULL CHECK (state IN ('OK', 'Missing')),
     note        TEXT,
     checked_by  INTEGER REFERENCES users(id),
-    checked_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    checked_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_visit_bag_visit ON hc_visit_bag(visit_id);
 CREATE TABLE IF NOT EXISTS hc_med_reconciliation (
@@ -7078,7 +7422,8 @@ CREATE TABLE IF NOT EXISTS hc_med_reconciliation (
     recorded_by   INTEGER REFERENCES users(id),
     recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     decided_by    INTEGER REFERENCES users(id),
-    decided_at    TEXT
+    decided_at    TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hc_med_reconciliation_visit ON hc_med_reconciliation(visit_id);
 
@@ -7136,7 +7481,8 @@ CREATE TABLE IF NOT EXISTS assets (
     created_at           TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     created_by           INTEGER REFERENCES users(id),
     updated_at           TEXT,
-    updated_by           INTEGER REFERENCES users(id)
+    updated_by           INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_assets_class ON assets(asset_class, status);
 CREATE INDEX IF NOT EXISTS ix_assets_department ON assets(department_id);
@@ -7160,7 +7506,8 @@ CREATE TABLE IF NOT EXISTS asset_acceptances (
     training_done      INTEGER NOT NULL DEFAULT 0,
     result             TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
     note               TEXT,
-    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at         TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_acceptances_asset ON asset_acceptances(asset_id, inspected_at DESC);
 
@@ -7173,7 +7520,8 @@ CREATE TABLE IF NOT EXISTS asset_moves (
     to_location     TEXT,
     reason          TEXT,
     moved_by        INTEGER REFERENCES users(id),
-    moved_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    moved_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_moves_asset ON asset_moves(asset_id, moved_at DESC);
 
@@ -7199,7 +7547,8 @@ CREATE TABLE IF NOT EXISTS asset_contracts (
     created_by        INTEGER REFERENCES users(id),
     created_at        TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at        TEXT,
-    updated_by        INTEGER REFERENCES users(id)
+    updated_by        INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_contracts_vendor ON asset_contracts(vendor_id);
 CREATE INDEX IF NOT EXISTS ix_asset_contracts_end ON asset_contracts(end_date, status);
@@ -7208,6 +7557,7 @@ CREATE TABLE IF NOT EXISTS asset_contract_items (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     contract_id INTEGER NOT NULL REFERENCES asset_contracts(id),
     asset_id    INTEGER NOT NULL REFERENCES assets(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE(contract_id, asset_id)
 );
 CREATE INDEX IF NOT EXISTS ix_asset_contract_items_asset ON asset_contract_items(asset_id);
@@ -7223,7 +7573,8 @@ CREATE TABLE IF NOT EXISTS asset_vendor_visits (
     report_note TEXT,
     report_file TEXT,
     created_by  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_vendor_visits_contract ON asset_vendor_visits(contract_id, visit_date DESC);
 
@@ -7240,7 +7591,8 @@ CREATE TABLE IF NOT EXISTS asset_pm_plans (
     created_by      INTEGER REFERENCES users(id),
     created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at      TEXT,
-    updated_by      INTEGER REFERENCES users(id)
+    updated_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_pm_plans_asset ON asset_pm_plans(asset_id, active);
 
@@ -7272,7 +7624,8 @@ CREATE TABLE IF NOT EXISTS asset_work_orders (
     note            TEXT,
     created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at      TEXT,
-    updated_by      INTEGER REFERENCES users(id)
+    updated_by      INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_work_orders_asset ON asset_work_orders(asset_id, status);
 CREATE INDEX IF NOT EXISTS ix_asset_work_orders_plan ON asset_work_orders(plan_id, status);
@@ -7286,7 +7639,8 @@ CREATE TABLE IF NOT EXISTS asset_wo_lines (
     criteria    TEXT,
     result      TEXT    CHECK (result IN ('Pass','Fail','N/A')),
     reading     TEXT,
-    note        TEXT
+    note        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_wo_lines_wo ON asset_wo_lines(work_order_id, sort);
 
@@ -7298,7 +7652,8 @@ CREATE TABLE IF NOT EXISTS asset_wo_parts (
     qty         REAL    NOT NULL,
     cost        REAL    NOT NULL DEFAULT 0,
     issued_at   TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
-    issued_by   INTEGER REFERENCES users(id)
+    issued_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_wo_parts_wo ON asset_wo_parts(work_order_id);
 
@@ -7339,7 +7694,8 @@ CREATE TABLE IF NOT EXISTS helpdesk_tickets (
     last_hold_at  TEXT,
     created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_helpdesk_team_status ON helpdesk_tickets(team, status, priority);
 CREATE INDEX IF NOT EXISTS ix_helpdesk_requester ON helpdesk_tickets(requester_id, created_at DESC);
@@ -7352,7 +7708,8 @@ CREATE TABLE IF NOT EXISTS helpdesk_comments (
     author_id   INTEGER REFERENCES users(id),
     body        TEXT    NOT NULL,
     internal    INTEGER NOT NULL DEFAULT 0,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_helpdesk_comments_ticket ON helpdesk_comments(ticket_id, created_at);
 
@@ -7360,7 +7717,8 @@ CREATE TABLE IF NOT EXISTS helpdesk_sla (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     priority         TEXT    NOT NULL UNIQUE CHECK (priority IN ('Critical','High','Medium','Low')),
     response_hours   REAL    NOT NULL,
-    resolution_hours REAL    NOT NULL
+    resolution_hours REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- BIT-5: Software licences.
@@ -7385,7 +7743,8 @@ CREATE TABLE IF NOT EXISTS sw_licences (
     created_by    INTEGER REFERENCES users(id),
     created_at    TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
     updated_at    TEXT,
-    updated_by    INTEGER REFERENCES users(id)
+    updated_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_sw_licences_expiry ON sw_licences(expiry_date, active);
 
@@ -7399,7 +7758,8 @@ CREATE TABLE IF NOT EXISTS sw_licence_assignments (
     ended_at    TEXT,
     ended_by    INTEGER REFERENCES users(id),
     trueup_reason TEXT,
-    note        TEXT
+    note        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_sw_licence_assignments_lic ON sw_licence_assignments(licence_id, ended_at);
 CREATE INDEX IF NOT EXISTS ix_sw_licence_assignments_user ON sw_licence_assignments(user_id, ended_at);
@@ -7424,7 +7784,8 @@ CREATE TABLE IF NOT EXISTS asset_recalls (
     review_outcome  TEXT    CHECK (review_outcome IN ('Affected','Not affected')),
     note            TEXT,
     created_by      INTEGER REFERENCES users(id),
-    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now','localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_recalls_status ON asset_recalls(status, recall_date DESC);
 
@@ -7436,6 +7797,7 @@ CREATE TABLE IF NOT EXISTS asset_recall_actions (
     note        TEXT,
     acted_at    TEXT,
     acted_by    INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE(recall_id, asset_id)
 );
 CREATE INDEX IF NOT EXISTS ix_asset_recall_actions_recall ON asset_recall_actions(recall_id);
@@ -7461,7 +7823,8 @@ CREATE TABLE IF NOT EXISTS asset_disposals (
     data_wipe_method TEXT,
     data_wipe_by    INTEGER REFERENCES users(id),
     data_wipe_at    TEXT,
-    data_wipe_cert  TEXT
+    data_wipe_cert  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_asset_disposals_asset ON asset_disposals(asset_id, status);
 
@@ -7471,6 +7834,7 @@ CREATE TABLE IF NOT EXISTS asset_depreciation_lines (
     run_id   INTEGER NOT NULL REFERENCES asset_depreciation_runs(id),
     asset_id INTEGER NOT NULL REFERENCES assets(id),
     amount   REAL    NOT NULL,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (run_id, asset_id)
 );
 CREATE INDEX IF NOT EXISTS ix_asset_depreciation_lines_asset ON asset_depreciation_lines(asset_id);
@@ -7482,7 +7846,8 @@ CREATE TABLE IF NOT EXISTS asset_depreciation_runs (
     run_by      INTEGER REFERENCES users(id),
     total_amount REAL   NOT NULL DEFAULT 0,
     lines_count INTEGER NOT NULL DEFAULT 0,
-    note        TEXT
+    note        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- FO-1: a doctor's weekly clinic sessions (weekday 0 = Sunday … 6 = Saturday); free slots come from these when a doctor has any.
@@ -7499,7 +7864,8 @@ CREATE TABLE IF NOT EXISTS doctor_sessions (
     valid_to      TEXT,
     active        INTEGER NOT NULL DEFAULT 1,
     created_by    INTEGER REFERENCES users(id),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_doctor_sessions_doctor ON doctor_sessions(doctor_id, weekday);
 
@@ -7513,7 +7879,8 @@ CREATE TABLE IF NOT EXISTS schedule_blocks (
     note        TEXT,
     active      INTEGER NOT NULL DEFAULT 1,
     created_by  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_schedule_blocks_doctor ON schedule_blocks(doctor_id, starts_at);
 
@@ -7539,7 +7906,8 @@ CREATE TABLE IF NOT EXISTS appointment_waitlist (
     appointment_id INTEGER REFERENCES appointments(id),
     removed_reason TEXT,
     created_by    INTEGER REFERENCES users(id),
-    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_appointment_waitlist_patient_id ON appointment_waitlist(patient_id);
 CREATE INDEX IF NOT EXISTS ix_appointment_waitlist_doctor ON appointment_waitlist(doctor_id, status);
@@ -7564,8 +7932,20 @@ CREATE TABLE IF NOT EXISTS patient_access_breaks (
     user_id     INTEGER NOT NULL REFERENCES users(id),
     reason      TEXT    NOT NULL,
     note        TEXT    NOT NULL,
-    at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    scope       TEXT    NOT NULL DEFAULT 'Restricted record'  -- or 'Other facilities' (E2-3)
 );
+-- E2-3: the patient's numbers in earlier systems and at hospitals that joined the group; searchable.
+CREATE TABLE IF NOT EXISTS patient_identifiers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id  INTEGER NOT NULL REFERENCES patients(id),
+    issuer      TEXT    NOT NULL,
+    identifier  TEXT    NOT NULL,
+    deleted     INTEGER NOT NULL DEFAULT 0,
+    created_by  INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_patient_identifiers_patient_id ON patient_identifiers(patient_id);
 CREATE INDEX IF NOT EXISTS ix_patient_access_breaks_patient_id ON patient_access_breaks(patient_id, at);
 
 -- FO-6: referrals appointments are booked against (internal from a doctor, or external with the letter).
@@ -7587,7 +7967,8 @@ CREATE TABLE IF NOT EXISTS appointment_referrals (
     status              TEXT    NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Cancelled')),
     cancel_reason       TEXT,
     created_by          INTEGER REFERENCES users(id),
-    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_appointment_referrals_patient_id ON appointment_referrals(patient_id);
 
@@ -7597,7 +7978,8 @@ CREATE TABLE IF NOT EXISTS no_show_overrides (
     patient_id  INTEGER NOT NULL REFERENCES patients(id),
     reason      TEXT    NOT NULL,
     created_by  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_no_show_overrides_patient_id ON no_show_overrides(patient_id);
 
@@ -7608,7 +7990,8 @@ CREATE TABLE IF NOT EXISTS frontdesk_settings (
     no_show_limit         INTEGER NOT NULL DEFAULT 2,
     no_show_window_days   INTEGER NOT NULL DEFAULT 60,
     no_show_block_days    INTEGER NOT NULL DEFAULT 30,
-    waitlist_hold_minutes INTEGER NOT NULL DEFAULT 30
+    waitlist_hold_minutes INTEGER NOT NULL DEFAULT 30,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- HK-1: cleaning areas and their daily cleaning rounds (risk-based frequency, GDIPC / CDC environmental cleaning).
@@ -7618,7 +8001,8 @@ CREATE TABLE IF NOT EXISTS hk_areas (
     kind           TEXT,
     risk           TEXT    NOT NULL DEFAULT 'Moderate' CHECK (risk IN ('High', 'Moderate', 'Low')),
     cleans_per_day INTEGER NOT NULL DEFAULT 2 CHECK (cleans_per_day BETWEEN 1 AND 12),
-    active         INTEGER NOT NULL DEFAULT 1
+    active         INTEGER NOT NULL DEFAULT 1,
+    facility_id    INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS hk_tasks (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7632,6 +8016,7 @@ CREATE TABLE IF NOT EXISTS hk_tasks (
     checklist_json TEXT,
     note           TEXT,
     missed_reason  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (area_id, day, round)
 );
 CREATE INDEX IF NOT EXISTS ix_hk_tasks_area_id ON hk_tasks(area_id, day);
@@ -7644,7 +8029,8 @@ CREATE TABLE IF NOT EXISTS hk_inspections (
     score           REAL    NOT NULL,
     result          TEXT    NOT NULL CHECK (result IN ('Pass', 'Fail')),
     note            TEXT,
-    reclean_task_id INTEGER REFERENCES hk_tasks(id)
+    reclean_task_id INTEGER REFERENCES hk_tasks(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hk_inspections_task_id ON hk_inspections(task_id);
 
@@ -7659,6 +8045,7 @@ CREATE TABLE IF NOT EXISTS linen_par (
     area_id  INTEGER NOT NULL REFERENCES hk_areas(id),
     item_id  INTEGER NOT NULL REFERENCES linen_items(id),
     qty      INTEGER NOT NULL CHECK (qty >= 0),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     PRIMARY KEY (area_id, item_id)
 );
 CREATE TABLE IF NOT EXISTS linen_moves (
@@ -7670,7 +8057,8 @@ CREATE TABLE IF NOT EXISTS linen_moves (
     reason    TEXT,
     batch_id  INTEGER REFERENCES linen_batches(id),
     by_user   INTEGER REFERENCES users(id),
-    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_linen_moves_item_id ON linen_moves(item_id);
 CREATE TABLE IF NOT EXISTS linen_batches (
@@ -7685,7 +8073,8 @@ CREATE TABLE IF NOT EXISTS linen_batches (
     minutes     INTEGER,
     cleaned_by  INTEGER REFERENCES users(id),
     cleaned_at  TEXT,
-    note        TEXT
+    note        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS linen_batch_lines (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7693,7 +8082,8 @@ CREATE TABLE IF NOT EXISTS linen_batch_lines (
     item_id      INTEGER NOT NULL REFERENCES linen_items(id),
     soiled_qty   INTEGER NOT NULL CHECK (soiled_qty > 0),
     clean_qty    INTEGER,
-    rejected_qty INTEGER
+    rejected_qty INTEGER,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_linen_batch_lines_batch_id ON linen_batch_lines(batch_id);
 
@@ -7721,7 +8111,8 @@ CREATE TABLE IF NOT EXISTS waste_manifests (
     treated_kg       REAL,
     difference_note  TEXT,
     closed_by        INTEGER REFERENCES users(id),
-    closed_at        TEXT
+    closed_at        TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS waste_bags (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7733,7 +8124,8 @@ CREATE TABLE IF NOT EXISTS waste_bags (
     collected_by    INTEGER REFERENCES users(id),
     collected_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     manifest_id     INTEGER REFERENCES waste_manifests(id),
-    note            TEXT
+    note            TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_waste_bags_manifest_id ON waste_bags(manifest_id);
 
@@ -7749,7 +8141,8 @@ CREATE TABLE IF NOT EXISTS fac_points (
     high      REAL,
     frequency TEXT    NOT NULL DEFAULT 'Daily' CHECK (frequency IN ('Daily', 'Weekly', 'Monthly')),
     active    INTEGER NOT NULL DEFAULT 1,
-    created_by INTEGER REFERENCES users(id)
+    created_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS fac_readings (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7759,7 +8152,8 @@ CREATE TABLE IF NOT EXISTS fac_readings (
     work_order_id INTEGER REFERENCES asset_work_orders(id),
     note          TEXT,
     by_user       INTEGER REFERENCES users(id),
-    at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_fac_readings_point_id ON fac_readings(point_id, at);
 CREATE TABLE IF NOT EXISTS fac_generator_tests (
@@ -7772,7 +8166,8 @@ CREATE TABLE IF NOT EXISTS fac_generator_tests (
     work_order_id    INTEGER REFERENCES asset_work_orders(id),
     note             TEXT,
     by_user          INTEGER REFERENCES users(id),
-    at               TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    at               TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_fac_generator_tests_asset_id ON fac_generator_tests(asset_id, at);
 
@@ -7781,7 +8176,8 @@ CREATE TABLE IF NOT EXISTS fac_settings (
     id                   INTEGER PRIMARY KEY CHECK (id = 1),
     waste_storage_hours  INTEGER NOT NULL DEFAULT 24,
     inspection_pass_pct  INTEGER NOT NULL DEFAULT 85,
-    weight_tolerance_pct INTEGER NOT NULL DEFAULT 5
+    weight_tolerance_pct INTEGER NOT NULL DEFAULT 5,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- R-1: saved report-builder reports (definition = dataset, columns / group-by, measures, filters, period, sort, limit).
@@ -7808,7 +8204,8 @@ CREATE TABLE IF NOT EXISTS moh_returns (
     approved_at    TEXT,
     submission_ref TEXT,
     submitted_by   INTEGER REFERENCES users(id),
-    submitted_at   TEXT
+    submitted_at   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- P-1: patient portal accounts (own sign-in, separate from staff logins) and one-time activation codes (hashed).
@@ -7857,6 +8254,7 @@ CREATE TABLE IF NOT EXISTS icu_bundle_checks (
     note         TEXT,
     checked_by   INTEGER REFERENCES users(id),
     checked_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (episode_id, day, bundle)
 );
 CREATE TABLE IF NOT EXISTS icu_sedation_holds (
@@ -7874,6 +8272,7 @@ CREATE TABLE IF NOT EXISTS icu_sedation_holds (
     note        TEXT,
     recorded_by INTEGER REFERENCES users(id),
     recorded_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (episode_id, day)
 );
 CREATE TABLE IF NOT EXISTS icu_device_readings (
@@ -7887,7 +8286,8 @@ CREATE TABLE IF NOT EXISTS icu_device_readings (
     obs_id      INTEGER REFERENCES icu_obs(id),
     received_at TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     handled_by  INTEGER REFERENCES users(id),
-    handled_at  TEXT
+    handled_at  TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_icu_device_readings_episode_id ON icu_device_readings(episode_id, status);
 
@@ -7902,7 +8302,8 @@ CREATE TABLE IF NOT EXISTS rad_bookings (
     status        TEXT    NOT NULL DEFAULT 'Booked' CHECK (status IN ('Booked', 'Cancelled')),
     cancel_reason TEXT,
     booked_by     INTEGER REFERENCES users(id),
-    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    booked_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rad_bookings_resource ON rad_bookings(resource_id, starts_at);
 CREATE INDEX IF NOT EXISTS ix_rad_bookings_order_id ON rad_bookings(order_id);
@@ -7912,7 +8313,8 @@ CREATE TABLE IF NOT EXISTS rad_downtime (
     starts_at   TEXT    NOT NULL,
     ends_at     TEXT    NOT NULL,
     reason      TEXT    NOT NULL,
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rad_screenings (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -7930,7 +8332,8 @@ CREATE TABLE IF NOT EXISTS rad_screenings (
     screened_at       TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
     approved_by       INTEGER REFERENCES users(id),
     approved_at       TEXT,
-    justification     TEXT
+    justification     TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS rad_drl (
     service_id INTEGER NOT NULL REFERENCES services(id),
@@ -7950,7 +8353,8 @@ CREATE TABLE IF NOT EXISTS rad_doses (
     above_drl     INTEGER NOT NULL DEFAULT 0,
     justification TEXT,
     recorded_by   INTEGER REFERENCES users(id),
-    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    recorded_at   TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_rad_doses_patient_id ON rad_doses(patient_id);
 CREATE TABLE IF NOT EXISTS rad_findings (
@@ -7963,7 +8367,8 @@ CREATE TABLE IF NOT EXISTS rad_findings (
     called_to   TEXT,
     call_method TEXT,
     called_by   INTEGER REFERENCES users(id),
-    called_at   TEXT
+    called_at   TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- ONC2: radiotherapy courses and fractions, tumour boards, survival follow-up.
@@ -7987,7 +8392,8 @@ CREATE TABLE IF NOT EXISTS onc_rt_courses (
     physics_by INTEGER REFERENCES users(id), physics_at TEXT,
     started_at TEXT, ended_at TEXT, stop_reason TEXT,
     created_by        INTEGER REFERENCES users(id),
-    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at        TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_rt_courses_episode_id ON onc_rt_courses(episode_id);
 CREATE TABLE IF NOT EXISTS onc_rt_fractions (
@@ -8001,6 +8407,7 @@ CREATE TABLE IF NOT EXISTS onc_rt_fractions (
     therapist1   INTEGER NOT NULL REFERENCES users(id),
     therapist2   INTEGER NOT NULL REFERENCES users(id),
     note         TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (course_id, number)
 );
 CREATE TABLE IF NOT EXISTS onc_boards (
@@ -8012,7 +8419,8 @@ CREATE TABLE IF NOT EXISTS onc_boards (
     disciplines  TEXT,
     attendees    TEXT,
     chair_id     INTEGER REFERENCES users(id),
-    created_by   INTEGER REFERENCES users(id)
+    created_by   INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS onc_board_cases (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8025,6 +8433,7 @@ CREATE TABLE IF NOT EXISTS onc_board_cases (
     patient_informed INTEGER NOT NULL DEFAULT 0,
     decided_by       INTEGER REFERENCES users(id),
     decided_at       TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (board_id, episode_id)
 );
 CREATE TABLE IF NOT EXISTS onc_followups (
@@ -8037,7 +8446,8 @@ CREATE TABLE IF NOT EXISTS onc_followups (
     next_due        TEXT,
     note            TEXT,
     recorded_by     INTEGER REFERENCES users(id),
-    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    recorded_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_onc_followups_episode_id ON onc_followups(episode_id);
 
@@ -8067,7 +8477,8 @@ CREATE TABLE IF NOT EXISTS hh_audits (
     observed_on TEXT    NOT NULL,
     minutes     INTEGER NOT NULL,
     auditor_id  INTEGER REFERENCES users(id),
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS hh_observations (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8075,7 +8486,8 @@ CREATE TABLE IF NOT EXISTS hh_observations (
     profession TEXT    NOT NULL,
     moment     TEXT    NOT NULL,
     action     TEXT    NOT NULL CHECK (action IN ('Hand rub', 'Hand wash', 'Missed')),
-    gloves     INTEGER NOT NULL DEFAULT 0
+    gloves     INTEGER NOT NULL DEFAULT 0,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_hh_observations_audit_id ON hh_observations(audit_id);
 
@@ -8092,7 +8504,8 @@ CREATE TABLE IF NOT EXISTS acc_assessments (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     name       TEXT    NOT NULL,
     started_on TEXT    NOT NULL,
-    created_by INTEGER REFERENCES users(id)
+    created_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE TABLE IF NOT EXISTS acc_scores (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -8106,11 +8519,13 @@ CREATE TABLE IF NOT EXISTS acc_scores (
     closed_at     TEXT,
     scored_by     INTEGER REFERENCES users(id),
     scored_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (assessment_id, standard_id)
 );
 CREATE TABLE IF NOT EXISTS gov_settings (
     id            INTEGER PRIMARY KEY CHECK (id = 1),
-    hh_target_pct INTEGER NOT NULL DEFAULT 80
+    hh_target_pct INTEGER NOT NULL DEFAULT 80,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- P-8 / P-9 portal: patient satisfaction surveys and patient-reported outcome questionnaires.
@@ -8123,7 +8538,8 @@ CREATE TABLE IF NOT EXISTS patient_surveys (
     comment           TEXT,
     low_score         INTEGER NOT NULL DEFAULT 0,
     portal_account_id INTEGER REFERENCES portal_accounts(id),
-    submitted_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    submitted_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_patient_surveys_patient_id ON patient_surveys(patient_id);
 CREATE TABLE IF NOT EXISTS pro_requests (
@@ -8141,7 +8557,8 @@ CREATE TABLE IF NOT EXISTS pro_requests (
     completed_at TEXT,
     alert_ack_by INTEGER REFERENCES users(id),
     alert_ack_at TEXT,
-    alert_action TEXT
+    alert_action TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_pro_requests_patient_id ON pro_requests(patient_id);
 
@@ -8216,7 +8633,8 @@ CREATE TABLE IF NOT EXISTS icu_infusions (
     started_by       INTEGER REFERENCES users(id),
     stopped_at       TEXT,
     stopped_by       INTEGER REFERENCES users(id),
-    stop_reason      TEXT
+    stop_reason      TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_icu_infusions_episode_id ON icu_infusions(episode_id);
 CREATE TABLE IF NOT EXISTS icu_stemi (
@@ -8226,7 +8644,8 @@ CREATE TABLE IF NOT EXISTS icu_stemi (
     ecg_at      TEXT    NOT NULL,
     balloon_at  TEXT,
     needle_at   TEXT,
-    recorded_by INTEGER REFERENCES users(id)
+    recorded_by INTEGER REFERENCES users(id),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 
 -- Dialysis follow-ups: peritoneal dialysis prescription and home exchange diary (peritonitis / exit-site alerts).
@@ -8241,7 +8660,8 @@ CREATE TABLE IF NOT EXISTS dialysis_pd_prescriptions (
     note         TEXT,
     active       INTEGER NOT NULL DEFAULT 1,
     signed_by    INTEGER REFERENCES users(id),
-    signed_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    signed_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    facility_id INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS ix_dialysis_pd_prescriptions_dp_id ON dialysis_pd_prescriptions(dp_id);
 CREATE TABLE IF NOT EXISTS dialysis_pd_logs (
@@ -8261,6 +8681,7 @@ CREATE TABLE IF NOT EXISTS dialysis_pd_logs (
     reviewed_by   INTEGER REFERENCES users(id),
     reviewed_at   TEXT,
     review_action TEXT,
+    facility_id INTEGER NOT NULL DEFAULT 1,
     UNIQUE (dp_id, log_date)
 );
 

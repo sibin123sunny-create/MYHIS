@@ -410,6 +410,7 @@ notes):
 | Feature switches (e.g. authorisation levels per section) | Database settings tables | Per module defaults |
 | `HMS_DR_DIR`, `HMS_DR_INTERVAL_HOURS` | Environment | `instance/dr-bundles`, 1 hour (recovery bundles, phase 57a) |
 | `HMS_BACKUP_FOLDERS` (`;`-separated), `HMS_BACKUP_S3_*` (bucket, endpoint, region, keys, prefix, lock days) | Environment | none (no off-site copy) |
+| `HMS_MULTI_FACILITY` | Environment | off; `yes` allows a second facility (PostgreSQL only, E2) |
 | `HMS_HL7_CHANNELS` (JSON), `HMS_HL7_FACILITY` | Environment | none (HL7 off) |
 | User language (`users.language`, English / Arabic) | Database | English |
 
@@ -439,6 +440,9 @@ Secrets never go in git, logs, chat or the database dump shared for support.
   generations and restores the newest good one into a runnable folder.
 - **Job worker (`jobs.py`, `flask --app hms worker`):** one process runs scheduled jobs (`scheduled_jobs` with a lease,
   `job_runs`, heartbeat): recovery bundle + off-site copy, downtime sheet, HL7 sending. The web app never waits on it.
+- **Several facilities (E2, `sites.py`, `facility_map.py`):** scoping sits in one place, the database: a connection starts blind and is told at the start of a request which facility it
+  works for (server-side session record). Views and engines contain no facility filter. Wider reading is an explicit block (`sites.everywhere`: one patient's record or a safety check);
+  work for the whole group is a listed page (`sites.WHOLE_GROUP`), a job or a command. A form carries the facility it was opened at; after a switch it is refused (409).
 - **PostgreSQL (57d):** decided on 23 Dec 2026 as the database of the multi-facility target (stage E1 in `vision.md`); adapter
   built on SQLite (57d-1a), SQL port (57d-3), schema (57d-2) and connection (57d-1b) built; backup, restore and data copy built (57d-5, 57d-6); real use needs `HMS_POSTGRES_LIVE=yes` and the hosting. Until the move, SQLite with WAL plus the recovery bundles stays in use. Plan: `IMPLEMENTATION_PLAN.md` → *Phase 57d*.
 

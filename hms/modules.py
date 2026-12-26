@@ -85,7 +85,7 @@ MODULES = {
             {"key": "noshow_report", "label": "No-shows", "endpoint": "fo.noshows",
              "endpoints": ["fo.noshows", "fo.noshow_override"], "actions": ["view", "edit", "override"]},
             {"key": "patients", "label": "Patient Registration", "endpoint": "patients.index",
-             "blueprints": ["patients"], "endpoints": ["fo.family_add", "fo.family_remove", "fo.family_policy", "fo.restrict"],
+             "blueprints": ["patients"], "endpoints": ["fo.family_add", "fo.family_remove", "fo.family_policy", "fo.restrict", "fo.identifier_add", "fo.identifier_remove"],
              "actions": ["view", "create", "edit", "delete", "print", "restrict"]},
             {"key": "portal_admin", "label": "Patient Portal", "endpoint": "portaladmin.admin", "blueprints": ["portaladmin"],
              "actions": ["view", "create", "edit"]},
@@ -503,7 +503,7 @@ MODULES = {
         "desc": "Doctor's patient list, consultation, service orders, notes, medications and clinical reports",
         "icon": "🩺",
         "menu": [
-            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc", "prodoc"],
+            {"key": "emr_patients", "label": "Patient List", "endpoint": "emr.index", "blueprints": ["emr", "groupchart", "orders", "drugsearch", "allergies", "ipemr", "dental", "dlabdoc", "otdoc", "ordersetuse", "bbreqdoc", "pom", "tpndoc", "pcadoc", "mrdoc", "rehabdoc", "dietdoc", "dialysisdoc", "prodoc"],
              "actions": ["view", "consult", "print", "verify", "confidential"]},
             {"key": "emr_verbal", "label": "Verbal Orders", "endpoint": "verbalverify.index", "blueprints": ["verbalverify"],
              "actions": ["view", "verify"]},
@@ -782,6 +782,8 @@ MODULES = {
         "menu": [
             {"key": "users", "label": "Users", "endpoint": "users.index", "blueprints": ["users"],
              "actions": ["view", "create", "edit"]},
+            {"key": "facilities", "label": "Facilities", "endpoint": "sites.index", "endpoints": ["sites.index", "sites.edit", "sites.entity"],
+             "actions": ["view", "edit"]},
             {"key": "audit_trail", "label": "Audit Trail", "endpoint": "audittrail.index", "blueprints": ["audittrail"],
              "actions": ["view", "edit"]},
             {"key": "dr_backup", "label": "Backup & Recovery", "endpoint": "dr.index", "blueprints": ["dr"],
@@ -803,6 +805,21 @@ USER_TYPES = ["Doctor", "Non MD", "Nurse", "Normal User"]
 CLINICIAN_TYPES = ("Doctor", "Non MD")
 
 
+# Masters that all facilities use together (E2-4 rule 18). With several facilities changing them needs the group right; who only works
+# at one facility can still read them. Some of these pages also hold rooms or theatres of one facility (split in E5).
+GROUP_MENUS = {"settings", "departments", "encounter_types", "dental_master", "vital_params", "vital_categories", "vital_templates",
+               "form_templates", "order_sets", "chief_complaints", "icd10", "code_sets", "drug_generics", "drug_doses", "drug_items",
+               "mar_times", "drug_interactions", "inv_setup", "services", "price_lists", "payer_contracts", "ot_tariff", "cssd_setup",
+               "bb_master", "diag_setup", "vendors", "ivf_packages", "ivf_consent_forms", "privacy_notice", "privacy_retention",
+               "gl_accounts", "dr_backup", "jobs", "hl7", "audit_trail", "facilities"}
+
+
+def group_editor():
+    """May this user change what all facilities share? Always with one facility; else administrators and logins with the mark."""
+    user = g.get("user")
+    return not g.get("several_facilities") or (user is not None and (user["role"] == "admin" or bool(user["group_editor"])))
+
+
 def user_privileges(user):
     """Set of (menu, action) the user holds. Cached per request."""
     if user is None:
@@ -814,6 +831,8 @@ def user_privileges(user):
         from .db import get_db
         rows = get_db().execute("SELECT menu, action FROM user_privileges WHERE user_id = ?", (user["id"],))
         cache[user["id"]] = {(r["menu"], r["action"]) for r in rows} & ALL_PRIVILEGES
+        if g.get("several_facilities") and not user["group_editor"]:
+            cache[user["id"]] = {(m, a) for m, a in cache[user["id"]] if m not in GROUP_MENUS or a in ("view", "print")}
     return cache[user["id"]]
 
 
@@ -910,7 +929,7 @@ SHARED_ENDPOINTS = {"orders.services_json", "drugsearch.search", "drugsearch.gen
                     "contracts.desk"}  # insurance approvals desk: billing or pre-authorisation  # rehabilitation sessions approved by the insurer: billing or pre-authorisation
 
 # Pages for any signed-in user (no menu): own account, sign out, the home dashboard.
-SIGNED_IN_ENDPOINTS = {"auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
+SIGNED_IN_ENDPOINTS = {"sites.switch", "auth.account", "auth.logout", "auth.tab_check", "dashboard.index", "auth.mfa_setup", "auth.mfa_disable",
                        "auth.keepalive", "incidents.report", "incidents.mine", "gov.breach_report",  # every staff member reports incidents
                        "hr.my_leave", "hr.my_team", "hrrec.my_interviews", "hratt.my", "hratt.team", "hratt.overtime", "m.home",
                        "hrpay.my_payslips", "hrperf.my_hr", "hrexit.resign",

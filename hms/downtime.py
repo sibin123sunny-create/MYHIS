@@ -13,6 +13,7 @@ the last vitals and recent results.
 
 *Diagnoses* are the visit's recorded diagnoses (there is no separate problem list); *results* are authorised lab /
 imaging results of the last 72 hours."""
+from contextlib import nullcontext
 import os
 from datetime import datetime
 
@@ -136,16 +137,28 @@ def download():
 
 
 def export(folder=None):
-    """Write the whole-hospital snapshot to `folder` (default instance/downtime); returns the file path."""
+    """One file per open facility; returns the first path (see `exports`)."""
+    return exports(folder)[0]
+
+
+def exports(folder=None):
+    """Write the snapshot to `folder` (default instance/downtime), one file per open facility (E2 rule 21); returns the paths."""
     from .retention import downtime_folder
+    from .sites import one_facility
     folder = folder or downtime_folder()
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"downtime-{datetime.now():%Y%m%d-%H%M}.html")
+    paths, stamp = [], f"{datetime.now():%Y%m%d-%H%M}"
     with current_app.test_request_context("/downtime/"):
-        html = render_sheet(get_db())
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(html)
-    return path
+        db = get_db()
+        places = db.execute("SELECT id, code, name, name_ar FROM facilities WHERE active = 1 ORDER BY id").fetchall()
+        for f in places:
+            path = os.path.join(folder, f"downtime-{stamp}{'-' + f['code'] if len(places) > 1 else ''}.html")
+            with one_facility(db, f) if len(places) > 1 else nullcontext():
+                html = render_sheet(db)
+            with open(path, "w", encoding="utf-8") as out:
+                out.write(html)
+            paths.append(path)
+    return paths
 
 
 def register_cli(app):
@@ -153,7 +166,7 @@ def register_cli(app):
     @click.option("--to", "folder", default=None, help="Folder for the snapshot (default instance/downtime).")
     def downtime_export_command(folder):
         """Write a self-contained downtime snapshot (inpatients and ER: allergies, medicines, diagnoses, results)."""
-        path = export(folder)
-        audit("downtime_snapshot", "downtime", None, os.path.basename(path))
+        for path in exports(folder):
+            audit("downtime_snapshot", "downtime", None, os.path.basename(path))
+            click.echo(f"Downtime snapshot written: {path}")
         get_db().commit()
-        click.echo(f"Downtime snapshot written: {path}")

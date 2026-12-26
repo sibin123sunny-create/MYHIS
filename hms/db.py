@@ -13,6 +13,8 @@ from . import dbapi
 def get_db():
     if "db" not in g:
         db = dbapi.connect(current_app.config["DATABASE"], current_app.config["DATABASE_URL"])
+        from . import sites
+        sites.apply(db)  # whose rows this connection sees (E2)
         if has_request_context() and request.method == "POST" and not g.get("busy"):
             view = current_app.view_functions.get(request.endpoint) if request.endpoint else None
             db.parallel = bool(getattr(view, "parallel_save", False))
@@ -59,6 +61,10 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("user_sessions", "working_facility", "INTEGER"),  # E2-2: chosen at sign-in, changed in the header
+    ("patient_access_breaks", "scope", "TEXT NOT NULL DEFAULT 'Restricted record'"),  # E2-3
+    ("users", "group_editor", "INTEGER NOT NULL DEFAULT 0"),  # E2-4
+    ("audit_log", "facility", "INTEGER"),              # E2-2 rule 11: empty while there is one facility
     # in schema.sql since December 2026 but not here: databases made before that never got them (found by pg-copy --check, 25 Dec)
     ("hr_profiles", "manager_id", "INTEGER REFERENCES users(id)"), ("hr_profiles", "probation_end", "TEXT"),
     ("med_administrations", "allergy_note", "TEXT"),
@@ -715,7 +721,7 @@ def _privileges_from_modules(db):
                 if u["role"] != "doctor" and (key, action) == ("appointments", "consult"):
                     continue
                 grant.append((u["id"], key, action))
-        db.executemany("INSERT OR IGNORE INTO user_privileges VALUES (?, ?, ?)", grant)
+        db.executemany("INSERT OR IGNORE INTO user_privileges (user_id, menu, action) VALUES (?, ?, ?)", grant)
 
 
 def missing_columns(db):
@@ -730,6 +736,9 @@ def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
     db = get_db()
+    if db.engine == "sqlite" and dbapi.table_exists(db, "facilities") and db.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] > 1:
+        raise RuntimeError("This file is a backup of several facilities: it can't be used as the HIS's own database. "
+                           "Put it into an empty PostgreSQL database with `flask --app hms pg-copy` (README, Restore).")
     pg = db.engine == "postgresql"  # upgrades of old SQLite files are skipped there; the starter data is the same
     if not pg:
         db.execute("PRAGMA journal_mode = WAL")  # stored in the file: readers no longer block the writer
@@ -803,6 +812,10 @@ def migrate():
     if pg:
         from .pg import upgrade
         upgrade(db.raw)  # tables, columns, keys, indexes, functions, triggers (57d-2)
+        from . import sites
+        sites.whole_group(db)
+        if not sites.all_ids(db):
+            db.see(1, [1])  # a new database: its first facility is made below
     else:
         utc_tables = _utc_tables(db)  # before schema.sql / rebuilds, which write the new local defaults
         with current_app.open_resource("schema.sql") as f:
@@ -811,6 +824,10 @@ def migrate():
             have = {r["name"] for r in db.execute(f"PRAGMA table_info({table})")}
             if col not in have:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+        from .facility_map import owned
+        for table in dbapi.table_names(db):  # E2-1: everything there belongs to the one facility
+            if owned(table) and not table.startswith("sqlite_") and "facility_id" not in dbapi.columns(db, table):
+                db.execute(f"ALTER TABLE {table} ADD COLUMN facility_id INTEGER NOT NULL DEFAULT 1")
         rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
         rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
         rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel
@@ -833,556 +850,569 @@ def migrate():
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_receipt ON payments(receipt_no) WHERE receipt_no IS NOT NULL")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
                    "WHERE barcode IS NOT NULL")
-    # Back-fill users created before user types and modules existed.
-    db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
-                  WHERE user_type IS NULL""")
-    db.execute("UPDATE users SET modules = ? WHERE modules IS NULL AND role = 'admin'", (ALL_MODULES,))
-    db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
-    if had_users and not had_privileges:
-        _privileges_from_modules(db)
-    if had_ipd:  # beds set up before the Bed Master hierarchy (does nothing once a building exists)
-        from .ipd import upgrade_bed_hierarchy
-        upgrade_bed_hierarchy(db)
-    if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
-        db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
-    ensure_schema(db)
-    have_pi = dbapi.columns(db, "patient_insurance")
-    for col in ("eligibility_status", "eligibility_note", "eligibility_at"):  # PC: latest eligibility on the policy
-        if col not in have_pi:
-            db.execute(f"ALTER TABLE patient_insurance ADD COLUMN {col} TEXT")
-    from .recycle import ensure_columns
-    if not pg:
-        ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
-        _localise_timestamps(db, utc_tables)
-    if had_users and not had_encounters:
-        from .encounters import backfill
-        backfill(db)  # visits recorded before encounters existed
-        # whoever could check in / complete appointments gets the same on encounters
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'encounters', action FROM user_privileges
-                      WHERE menu = 'appointments' AND action IN ('view', 'edit', 'cancel', 'consult', 'print')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'encounters', 'create' FROM user_privileges
-                      WHERE menu = 'appointments' AND action = 'edit'""")
-    if had_users and not had_bills:
-        # Billing for whoever creates encounters (front desk); EMR for whoever consults (doctors).
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, 'billing', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit' UNION SELECT 'print') a
-                      WHERE p.menu = 'encounters' AND p.action = 'create'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
-                      WHERE p.menu = 'encounters' AND p.action = 'consult'""")
-    if had_users and not had_vitals:
-        # Nurses record triage; whoever uses the EMR sees vitals there (no grant needed).
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT u.id, 'nursing_triage', a.action FROM users u
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
-                      WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
-    from .nursing import convert_old_vitals, seed_vitals_master
-    seed_vitals_master(db)  # default vitals and the General / Emergency categories
-    from .nursing import add_ews_params
-    add_ews_params(db)  # NEWS2 inputs (consciousness, air or oxygen) on databases seeded before phase 53a
-    convert_old_vitals(db)  # sets recorded before the Vitals master (no category yet)
-    from .assessments import seed_templates
-    seed_templates(db)  # an example template (Morse Fall Scale) on first start
-    if had_users and not had_assessments:
-        # whoever records vitals fills in vital templates too
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_assessments', action FROM user_privileges
-                      WHERE menu = 'nursing_triage'""")
-    from .form_templates import seed_templates as seed_form_templates
-    seed_form_templates(db)  # example doctor and nursing templates on first start
-    from .form_templates import seed_round_note
-    seed_round_note(db)  # inpatients: the doctor's daily round note
-    from .mar import seed_times
-    seed_times(db)  # MAR: dose times per frequency
-    if had_users and not had_notes:
-        # whoever records vitals writes nurses notes; doctors (EMR consult) verify and see confidential headings
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_notes', action FROM user_privileges
-                      WHERE menu = 'nursing_triage' AND action IN ('view', 'create', 'delete')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
-                      WHERE p.menu = 'emr_patients' AND p.action = 'consult'""")
-    from .clinical_master import seed_clinical_masters
-    seed_clinical_masters(db)  # common chief complaints and ICD-10 codes on first start
-    if had_users and not had_icd:
-        # whoever maintains Master → Templates maintains the complaint and ICD-10 lists too
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, m.menu, p.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
-                      WHERE p.menu = 'form_templates'""")
-    from .services import seed_services
-    seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
-    from .pathology import seed_pathology
-    seed_pathology(db)  # HP: Cytology sub-category and starter pathology services when their codes are free
-    from .microbiology import seed_microbiology
-    seed_microbiology(db)  # MB: organisms, antibiotics, starter culture services
-    from .oncology import seed_oncology
-    seed_oncology(db)  # ONC: regimen library, hazardous flag on chemotherapy generics
-    from .mortuary import seed_mortuary
-    seed_mortuary(db)  # MO: fridge slots F1-1 … F1-4
-    from .rehab import seed_rehab
-    seed_rehab(db)  # RH: rooms, therapy sub-categories and starter services
-    from .ot_tariff import seed as seed_ot
-    seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
-    from .ot_pac import seed as seed_ot_consents
-    seed_ot_consents(db)  # OT consent texts
-    db.execute("INSERT OR IGNORE INTO compliance_settings (id) VALUES (1)")
-    from .dental import seed as seed_dental
-    seed_dental(db)  # Dental service category, diagnoses and treatments when missing
-    if had_users and not had_services:
-        # whoever maintains Master → Templates maintains the Service Master too
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'services', action FROM user_privileges WHERE menu = 'form_templates'""")
-    if had_users and not had_pharmacy:
-        # services are now billed by the front office: whoever collects payments creates invoices
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'billing', 'create' FROM user_privileges WHERE menu = 'billing' AND action = 'edit'""")
-    from .diagnostics import seed_diagnostics
-    seed_diagnostics(db)  # sections of the service categories, lab parameters, rooms, settings on first start
-    if had_users and not had_diag:
-        # whoever maintains the Service Master sets up lab tests and rooms; doctors see results in the EMR
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'diag_setup', action FROM user_privileges WHERE menu = 'services'""")
-        # whoever prints bills prints lab reports
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, 'lab_reports', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
-                      WHERE p.menu = 'billing' AND p.action = 'print'""")
-    if not had_critical:
-        from .diagnostics import seed_critical_limits
-        seed_critical_limits(db)  # typical critical limits for the default lab tests
-    if had_users and not had_escalation:
-        # senior result authorisers (level 2 / 3) supervise overdue critical results
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT p.user_id, m.menu, 'supervise' FROM user_privileges p
-                      CROSS JOIN (SELECT 'lab_critical' AS menu UNION SELECT 'emr_critical') m
-                      WHERE p.menu = 'lab_authorise' AND p.action IN ('level2', 'level3')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
-                      WHERE menu = 'lab_authorise' AND action IN ('level2', 'level3')""")
-    if had_users and not had_order_sets:
-        # order sets are clinical content: whoever maintains the templates maintains them
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'order_sets', action FROM user_privileges
-                      WHERE menu = 'form_templates' AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_ews:
-        # Early warning: whoever records vitals sees the board; doctors (EMR) see and acknowledge the alerts
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_ews', 'view' FROM user_privileges WHERE menu = 'nursing_triage' AND action = 'view'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'emr_ews', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'emr_ews', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
-    if had_users and not had_critical:
-        # doctors who consult acknowledge critical results; result authorisers record whom they informed
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'emr_critical', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'emr_critical', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT p.user_id, 'lab_critical', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
-                      WHERE p.menu IN ('lab_authorise', 'lab_results') AND p.action = 'view'""")
-    from .drugs import seed_drugs
-    seed_drugs(db)  # sample generics, recommended doses and brands on first start
-    from .interactions import seed_interactions
-    seed_interactions(db)  # starter list of common interactions on first start
-    from .ipd import seed_ipd
-    seed_ipd(db)  # bed categories, a nursing station, wards and beds on first start
-    from .inventory import seed_inventory
-    seed_inventory(db)  # stores, tax groups and their components on first start
-    # allergies recorded before reactions were a list: their one reaction / severity becomes the first row
-    db.execute("""INSERT INTO allergy_reactions (allergy_id, reaction, severity, created_by, created_at)
-                  SELECT a.id, COALESCE(NULLIF(trim(a.reaction), ''), 'Not specified'), a.severity, a.created_by, a.created_at
-                  FROM patient_allergies a WHERE NOT EXISTS (SELECT 1 FROM allergy_reactions r WHERE r.allergy_id = a.id)""")
-    # tests of samples collected before lab_sample_tests existed (a rejected sample's tests only while awaiting recollection)
-    if not pg:
-        db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
-                      SELECT sample_id, id FROM service_orders WHERE sample_id IS NOT NULL""")
-        db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
-                      SELECT s.id, o.id FROM service_orders o JOIN lab_samples s
-                      ON o.work_note LIKE 'Sample ' || s.sample_no || ' rejected:%' WHERE s.status = 'Rejected'""")
-    if had_users and not had_sample_log:
-        # whoever works in the sample screens sees the sample log
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
-                      WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
-    if had_users and not had_consignment:
-        # whoever books supplier invoices sees consignment use and invoices it
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'inv_consignment', action FROM user_privileges
-                      WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
-    if had_users and not had_ot:
-        # whoever maintains the Service Master maintains the OT tariff
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'ot_tariff', action FROM user_privileges
-                      WHERE menu = 'services' AND action IN ('view', 'edit')""")
-    if not had_ot:  # room categories charge more for surgery in better rooms (editable in OT Tariff)
-        from .ot_tariff import ROOM_PCT
-        for name, pct in ROOM_PCT.items():
-            db.execute("UPDATE ip_bed_categories SET surgery_pct = ? WHERE name = ?", (pct, name))
-    if not had_ward_gender:  # existing male / female wards keep to their gender (by name)
-        db.execute("UPDATE ip_wards SET gender = 'Female' WHERE lower(name) LIKE '%female%' OR lower(name) LIKE '%women%'")
-        db.execute("""UPDATE ip_wards SET gender = 'Male' WHERE gender = 'Any'
-                      AND (lower(name) LIKE '%male%' OR lower(name) LIKE '% men%' OR lower(name) LIKE 'men%')""")
-    if had_users and not had_req_ack:
-        # ADT staff who see admission requests acknowledge the ER ones
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'adt_requests', 'acknowledge' FROM user_privileges
-                      WHERE menu = 'adt_requests' AND action = 'view'""")
-    if had_users and not had_er:
-        # the ER board is a front-line screen: whoever opens encounters works it (view / register / edit),
-        # whoever records vitals sees it
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'er_board', CASE action WHEN 'create' THEN 'register' ELSE action END
-                      FROM user_privileges WHERE menu = 'encounters' AND action IN ('view', 'create', 'edit')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'er_board', 'view' FROM user_privileges
-                      WHERE menu = 'nursing_triage' AND action = 'view'""")
-    if had_users and not had_price_lists:
-        # whoever maintains the Service Master maintains the payer price lists
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'price_lists', action FROM user_privileges
-                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_rejection_stats:
-        # whoever sees the sample log sees the rejection statistics
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'lab_rejections', a.action FROM user_privileges
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
-                      WHERE menu = 'lab_samplelog' AND user_privileges.action = 'view'""")
-    if had_users and not had_store_requests:
-        # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'pharmacy_ip', action FROM user_privileges WHERE menu = 'pharmacy_op'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'inv_entry', action FROM user_privileges WHERE menu = 'inv_adjust'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'inv_requests', action FROM user_privileges WHERE menu = 'inv_transfers'""")
-    if had_users and not had_inventory:
-        # whoever maintains the Item Master sets up stores and taxes; pharmacists see the stock
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
-    if had_users and had_ipd and not had_adt_dashboard:
-        # whoever works in ADT sees its dashboard and the daily census
-        for menu, acts in (("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
-            db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                           SELECT DISTINCT p.user_id, ?, a.action FROM user_privileges p
-                           JOIN (SELECT 'view' AS action UNION SELECT 'print') a ON a.action IN ({acts})
-                           WHERE p.menu IN ('adt_requests', 'adt_inpatients', 'adt_beds') AND p.action = 'view'""", (menu,))
-    if had_users and not had_ipd:
-        # front office encounter staff run ADT; cashiers run IP billing; whoever keeps the Service Master sets up IP
-        for menu, acts in (("adt_requests", "'view', 'create', 'cancel'"), ("adt_inpatients", "'view', 'edit', 'cancel', 'print'"),
-                           ("adt_beds", "'view', 'edit'"), ("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
-            db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                           SELECT user_id, ?, action FROM user_privileges WHERE menu = 'encounters' AND action IN ({acts})""",
-                       (menu,))
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'adt_inpatients', 'discharge' FROM user_privileges WHERE menu = 'encounters' AND action = 'edit'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'ip_billing', action FROM user_privileges
-                      WHERE menu = 'billing' AND action IN ('view', 'create', 'edit', 'print')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'ip_billing', 'approve' FROM user_privileges WHERE menu = 'billing' AND action = 'cancel'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'ip_setup', action FROM user_privileges WHERE menu = 'services'""")
-    if had_users and not had_interactions:
-        # whoever maintains the Generic Master maintains the interaction list
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'drug_interactions', action FROM user_privileges WHERE menu = 'drug_generics'""")
-    if had_users and not had_drugs:
-        # whoever maintains Master → Templates maintains the drug masters too
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, m.menu, p.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
-                      WHERE p.menu = 'form_templates'""")
-    if had_users and not had_housekeeping:
-        # whoever runs the bed board gets Housekeeping with the same actions (after the ADT grants above)
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'housekeeping', action FROM user_privileges
-                      WHERE menu = 'adt_beds' AND action IN ('view', 'edit')""")
-    if had_users and not had_transfer_requests:
-        # whoever manages inpatients in ADT sees (view) and rejects (edit) the ward's transfer requests
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'adt_transfers', action FROM user_privileges
-                      WHERE menu = 'adt_inpatients' AND action IN ('view', 'edit')""")
-    if had_users and not had_shift_notes:
-        # nurses who record vitals get My Patients (view / create) and the station handover (view / print);
-        # Patient Assignment (charge nurse) is granted by hand
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_my', action FROM user_privileges
-                      WHERE menu = 'nursing_triage' AND action IN ('view', 'create')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_handover', a.action FROM user_privileges
-                      JOIN (SELECT 'view' AS action UNION SELECT 'print') a WHERE menu = 'nursing_triage' AND
-                      user_privileges.action = 'view'""")
-    if had_users and not had_mar:
-        # nurses who record vitals chart doses (view / create / print; delete with vitals delete);
-        # whoever maintains the drug masters maintains the dose times
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_mar', a.action FROM user_privileges
-                      CROSS JOIN (SELECT 'view' AS v, 'view' AS action UNION SELECT 'view', 'print'
-                            UNION SELECT 'create', 'create' UNION SELECT 'delete', 'delete') a
-                      WHERE menu = 'nursing_triage' AND user_privileges.action = a.v""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'mar_times', action FROM user_privileges
-                      WHERE menu = 'drug_generics' AND action IN ('view', 'edit')""")
-    if had_users and not had_io:
-        # nurses who chart medicines chart fluids
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_io', action FROM user_privileges WHERE menu = 'nursing_mar'""")
-    if had_users and not had_verbal:
-        # nurses who chart medicines take verbal orders; doctors who consult verify them
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_verbal', action FROM user_privileges
-                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'emr_verbal', a.action FROM user_privileges
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
-                      WHERE menu = 'emr_patients' AND user_privileges.action = 'consult'""")
-    if had_users and not had_indents:
-        # nurses who chart medicines raise patient indents
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'nursing_indent', action FROM user_privileges
-                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create', 'print')""")
-    from .encounter_types import seed_types
-    from .numbering import seed as seed_numbers
-    seed_numbers(db)
-    seed_types(db)  # Normal, Emergency, Follow Up, Dental, Ophthalmology on first start
-    if not had_enc_types:
-        from .encounter_types import upgrade as upgrade_enc_types
-        upgrade_enc_types(db)  # doctors keep Normal / Emergency / Follow Up at their fee; visits get their type
-        if had_users:  # whoever keeps clinics keeps encounter types
+    def fill():
+        # Back-fill users created before user types and modules existed.
+        db.execute("""UPDATE users SET user_type = CASE role WHEN 'doctor' THEN 'Doctor' ELSE 'Normal User' END
+                      WHERE user_type IS NULL""")
+        db.execute("UPDATE users SET modules = ? WHERE modules IS NULL AND role = 'admin'", (ALL_MODULES,))
+        db.execute("UPDATE users SET modules = 'front_office' WHERE modules IS NULL")
+        if had_users and not had_privileges:
+            _privileges_from_modules(db)
+        if had_ipd:  # beds set up before the Bed Master hierarchy (does nothing once a building exists)
+            from .ipd import upgrade_bed_hierarchy
+            upgrade_bed_hierarchy(db)
+        if had_ipd and not had_arrival:  # patients admitted before arrival was recorded are in their beds
+            db.execute("UPDATE admissions SET arrived_at = admitted_at WHERE arrived_at IS NULL")
+        ensure_schema(db)
+        have_pi = dbapi.columns(db, "patient_insurance")
+        for col in ("eligibility_status", "eligibility_note", "eligibility_at"):  # PC: latest eligibility on the policy
+            if col not in have_pi:
+                db.execute(f"ALTER TABLE patient_insurance ADD COLUMN {col} TEXT")
+        from .recycle import ensure_columns
+        if not pg:
+            ensure_columns(db)  # soft-delete columns (deleted, deleted_at, deleted_by)
+            _localise_timestamps(db, utc_tables)
+        if had_users and not had_encounters:
+            from .encounters import backfill
+            backfill(db)  # visits recorded before encounters existed
+            # whoever could check in / complete appointments gets the same on encounters
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
-    if had_users and not had_dental:  # whoever keeps the Service Master keeps the dental lists
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'dental_master', action FROM user_privileges
-                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
-    if not had_quarantine:  # vials stored before the quarantine rules keep working: released, noted
-        db.execute("""UPDATE ivf_donor_samples SET released_at = created_at,
-                      release_note = 'Released on upgrade (stored before the quarantine rule)'
-                      WHERE released_at IS NULL""")
-    from .ivf_consents import seed_templates as seed_consent_forms
-    seed_consent_forms(db)  # one IVF consent form per kind (missing kinds only)
-    if not had_ivf:
-        from .ivf import seed_type as seed_couple_type
-        seed_couple_type(db)  # the IVF couple-visit type
-        if had_users:  # whoever registers patients links couples
+                          SELECT user_id, 'encounters', action FROM user_privileges
+                          WHERE menu = 'appointments' AND action IN ('view', 'edit', 'cancel', 'consult', 'print')""")
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT user_id, 'ivf_couples', action FROM user_privileges
-                          WHERE menu = 'patients' AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_anc:  # whoever consults patients records antenatal care
-        for action in ("view", "create", "edit", "print"):
+                          SELECT user_id, 'encounters', 'create' FROM user_privileges
+                          WHERE menu = 'appointments' AND action = 'edit'""")
+        if had_users and not had_bills:
+            # Billing for whoever creates encounters (front desk); EMR for whoever consults (doctors).
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'anc', ? FROM user_privileges
-                          WHERE menu = 'emr_patients' AND action IN ('view', 'consult', 'print')""", (action,))
-    if had_users and not had_labour:  # the antenatal team also runs the labour ward (M3)
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'labour', action FROM user_privileges
-                      WHERE menu = 'anc' AND action IN ('view', 'create', 'edit', 'print')""")
-    if not had_verify:  # CP1: medicines ordered before pharmacist verification count as verified
-        db.execute("""UPDATE medications SET verify_status = 'Verified',
-                      verify_note = 'Ordered before pharmacist verification was introduced'
-                      WHERE dispense_status IS NOT NULL AND verify_status IS NULL""")
-    if had_users and not had_verify:  # the inpatient pharmacists verify medicine orders (CP1)
-        for action in ("view", "verify"):
+                          SELECT p.user_id, 'billing', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit' UNION SELECT 'print') a
+                          WHERE p.menu = 'encounters' AND p.action = 'create'""")
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
-                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
-    if had_users and not had_corporate:  # the claims team (revenue cycle) runs the corporate accounts (FA3)
-        for action in ("view", "create", "edit"):
+                          SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'consult' UNION SELECT 'print') a
+                          WHERE p.menu = 'encounters' AND p.action = 'consult'""")
+        if had_users and not had_vitals:
+            # Nurses record triage; whoever uses the EMR sees vitals there (no grant needed).
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'corporate_accounts', ? FROM user_privileges
-                          WHERE menu = 'ins_claims' AND action = 'view'""", (action,))
-    if had_users and not had_shifts:  # cashiers (billing create) open and submit their shifts (CS)
-        for action in ("view", "create"):
+                          SELECT u.id, 'nursing_triage', a.action FROM users u
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'delete') a
+                          WHERE u.user_type = 'Nurse' AND u.username IS NOT NULL AND u.role != 'admin'""")
+        from .nursing import convert_old_vitals, seed_vitals_master
+        seed_vitals_master(db)  # default vitals and the General / Emergency categories
+        from .nursing import add_ews_params
+        add_ews_params(db)  # NEWS2 inputs (consciousness, air or oxygen) on databases seeded before phase 53a
+        convert_old_vitals(db)  # sets recorded before the Vitals master (no category yet)
+        from .assessments import seed_templates
+        seed_templates(db)  # an example template (Morse Fall Scale) on first start
+        if had_users and not had_assessments:
+            # whoever records vitals fills in vital templates too
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'cashier_shifts', ? FROM user_privileges
-                          WHERE menu = 'billing' AND action = 'create'""", (action,))
-    if had_users and not had_contracts:  # price list editors maintain the payer contracts (PC)
-        for action in ("view", "create", "edit"):
+                          SELECT user_id, 'nursing_assessments', action FROM user_privileges
+                          WHERE menu = 'nursing_triage'""")
+        from .form_templates import seed_templates as seed_form_templates
+        seed_form_templates(db)  # example doctor and nursing templates on first start
+        from .form_templates import seed_round_note
+        seed_round_note(db)  # inpatients: the doctor's daily round note
+        from .mar import seed_times
+        seed_times(db)  # MAR: dose times per frequency
+        if had_users and not had_notes:
+            # whoever records vitals writes nurses notes; doctors (EMR consult) verify and see confidential headings
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'payer_contracts', ? FROM user_privileges
-                          WHERE menu = 'price_lists' AND action = 'view'""", (action,))
-    if had_users and not had_micro:  # the lab result entry team works the microbiology bench (MB)
-        for action in ("view", "create"):
+                          SELECT user_id, 'nursing_notes', action FROM user_privileges
+                          WHERE menu = 'nursing_triage' AND action IN ('view', 'create', 'delete')""")
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'microbiology', ? FROM user_privileges
-                          WHERE menu = 'lab_results' AND action = 'view'""", (action,))
-    if had_users and not had_path:  # the lab result entry team works the histopathology bench (HP)
-        for action in ("view", "create"):
+                          SELECT p.user_id, 'emr_patients', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'verify' AS action UNION SELECT 'confidential') a
+                          WHERE p.menu = 'emr_patients' AND p.action = 'consult'""")
+        from .clinical_master import seed_clinical_masters
+        seed_clinical_masters(db)  # common chief complaints and ICD-10 codes on first start
+        if had_users and not had_icd:
+            # whoever maintains Master → Templates maintains the complaint and ICD-10 lists too
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'histopathology', ? FROM user_privileges
-                          WHERE menu = 'lab_results' AND action = 'view'""", (action,))
-    if had_users and not had_cmp:  # the pharmacists compound IV admixtures and TPN (CP4)
-        for action in ("view", "create", "verify", "release"):
+                          SELECT p.user_id, m.menu, p.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'chief_complaints' AS menu UNION SELECT 'icd10') m
+                          WHERE p.menu = 'form_templates'""")
+        from .services import seed_services
+        seed_services(db)  # Lab, Radiology, Cardiology, OP Procedures, Surgery and sample services on first start
+        from .pathology import seed_pathology
+        seed_pathology(db)  # HP: Cytology sub-category and starter pathology services when their codes are free
+        from .microbiology import seed_microbiology
+        seed_microbiology(db)  # MB: organisms, antibiotics, starter culture services
+        from .oncology import seed_oncology
+        seed_oncology(db)  # ONC: regimen library, hazardous flag on chemotherapy generics
+        from .mortuary import seed_mortuary
+        seed_mortuary(db)  # MO: fridge slots F1-1 … F1-4
+        from .rehab import seed_rehab
+        seed_rehab(db)  # RH: rooms, therapy sub-categories and starter services
+        from .ot_tariff import seed as seed_ot
+        seed_ot(db)  # OT tariff rules, theatres, anaesthesia types
+        from .ot_pac import seed as seed_ot_consents
+        seed_ot_consents(db)  # OT consent texts
+        db.execute("INSERT OR IGNORE INTO compliance_settings (id) VALUES (1)")
+        from .dental import seed as seed_dental
+        seed_dental(db)  # Dental service category, diagnoses and treatments when missing
+        if had_users and not had_services:
+            # whoever maintains Master → Templates maintains the Service Master too
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'pharmacy_compounding', ? FROM user_privileges
-                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
-    if had_users and not had_cd:  # the pharmacists keep the controlled drugs register (CP3)
-        for action in ("view", "create"):
+                          SELECT user_id, 'services', action FROM user_privileges WHERE menu = 'form_templates'""")
+        if had_users and not had_pharmacy:
+            # services are now billed by the front office: whoever collects payments creates invoices
             db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                          SELECT DISTINCT user_id, 'controlled_drugs', ? FROM user_privileges
-                          WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
-    if had_users and not had_postnatal:  # the labour ward team follows mother and baby after delivery (M4)
+                          SELECT user_id, 'billing', 'create' FROM user_privileges WHERE menu = 'billing' AND action = 'edit'""")
+        from .diagnostics import seed_diagnostics
+        seed_diagnostics(db)  # sections of the service categories, lab parameters, rooms, settings on first start
+        if had_users and not had_diag:
+            # whoever maintains the Service Master sets up lab tests and rooms; doctors see results in the EMR
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'diag_setup', action FROM user_privileges WHERE menu = 'services'""")
+            # whoever prints bills prints lab reports
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT p.user_id, 'lab_reports', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                          WHERE p.menu = 'billing' AND p.action = 'print'""")
+        if not had_critical:
+            from .diagnostics import seed_critical_limits
+            seed_critical_limits(db)  # typical critical limits for the default lab tests
+        if had_users and not had_escalation:
+            # senior result authorisers (level 2 / 3) supervise overdue critical results
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT p.user_id, m.menu, 'supervise' FROM user_privileges p
+                          CROSS JOIN (SELECT 'lab_critical' AS menu UNION SELECT 'emr_critical') m
+                          WHERE p.menu = 'lab_authorise' AND p.action IN ('level2', 'level3')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'emr_critical', 'view' FROM user_privileges
+                          WHERE menu = 'lab_authorise' AND action IN ('level2', 'level3')""")
+        if had_users and not had_order_sets:
+            # order sets are clinical content: whoever maintains the templates maintains them
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'order_sets', action FROM user_privileges
+                          WHERE menu = 'form_templates' AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_ews:
+            # Early warning: whoever records vitals sees the board; doctors (EMR) see and acknowledge the alerts
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_ews', 'view' FROM user_privileges WHERE menu = 'nursing_triage' AND action = 'view'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'emr_ews', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'emr_ews', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
+        if had_users and not had_critical:
+            # doctors who consult acknowledge critical results; result authorisers record whom they informed
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'emr_critical', 'view' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'view'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'emr_critical', 'acknowledge' FROM user_privileges WHERE menu = 'emr_patients' AND action = 'consult'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT p.user_id, 'lab_critical', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                          WHERE p.menu IN ('lab_authorise', 'lab_results') AND p.action = 'view'""")
+        from .drugs import seed_drugs
+        seed_drugs(db)  # sample generics, recommended doses and brands on first start
+        from .interactions import seed_interactions
+        seed_interactions(db)  # starter list of common interactions on first start
+        from .ipd import seed_ipd
+        seed_ipd(db)  # bed categories, a nursing station, wards and beds on first start
+        from .inventory import seed_inventory
+        seed_inventory(db)  # stores, tax groups and their components on first start
+        # allergies recorded before reactions were a list: their one reaction / severity becomes the first row
+        db.execute("""INSERT INTO allergy_reactions (allergy_id, reaction, severity, created_by, created_at)
+                      SELECT a.id, COALESCE(NULLIF(trim(a.reaction), ''), 'Not specified'), a.severity, a.created_by, a.created_at
+                      FROM patient_allergies a WHERE NOT EXISTS (SELECT 1 FROM allergy_reactions r WHERE r.allergy_id = a.id)""")
+        # tests of samples collected before lab_sample_tests existed (a rejected sample's tests only while awaiting recollection)
+        if not pg:
+            db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                          SELECT sample_id, id FROM service_orders WHERE sample_id IS NOT NULL""")
+            db.execute("""INSERT OR IGNORE INTO lab_sample_tests (sample_id, order_id)
+                          SELECT s.id, o.id FROM service_orders o JOIN lab_samples s
+                          ON o.work_note LIKE 'Sample ' || s.sample_no || ' rejected:%' WHERE s.status = 'Rejected'""")
+        if had_users and not had_sample_log:
+            # whoever works in the sample screens sees the sample log
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'lab_samplelog', 'view' FROM user_privileges
+                          WHERE menu IN ('lab_collection', 'lab_dispatch', 'lab_acceptance') AND action = 'view'""")
+        if had_users and not had_consignment:
+            # whoever books supplier invoices sees consignment use and invoices it
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'inv_consignment', action FROM user_privileges
+                          WHERE menu = 'inv_invoices' AND action IN ('view', 'create')""")
+        if had_users and not had_ot:
+            # whoever maintains the Service Master maintains the OT tariff
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'ot_tariff', action FROM user_privileges
+                          WHERE menu = 'services' AND action IN ('view', 'edit')""")
+        if not had_ot:  # room categories charge more for surgery in better rooms (editable in OT Tariff)
+            from .ot_tariff import ROOM_PCT
+            for name, pct in ROOM_PCT.items():
+                db.execute("UPDATE ip_bed_categories SET surgery_pct = ? WHERE name = ?", (pct, name))
+        if not had_ward_gender:  # existing male / female wards keep to their gender (by name)
+            db.execute("UPDATE ip_wards SET gender = 'Female' WHERE lower(name) LIKE '%female%' OR lower(name) LIKE '%women%'")
+            db.execute("""UPDATE ip_wards SET gender = 'Male' WHERE gender = 'Any'
+                          AND (lower(name) LIKE '%male%' OR lower(name) LIKE '% men%' OR lower(name) LIKE 'men%')""")
+        if had_users and not had_req_ack:
+            # ADT staff who see admission requests acknowledge the ER ones
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'adt_requests', 'acknowledge' FROM user_privileges
+                          WHERE menu = 'adt_requests' AND action = 'view'""")
+        if had_users and not had_er:
+            # the ER board is a front-line screen: whoever opens encounters works it (view / register / edit),
+            # whoever records vitals sees it
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'er_board', CASE action WHEN 'create' THEN 'register' ELSE action END
+                          FROM user_privileges WHERE menu = 'encounters' AND action IN ('view', 'create', 'edit')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'er_board', 'view' FROM user_privileges
+                          WHERE menu = 'nursing_triage' AND action = 'view'""")
+        if had_users and not had_price_lists:
+            # whoever maintains the Service Master maintains the payer price lists
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'price_lists', action FROM user_privileges
+                          WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_rejection_stats:
+            # whoever sees the sample log sees the rejection statistics
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'lab_rejections', a.action FROM user_privileges
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                          WHERE menu = 'lab_samplelog' AND user_privileges.action = 'view'""")
+        if had_users and not had_store_requests:
+            # the IP Panel works like the OP Panel; stock entry like adjustments; store requests like transfers
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'pharmacy_ip', action FROM user_privileges WHERE menu = 'pharmacy_op'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'inv_entry', action FROM user_privileges WHERE menu = 'inv_adjust'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'inv_requests', action FROM user_privileges WHERE menu = 'inv_transfers'""")
+        if had_users and not had_inventory:
+            # whoever maintains the Item Master sets up stores and taxes; pharmacists see the stock
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'inv_setup', action FROM user_privileges WHERE menu = 'drug_items'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'inv_stock', 'view' FROM user_privileges WHERE menu = 'pharmacy_op' AND action = 'view'""")
+        if had_users and had_ipd and not had_adt_dashboard:
+            # whoever works in ADT sees its dashboard and the daily census
+            for menu, acts in (("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
+                db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                               SELECT DISTINCT p.user_id, ?, a.action FROM user_privileges p
+                               JOIN (SELECT 'view' AS action UNION SELECT 'print') a ON a.action IN ({acts})
+                               WHERE p.menu IN ('adt_requests', 'adt_inpatients', 'adt_beds') AND p.action = 'view'""", (menu,))
+        if had_users and not had_ipd:
+            # front office encounter staff run ADT; cashiers run IP billing; whoever keeps the Service Master sets up IP
+            for menu, acts in (("adt_requests", "'view', 'create', 'cancel'"), ("adt_inpatients", "'view', 'edit', 'cancel', 'print'"),
+                               ("adt_beds", "'view', 'edit'"), ("adt_dashboard", "'view'"), ("adt_census", "'view', 'print'")):
+                db.execute(f"""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                               SELECT user_id, ?, action FROM user_privileges WHERE menu = 'encounters' AND action IN ({acts})""",
+                           (menu,))
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'adt_inpatients', 'discharge' FROM user_privileges WHERE menu = 'encounters' AND action = 'edit'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'ip_billing', action FROM user_privileges
+                          WHERE menu = 'billing' AND action IN ('view', 'create', 'edit', 'print')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'ip_billing', 'approve' FROM user_privileges WHERE menu = 'billing' AND action = 'cancel'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'ip_setup', action FROM user_privileges WHERE menu = 'services'""")
+        if had_users and not had_interactions:
+            # whoever maintains the Generic Master maintains the interaction list
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'drug_interactions', action FROM user_privileges WHERE menu = 'drug_generics'""")
+        if had_users and not had_drugs:
+            # whoever maintains Master → Templates maintains the drug masters too
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT p.user_id, m.menu, p.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'drug_generics' AS menu UNION SELECT 'drug_doses' UNION SELECT 'drug_items') m
+                          WHERE p.menu = 'form_templates'""")
+        if had_users and not had_housekeeping:
+            # whoever runs the bed board gets Housekeeping with the same actions (after the ADT grants above)
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'housekeeping', action FROM user_privileges
+                          WHERE menu = 'adt_beds' AND action IN ('view', 'edit')""")
+        if had_users and not had_transfer_requests:
+            # whoever manages inpatients in ADT sees (view) and rejects (edit) the ward's transfer requests
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'adt_transfers', action FROM user_privileges
+                          WHERE menu = 'adt_inpatients' AND action IN ('view', 'edit')""")
+        if had_users and not had_shift_notes:
+            # nurses who record vitals get My Patients (view / create) and the station handover (view / print);
+            # Patient Assignment (charge nurse) is granted by hand
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_my', action FROM user_privileges
+                          WHERE menu = 'nursing_triage' AND action IN ('view', 'create')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_handover', a.action FROM user_privileges
+                          JOIN (SELECT 'view' AS action UNION SELECT 'print') a WHERE menu = 'nursing_triage' AND
+                          user_privileges.action = 'view'""")
+        if had_users and not had_mar:
+            # nurses who record vitals chart doses (view / create / print; delete with vitals delete);
+            # whoever maintains the drug masters maintains the dose times
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_mar', a.action FROM user_privileges
+                          CROSS JOIN (SELECT 'view' AS v, 'view' AS action UNION SELECT 'view', 'print'
+                                UNION SELECT 'create', 'create' UNION SELECT 'delete', 'delete') a
+                          WHERE menu = 'nursing_triage' AND user_privileges.action = a.v""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'mar_times', action FROM user_privileges
+                          WHERE menu = 'drug_generics' AND action IN ('view', 'edit')""")
+        if had_users and not had_io:
+            # nurses who chart medicines chart fluids
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_io', action FROM user_privileges WHERE menu = 'nursing_mar'""")
+        if had_users and not had_verbal:
+            # nurses who chart medicines take verbal orders; doctors who consult verify them
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_verbal', action FROM user_privileges
+                          WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'emr_verbal', a.action FROM user_privileges
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'verify') a
+                          WHERE menu = 'emr_patients' AND user_privileges.action = 'consult'""")
+        if had_users and not had_indents:
+            # nurses who chart medicines raise patient indents
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'nursing_indent', action FROM user_privileges
+                          WHERE menu = 'nursing_mar' AND action IN ('view', 'create', 'print')""")
+        from .encounter_types import seed_types
+        from .numbering import seed as seed_numbers
+        seed_numbers(db)
+        seed_types(db)  # Normal, Emergency, Follow Up, Dental, Ophthalmology on first start
+        if not had_enc_types:
+            from .encounter_types import upgrade as upgrade_enc_types
+            upgrade_enc_types(db)  # doctors keep Normal / Emergency / Follow Up at their fee; visits get their type
+            if had_users:  # whoever keeps clinics keeps encounter types
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT user_id, 'encounter_types', action FROM user_privileges WHERE menu = 'clinics'""")
+        if had_users and not had_dental:  # whoever keeps the Service Master keeps the dental lists
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'dental_master', action FROM user_privileges
+                          WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
+        if not had_quarantine:  # vials stored before the quarantine rules keep working: released, noted
+            db.execute("""UPDATE ivf_donor_samples SET released_at = created_at,
+                          release_note = 'Released on upgrade (stored before the quarantine rule)'
+                          WHERE released_at IS NULL""")
+        from .ivf_consents import seed_templates as seed_consent_forms
+        seed_consent_forms(db)  # one IVF consent form per kind (missing kinds only)
+        if not had_ivf:
+            from .ivf import seed_type as seed_couple_type
+            seed_couple_type(db)  # the IVF couple-visit type
+            if had_users:  # whoever registers patients links couples
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT user_id, 'ivf_couples', action FROM user_privileges
+                              WHERE menu = 'patients' AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_anc:  # whoever consults patients records antenatal care
+            for action in ("view", "create", "edit", "print"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'anc', ? FROM user_privileges
+                              WHERE menu = 'emr_patients' AND action IN ('view', 'consult', 'print')""", (action,))
+        if had_users and not had_labour:  # the antenatal team also runs the labour ward (M3)
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'labour', action FROM user_privileges
+                          WHERE menu = 'anc' AND action IN ('view', 'create', 'edit', 'print')""")
+        if not had_verify:  # CP1: medicines ordered before pharmacist verification count as verified
+            db.execute("""UPDATE medications SET verify_status = 'Verified',
+                          verify_note = 'Ordered before pharmacist verification was introduced'
+                          WHERE dispense_status IS NOT NULL AND verify_status IS NULL""")
+        if had_users and not had_verify:  # the inpatient pharmacists verify medicine orders (CP1)
+            for action in ("view", "verify"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'pharmacy_verify', ? FROM user_privileges
+                              WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+        if had_users and not had_corporate:  # the claims team (revenue cycle) runs the corporate accounts (FA3)
+            for action in ("view", "create", "edit"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'corporate_accounts', ? FROM user_privileges
+                              WHERE menu = 'ins_claims' AND action = 'view'""", (action,))
+        if had_users and not had_shifts:  # cashiers (billing create) open and submit their shifts (CS)
+            for action in ("view", "create"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'cashier_shifts', ? FROM user_privileges
+                              WHERE menu = 'billing' AND action = 'create'""", (action,))
+        if had_users and not had_contracts:  # price list editors maintain the payer contracts (PC)
+            for action in ("view", "create", "edit"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'payer_contracts', ? FROM user_privileges
+                              WHERE menu = 'price_lists' AND action = 'view'""", (action,))
+        if had_users and not had_micro:  # the lab result entry team works the microbiology bench (MB)
+            for action in ("view", "create"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'microbiology', ? FROM user_privileges
+                              WHERE menu = 'lab_results' AND action = 'view'""", (action,))
+        if had_users and not had_path:  # the lab result entry team works the histopathology bench (HP)
+            for action in ("view", "create"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'histopathology', ? FROM user_privileges
+                              WHERE menu = 'lab_results' AND action = 'view'""", (action,))
+        if had_users and not had_cmp:  # the pharmacists compound IV admixtures and TPN (CP4)
+            for action in ("view", "create", "verify", "release"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'pharmacy_compounding', ? FROM user_privileges
+                              WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+        if had_users and not had_cd:  # the pharmacists keep the controlled drugs register (CP3)
+            for action in ("view", "create"):
+                db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                              SELECT DISTINCT user_id, 'controlled_drugs', ? FROM user_privileges
+                              WHERE menu = 'pharmacy_ip' AND action = 'view'""", (action,))
+        if had_users and not had_postnatal:  # the labour ward team follows mother and baby after delivery (M4)
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'postnatal', action FROM user_privileges
+                          WHERE menu = 'labour' AND action IN ('view', 'create', 'edit', 'print')""")
+        if had_users and not had_insurance:
+            # whoever handles Billing or IP Billing gets Pre-authorisation and Claims
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'ins_preauth', action FROM user_privileges
+                          WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'ins_claims', action FROM user_privileges
+                          WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel', 'print')""")
+        if had_users and not had_code_sets:
+            # whoever maintains ICD-10 codes or the Service Master maintains the national code sets
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'code_sets', action FROM user_privileges
+                          WHERE menu IN ('icd10', 'services') AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_nphies:
+            # whoever manages claims sees NPHIES messages; whoever manages code sets sees NPHIES setup
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'nphies_messages', action FROM user_privileges
+                          WHERE menu = 'ins_claims' AND action IN ('view', 'create', 'edit')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'nphies_messages', 'view' FROM user_privileges
+                          WHERE menu = 'ins_preauth' AND action = 'view'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'nphies_setup', action FROM user_privileges
+                          WHERE menu = 'code_sets' AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_elig:
+            # whoever creates encounters or manages pre-authorisations can run NPHIES eligibility checks
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
+                          WHERE menu = 'ins_preauth' AND action IN ('view', 'create')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
+                          WHERE menu = 'encounters' AND action IN ('view', 'create')""")
+        from .privacy import seed as seed_privacy
+        seed_privacy(db)  # PDPL: the draft privacy notice and the starter purposes (when empty)
+        if had_users and not had_privacy:
+            # whoever registers patients gives them the privacy notice and records their choices
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT p.user_id, 'privacy_consents', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
+                          WHERE p.menu = 'patients' AND p.action = 'create'""")
+        from .retention import seed as seed_retention
+        seed_retention(db)  # PDPL retention rules, off, with placeholder periods
+        if had_users and not had_retention:
+            # whoever records vitals or sees the EMR gets the downtime view (print / snapshot too)
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT p.user_id, 'downtime', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
+                          WHERE p.menu IN ('nursing_triage', 'emr_patients') AND p.action = 'view'""")
+        # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
         db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'postnatal', action FROM user_privileges
-                      WHERE menu = 'labour' AND action IN ('view', 'create', 'edit', 'print')""")
-    if had_users and not had_insurance:
-        # whoever handles Billing or IP Billing gets Pre-authorisation and Claims
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'ins_preauth', action FROM user_privileges
-                      WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'ins_claims', action FROM user_privileges
-                      WHERE menu IN ('billing', 'ip_billing') AND action IN ('view', 'create', 'edit', 'approve', 'cancel', 'print')""")
-    if had_users and not had_code_sets:
-        # whoever maintains ICD-10 codes or the Service Master maintains the national code sets
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'code_sets', action FROM user_privileges
-                      WHERE menu IN ('icd10', 'services') AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_nphies:
-        # whoever manages claims sees NPHIES messages; whoever manages code sets sees NPHIES setup
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'nphies_messages', action FROM user_privileges
-                      WHERE menu = 'ins_claims' AND action IN ('view', 'create', 'edit')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'nphies_messages', 'view' FROM user_privileges
-                      WHERE menu = 'ins_preauth' AND action = 'view'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'nphies_setup', action FROM user_privileges
-                      WHERE menu = 'code_sets' AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_elig:
-        # whoever creates encounters or manages pre-authorisations can run NPHIES eligibility checks
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
-                      WHERE menu = 'ins_preauth' AND action IN ('view', 'create')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'ins_eligibility', action FROM user_privileges
-                      WHERE menu = 'encounters' AND action IN ('view', 'create')""")
-    from .privacy import seed as seed_privacy
-    seed_privacy(db)  # PDPL: the draft privacy notice and the starter purposes (when empty)
-    if had_users and not had_privacy:
-        # whoever registers patients gives them the privacy notice and records their choices
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT p.user_id, 'privacy_consents', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'record' UNION SELECT 'print') a
-                      WHERE p.menu = 'patients' AND p.action = 'create'""")
-    from .retention import seed as seed_retention
-    seed_retention(db)  # PDPL retention rules, off, with placeholder periods
-    if had_users and not had_retention:
-        # whoever records vitals or sees the EMR gets the downtime view (print / snapshot too)
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT p.user_id, 'downtime', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'print') a
-                      WHERE p.menu IN ('nursing_triage', 'emr_patients') AND p.action = 'view'""")
-    # Housekeeping was first an ADT menu (adt_housekeeping), then its own module: carry the privileges over
-    db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                  SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
-    db.execute("DELETE FROM user_privileges WHERE menu = 'adt_housekeeping'")
-    db.commit()
-    from .security import ensure_chain
-    ensure_chain(db)  # hash audit rows written before the chain, then the no-update / no-delete triggers
-    from .einvoice import TRIGGERS as EINVOICE_TRIGGERS
-    db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
-    db.execute("INSERT OR IGNORE INTO nphies_settings (id) VALUES (1)")
-    db.execute("INSERT OR IGNORE INTO bb_settings (id) VALUES (1)")  # Blood Bank ISBT 128 facility number (58b)
-    for t in EINVOICE_TRIGGERS if not pg else ():
-        db.execute(t)
-    db.commit()
-    from .jobs import seed as seed_jobs
-    seed_jobs(db)  # scheduled jobs (recovery bundle + off-site copies, downtime sheet) for `flask worker`
-    from .blood_bank import seed as seed_blood_bank
-    seed_blood_bank(db)  # Blood Bank ISBT products, sample questionnaire, empty bag link (when empty)
-    from .blood_bank import seed_tti
-    seed_tti(db)  # Blood Bank infection (TTI) screening tests (58b-2, when empty)
-    if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
-        db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
-                      WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
-    from .obstetrics import seed_tests as seed_anc_tests
-    seed_anc_tests(db)  # M2 antenatal test schedule (when empty; services mapped by the hospital)
-    from .cssd import seed as seed_cssd
-    seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
-    from .gl import seed_gl
-    seed_gl(db)
-    from .hr import seed_hr
-    seed_hr(db)  # HR1: Saudi Labour Law leave types (when missing)  # GL1: starter chart of accounts, cost centres from departments, this year's periods
-    from .dietary import seed_dietary
-    seed_dietary(db)  # Dietary & Nutrition: starter therapeutic & regular diet types (when empty)
-    from .homecare import seed_bag
-    seed_bag(db)  # HHC-4b: starter visit-bag checklist (when empty)
-    from .dialysis import seed_dialysis
-    seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
-    from .dialysis_billing import seed_dialysis_billing
-    seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
-    from .ambulance import seed_ambulance
-    seed_ambulance(db)  # Ambulance & Fleet: starter shift readiness checklist (when empty; menu is granted by hand)
-    db.execute("INSERT OR IGNORE INTO frontdesk_settings (id) VALUES (1)")  # FO: front-desk rules
-    db.execute("UPDATE patients SET restricted = 'VIP' WHERE vip = 1 AND restricted IS NULL")  # FO-5: old VIP tick
-    from .assets import seed_assets
-    from .facilities import seed_facilities
-    seed_facilities(db)  # HK: rules row, starter cleaning areas
-    db.execute("INSERT OR IGNORE INTO portal_settings (id) VALUES (1)")  # P: portal rules row
-    db.execute("INSERT OR IGNORE INTO gov_settings (id) VALUES (1)")  # HH target
-    db.execute("INSERT OR IGNORE INTO hr_attendance_settings (id) VALUES (1)")  # HRA grace / overtime / Ramadan
-    # One-time grants of the 23 Dec menus to the users who already do that work (later changes are left alone):
-    # Rosters & Attendance – HR file editors and nurse managers (view / edit), leave approvers (approve);
-    # Self Check-in Kiosk – the front desk (whoever creates encounters).
-    if not db.execute("SELECT 1 FROM upgrade_steps WHERE step = 'grant_hr_attendance_kiosk'").fetchone():
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT p.user_id, 'hr_attendance', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
-                      WHERE (p.menu = 'hr_staff' AND p.action = 'edit') OR (p.menu = 'nursing_assign' AND p.action = 'edit')""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'hr_attendance', a.action FROM user_privileges
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'approve') a
-                      WHERE menu = 'hr_leave' AND user_privileges.action = 'approve'""")
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT user_id, 'kiosk', 'view' FROM user_privileges WHERE menu = 'encounters' AND action = 'create'""")
-        db.execute("INSERT INTO upgrade_steps (step) VALUES ('grant_hr_attendance_kiosk')")
-    if not db.execute("SELECT 1 FROM hr_shift_types").fetchone():  # HRA starter shifts
-        db.executemany("INSERT INTO hr_shift_types (code, name, start_time, end_time, break_minutes) VALUES (?, ?, ?, ?, ?)",
-                       [("M", "Morning", "07:00", "15:00", 30), ("E", "Evening", "15:00", "23:00", 30),
-                        ("N", "Night", "23:00", "07:00", 30), ("D", "Day (office)", "08:00", "16:00", 60),
-                        ("L", "Long day", "07:00", "19:00", 60)])
-    from .hr_attendance import seed_holidays
-    seed_holidays(db)
-    seed_assets(db)  # BIT: helpdesk SLA starter rows
-    if not pg:
-        _fix_asset_wo_parts(db)
-    if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p
-                      CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'acknowledge') a
-                      WHERE p.menu IN ('nursing_indent', 'ot_preop') AND p.action = 'view'""")
-    if had_users and not had_cssd:  # whoever maintains Service Master maintains CSSD Setup; processing is granted by hand
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'cssd_setup', action FROM user_privileges
-                      WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
-    if had_users and not had_amb_crew:  # AMB-3: existing ambulance editors may override competence with a reason
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'ambulance', 'override' FROM user_privileges
-                      WHERE menu = 'ambulance' AND action = 'edit'""")
-    if had_users and not had_bb_issues:  # 58c-2: nurses who give medicines (MAR) also give blood
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'nursing_transfusion', action FROM user_privileges
-                      WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
-        db.execute("""UPDATE user_privileges SET action = 'edit' WHERE menu = 'nursing_transfusion' AND action = 'create'""")
-    if not had_bb_lab:  # groupings recorded in the Blood Bank before lab authorisation existed count as authorised
-        db.execute("""UPDATE bb_collections SET grouping_status = 'Authorised', grouping_authorised_by = grouped_by,
-                      grouping_authorised_at = grouped_at WHERE abo_group IS NOT NULL AND grouping_status IS NULL""")
-    if had_users and not had_blood_bank:
-        # whoever maintains Service Master or Diagnostics Setup maintains Blood Bank Setup; donor/screening is granted by hand
-        db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
-                      SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
-                      WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
+                      SELECT user_id, 'housekeeping', action FROM user_privileges WHERE menu = 'adt_housekeeping'""")
+        db.execute("DELETE FROM user_privileges WHERE menu = 'adt_housekeeping'")
+        db.commit()
+        from .security import ensure_chain
+        ensure_chain(db)  # hash audit rows written before the chain, then the no-update / no-delete triggers
+        from .einvoice import TRIGGERS as EINVOICE_TRIGGERS
+        db.execute("INSERT OR IGNORE INTO einvoice_settings (id) VALUES (1)")
+        db.execute("INSERT OR IGNORE INTO nphies_settings (id) VALUES (1)")
+        db.execute("INSERT OR IGNORE INTO bb_settings (id) VALUES (1)")  # Blood Bank ISBT 128 facility number (58b)
+        for t in EINVOICE_TRIGGERS if not pg else ():
+            db.execute(t)
+        db.commit()
+        from .jobs import seed as seed_jobs
+        seed_jobs(db)  # scheduled jobs (recovery bundle + off-site copies, downtime sheet) for `flask worker`
+        from .blood_bank import seed as seed_blood_bank
+        seed_blood_bank(db)  # Blood Bank ISBT products, sample questionnaire, empty bag link (when empty)
+        from .blood_bank import seed_tti
+        seed_tti(db)  # Blood Bank infection (TTI) screening tests (58b-2, when empty)
+        if not had_sep_limit:  # 58b-3: starter separation limits (FFP and platelets within 8 h of collection)
+            db.execute("""UPDATE bb_isbt_products SET separation_hours = 8
+                          WHERE product_code IN ('E0664', 'E0758') AND separation_hours IS NULL""")
+        from .obstetrics import seed_tests as seed_anc_tests
+        seed_anc_tests(db)  # M2 antenatal test schedule (when empty; services mapped by the hospital)
+        from .cssd import seed as seed_cssd
+        seed_cssd(db)  # CSSD sub-store + items, packaging, machines, starter sets (phase 59a, when empty)
+        from .gl import seed_gl
+        seed_gl(db)
+        from .hr import seed_hr
+        seed_hr(db)  # HR1: Saudi Labour Law leave types (when missing)  # GL1: starter chart of accounts, cost centres from departments, this year's periods
+        from .dietary import seed_dietary
+        seed_dietary(db)  # Dietary & Nutrition: starter therapeutic & regular diet types (when empty)
+        from .homecare import seed_bag
+        seed_bag(db)  # HHC-4b: starter visit-bag checklist (when empty)
+        from .dialysis import seed_dialysis
+        seed_dialysis(db)  # Dialysis: starter haemodialysis & serology isolation chairs (when empty)
+        from .dialysis_billing import seed_dialysis_billing
+        seed_dialysis_billing(db)  # Dialysis D2: modality services, Dialysis encounter type, sub-store, consumables, kits
+        from .ambulance import seed_ambulance
+        seed_ambulance(db)  # Ambulance & Fleet: starter shift readiness checklist (when empty; menu is granted by hand)
+        db.execute("INSERT OR IGNORE INTO frontdesk_settings (id) VALUES (1)")  # FO: front-desk rules
+        db.execute("UPDATE patients SET restricted = 'VIP' WHERE vip = 1 AND restricted IS NULL")  # FO-5: old VIP tick
+        from .assets import seed_assets
+        from .facilities import seed_facilities
+        seed_facilities(db)  # HK: rules row, starter cleaning areas
+        db.execute("INSERT OR IGNORE INTO portal_settings (id) VALUES (1)")  # P: portal rules row
+        db.execute("INSERT OR IGNORE INTO gov_settings (id) VALUES (1)")  # HH target
+        db.execute("INSERT OR IGNORE INTO hr_attendance_settings (id) VALUES (1)")  # HRA grace / overtime / Ramadan
+        # One-time grants of the 23 Dec menus to the users who already do that work (later changes are left alone):
+        # Rosters & Attendance – HR file editors and nurse managers (view / edit), leave approvers (approve);
+        # Self Check-in Kiosk – the front desk (whoever creates encounters).
+        if not db.execute("SELECT 1 FROM upgrade_steps WHERE step = 'grant_hr_attendance_kiosk'").fetchone():
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT p.user_id, 'hr_attendance', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'edit') a
+                          WHERE (p.menu = 'hr_staff' AND p.action = 'edit') OR (p.menu = 'nursing_assign' AND p.action = 'edit')""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'hr_attendance', a.action FROM user_privileges
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'approve') a
+                          WHERE menu = 'hr_leave' AND user_privileges.action = 'approve'""")
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT user_id, 'kiosk', 'view' FROM user_privileges WHERE menu = 'encounters' AND action = 'create'""")
+            db.execute("INSERT INTO upgrade_steps (step) VALUES ('grant_hr_attendance_kiosk')")
+        if not db.execute("SELECT 1 FROM hr_shift_types").fetchone():  # HRA starter shifts
+            db.executemany("INSERT INTO hr_shift_types (code, name, start_time, end_time, break_minutes) VALUES (?, ?, ?, ?, ?)",
+                           [("M", "Morning", "07:00", "15:00", 30), ("E", "Evening", "15:00", "23:00", 30),
+                            ("N", "Night", "23:00", "07:00", 30), ("D", "Day (office)", "08:00", "16:00", 60),
+                            ("L", "Long day", "07:00", "19:00", 60)])
+        from .hr_attendance import seed_holidays
+        seed_holidays(db)
+        seed_assets(db)  # BIT: helpdesk SLA starter rows
+        if not pg:
+            _fix_asset_wo_parts(db)
+        if had_users and not had_cssd_requests:  # 59c-2: wards (patient indents) and the OT pre-op team ask the CSSD for sets
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT p.user_id, 'cssd_requests', a.action FROM user_privileges p
+                          CROSS JOIN (SELECT 'view' AS action UNION SELECT 'create' UNION SELECT 'acknowledge') a
+                          WHERE p.menu IN ('nursing_indent', 'ot_preop') AND p.action = 'view'""")
+        if had_users and not had_cssd:  # whoever maintains Service Master maintains CSSD Setup; processing is granted by hand
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'cssd_setup', action FROM user_privileges
+                          WHERE menu = 'services' AND action IN ('view', 'create', 'edit')""")
+        if had_users and not had_amb_crew:  # AMB-3: existing ambulance editors may override competence with a reason
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'ambulance', 'override' FROM user_privileges
+                          WHERE menu = 'ambulance' AND action = 'edit'""")
+        if had_users and not had_bb_issues:  # 58c-2: nurses who give medicines (MAR) also give blood
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'nursing_transfusion', action FROM user_privileges
+                          WHERE menu = 'nursing_mar' AND action IN ('view', 'create')""")
+            db.execute("""UPDATE user_privileges SET action = 'edit' WHERE menu = 'nursing_transfusion' AND action = 'create'""")
+        if not had_bb_lab:  # groupings recorded in the Blood Bank before lab authorisation existed count as authorised
+            db.execute("""UPDATE bb_collections SET grouping_status = 'Authorised', grouping_authorised_by = grouped_by,
+                          grouping_authorised_at = grouped_at WHERE abo_group IS NOT NULL AND grouping_status IS NULL""")
+        if had_users and not had_blood_bank:
+            # whoever maintains Service Master or Diagnostics Setup maintains Blood Bank Setup; donor/screening is granted by hand
+            db.execute("""INSERT OR IGNORE INTO user_privileges (user_id, menu, action)
+                          SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
+                          WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
+        db.commit()
+
+    from . import sites
+    places = sites.all_ids(db) if pg else []
+    if len(places) > 1:  # each facility has its own privileges, settings and starter data (E2-2)
+        for place in places:
+            db.see(place, [place])
+            fill()
+        sites.whole_group(db)
+    else:
+        fill()
+    sites.seed(db)
     db.commit()
     gaps = [] if pg else missing_columns(db)
     if gaps:

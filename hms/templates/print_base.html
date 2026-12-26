@@ -30,7 +30,7 @@
   <div class="noprint"><button class="btn primary" type="button" data-print>{{ bi("Print") if patient_print else tr("Print") }}</button><button class="btn ghost" type="button" data-close>{{ bi("Close") if patient_print else tr("Close") }}</button></div>
   <div class="sheet">
     <div class="sheet-head">
-      <div class="sheet-brand"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""><div><strong>Ḥayāh</strong><div class="muted small">{% block subtitle %}{% endblock %}</div></div></div>
+      <div class="sheet-brand"><img class="logo-img" src="{{ url_for('static', filename='logo-mark.png') }}" alt=""><div><strong>Ḥayāh</strong>{% if working_facility %}<div><strong>{% if patient_print and working_facility.name_ar %}{{ working_facility.name_ar }} · {{ working_facility.name }}{% else %}{{ (working_facility.name_ar if lang() == 'ar') or working_facility.name }}{% endif %}</strong></div>{% endif %}<div class="muted small">{% block subtitle %}{% endblock %}</div></div></div>
       <div class="small muted right">{{ (bi if patient_print else tr)("Printed %(date)s by %(name)s", date=today()|nice_date, name=g.user.full_name) }}</div>
     </div>
     {% block sheet %}{% endblock %}

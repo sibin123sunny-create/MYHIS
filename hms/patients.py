@@ -213,8 +213,9 @@ def index():
         like = f"%{q}%"
         sql += """ AND (p.mrn LIKE ? OR p.phone LIKE ? OR p.full_name LIKE ? OR p.full_name_ar LIKE ?
                    OR p.id IN (SELECT patient_id FROM patient_documents WHERE doc_value LIKE ? AND deleted = 0)
+                   OR p.id IN (SELECT patient_id FROM patient_identifiers WHERE identifier LIKE ? AND deleted = 0)
                    OR p.id IN (SELECT merged_into_id FROM patients WHERE mrn LIKE ? AND merged_into_id IS NOT NULL))"""
-        params = [like] * 6
+        params = [like] * 7
     db = get_db()
     total = db.execute(f"SELECT COUNT(*) {sql}", params).fetchone()[0]
     rows = db.execute(

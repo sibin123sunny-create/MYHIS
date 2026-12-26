@@ -303,8 +303,10 @@ def next_din(db, today=None):
     """Next donation identification number: FIN (5) + 2-digit year + 6-digit sequence (per FIN and year)."""
     fin = facility_code(db)
     prefix = fin + (today or date.today()).strftime("%y")
-    last = db.execute("SELECT MAX(din) FROM bb_collections WHERE din LIKE ? AND length(din) = 13",
-                      (prefix + "%",)).fetchone()[0]
+    from ..sites import everywhere
+    with everywhere(db):  # until each facility has its own number they share the placeholder
+        last = db.execute("SELECT MAX(din) FROM bb_collections WHERE din LIKE ? AND length(din) = 13",
+                          (prefix + "%",)).fetchone()[0]
     seq = int(last[7:]) + 1 if last else 1
     if seq > 999999:
         raise ValueError("ISBT 128 donation numbers for this year are used up.")
@@ -401,9 +403,11 @@ def bb_setting(db, col):
 def patient_group(db, patient_id):
     """The patient's group from authorised Blood Bank samples: {abo, rh, samples, confirmed, conflict}.
     `confirmed` = at least two separately taken samples agree (two-sample rule); `conflict` = samples disagree."""
-    rows = db.execute("""SELECT abo_group, rh_d, taken_at FROM bb_patient_samples
-                         WHERE patient_id = ? AND status = 'Authorised' AND abo_group IS NOT NULL
-                         ORDER BY taken_at""", (patient_id,)).fetchall()
+    from ..sites import everywhere
+    with everywhere(db):  # a group found at another facility counts (E2-3 rule 13)
+        rows = db.execute("""SELECT abo_group, rh_d, taken_at FROM bb_patient_samples
+                             WHERE patient_id = ? AND status = 'Authorised' AND abo_group IS NOT NULL
+                             ORDER BY taken_at""", (patient_id,)).fetchall()
     if not rows:
         return {"abo": None, "rh": None, "samples": 0, "confirmed": False, "conflict": False}
     groups = {(r["abo_group"], r["rh_d"]) for r in rows}

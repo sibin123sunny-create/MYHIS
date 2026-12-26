@@ -5171,3 +5171,5 @@ No development commits on 12 and 13 Dec.
 - **Data copy (57d-5):** `pg-copy` moves the data to PostgreSQL and compares every value.
 - **Fixed in today's system:** on databases made before 21 December, recording a dose, an HR file with a manager and a rehabilitation referral failed (columns missing after the upgrade).
 - **Backup and recovery on PostgreSQL (57d-6):** the same backup files, recovery bundles and restore as today, compared value by value; a switch-over drill lost no save. The real servers wait for the hosting decision.
+- **Several hospitals in one system (stage E2, PostgreSQL):** each hospital sees only its own visits, bills and stock; patients, allergies and safety checks are shared; one patient's records at another
+  hospital can be read by the care team or with a recorded reason. Privileges, numbers, invoices and backups work per hospital. Switched off until hosting and the regulators' answers are there.

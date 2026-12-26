@@ -237,6 +237,8 @@ window.hmsT = (function () {
     var f = form.querySelector('input[name="_tab"]');
     if (!f) { f = document.createElement('input'); f.type = 'hidden'; f.name = '_tab'; form.appendChild(f); }
     f.value = window.hmsTabToken;
+    var m = document.querySelector('meta[name="hms-facility"]'), p = form.querySelector('input[name="_facility"]');
+    if (m && !p) { p = document.createElement('input'); p.type = 'hidden'; p.name = '_facility'; p.value = m.content; form.appendChild(p); }
   }
   function prepare() {
     document.querySelectorAll('form').forEach(tabField);

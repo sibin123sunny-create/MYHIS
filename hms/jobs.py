@@ -50,10 +50,11 @@ def _job_dr_bundle(db):
 
 def _job_downtime(db):
     from . import downtime
-    path = downtime.export()
-    audit("downtime_snapshot", "downtime", None, os.path.basename(path))
+    names = [os.path.basename(p) for p in downtime.exports()]
+    for name in names:
+        audit("downtime_snapshot", "downtime", None, name)
     get_db().commit()
-    return os.path.basename(path)
+    return ", ".join(names)
 
 
 def _job_gl_post(db):

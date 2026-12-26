@@ -80,8 +80,9 @@ phase 57d in `IMPLEMENTATION_PLAN.md` (PostgreSQL was deferred).
 
 ## 2. Where we are (23 Dec 2026)
 
-Ḥayāh covers most departments of **one** hospital. It has no facility structure yet: no facility column in the 534 tables,
-one MRN and one encounter series, one NPHIES / e-invoice / blood bank identity, and privileges without a site.
+Ḥayāh covers most departments of **one** hospital. Since 25 Dec 2026 the foundation for several facilities is built and tested on PostgreSQL (stage E2): facilities and legal
+entities, privileges and numbers per facility, one patient record for the group, and own NPHIES, e-invoice and blood bank identities. It is switched off until the group has hosting and has
+agreed the rules. Single sign-on is still missing, and no module counts as multi-site ready before its screens were tried at two sites (E3).
 
 The former single figure (86 %) counted listed screens only. It says nothing about live connections, multi-site use or
 proof in daily work, so four measures replace it:

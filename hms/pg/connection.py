@@ -178,13 +178,14 @@ def _same_errors():
 @lru_cache(maxsize=8192)
 def _plan(sql):
     """(PostgreSQL text, does it write?, the table an INSERT fills when it doesn't already answer with rows)."""
-    text = dbapi.to_postgres(sql)
+    ranged, order = dbapi.with_day_ranges(sql)
+    text = dbapi.to_postgres(ranged)
     words = [t.upper() for kind, t in dbapi._tokens(sql) if kind == "word"]
     first = words[0] if words else ""
     writes = first not in READS and not (first == "WITH" and not {"INSERT", "UPDATE", "DELETE"} & set(words))
     names = [t.strip('"') for kind, t in dbapi._tokens(sql) if kind in ("word", "name")]
     table = names[words.index("INTO") + 1].lower() if first == "INSERT" and "RETURNING" not in words else None
-    return text, writes, table
+    return text, writes, table, order
 
 
 class _Closed:
@@ -212,6 +213,40 @@ class Connection(dbapi.Savepoints):
     def _run(self, text, params=()):
         with _same_errors():
             return self.raw.execute(text, tuple(params))  # always with parameters: %% is read alike (rule 22)
+
+    def see(self, facility, facilities):
+        """E2: the rows of `facilities` can be read and changed; a new row belongs to `facility`. Not inside a save: undoing it would undo this too."""
+        if self.in_transaction:
+            raise dbapi.OperationalError("the facility can't change during a save")
+        self._run("SELECT set_config('hms.facility', %s, false), set_config('hms.facilities', %s, false)",
+                  (str(facility or ""), "{" + ",".join(str(int(f)) for f in facilities) + "}"))
+        self.facility = facility
+
+    @contextmanager
+    def reading(self, facilities):
+        """E2-3: inside this block the rows of `facilities` can be read as well, not changed. For one patient's record and safety checks."""
+        inside, before = self.in_transaction, self._readable
+        self._set_readable("{" + ",".join(str(int(f)) for f in facilities) + "}")
+        try:
+            yield
+        finally:
+            try:
+                self._set_readable(before or "")
+            except dbapi.Error:
+                if not inside:
+                    raise
+                self._readable = before or ""  # the save failed: undoing it sets this
+
+    def _set_readable(self, value):
+        self._run("SELECT set_config('hms.readable', %s, false)", (value,))
+        self._readable = value
+
+    _readable = None  # never widened on this connection
+    facility = None  # of new rows; None: not chosen, or the whole group
+
+    def number_on(self, table):
+        """After a row with a given id: the next id follows it (SQLite does this by itself)."""
+        self._run(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), (SELECT MAX(id) FROM {table}))")
 
     def begin_write(self):
         if self.in_transaction:
@@ -249,7 +284,10 @@ class Connection(dbapi.Savepoints):
         return self._with_id[key]
 
     def execute(self, sql, params=()):
-        text, writes, table = _plan(sql)
+        text, writes, table, order = _plan(sql)
+        if order:
+            params = tuple(params)
+            params = [params[i] for i in order]
         if writes and dbapi.CHECK_LOCK_ORDER and self.parallel and not self._held and table not in UNSHARED and "SAVEPOINT" not in text:
             raise RuntimeError(f"a view that saves in parallel holds nothing (any more, after a commit): {text[:80]}")
         if writes and not self.in_transaction:
@@ -261,7 +299,9 @@ class Connection(dbapi.Savepoints):
         return Cursor(self._run(text, params))
 
     def executemany(self, sql, rows):
-        text, writes, _table = _plan(sql)
+        text, writes, _table, order = _plan(sql)
+        if order:
+            rows = [[r[i] for i in order] for r in map(tuple, rows)]
         if writes and not self.in_transaction:
             self.begin_write()
         cur = self.raw.cursor()
@@ -290,6 +330,8 @@ class Connection(dbapi.Savepoints):
         self._audit, self._held = [], ()
         if self.raw is not CLOSED and not self.raw.closed and self.in_transaction:
             self._run("ROLLBACK")
+        if self._readable is not None and self.raw is not CLOSED and not self.raw.closed:
+            self._set_readable(self._readable)  # a save begun inside `reading` and undone after it would bring the wide view back
 
     def close(self):
         raw = self.raw
@@ -356,7 +398,7 @@ def connect(url):
 
 def check_server(db):
     """At start: the right server, a user without special rights (rule 23), and one clock."""
-    raw = db.raw
+    raw = db.raw  # rolbypassrls: such a user would see every facility's rows (E2)
     if raw.info.server_version < 170000:
         raise RuntimeError("PostgreSQL 17 or later is required.")
     if raw.execute("SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolbypassrls FROM pg_roles WHERE rolname = current_user").fetchone()[0]:

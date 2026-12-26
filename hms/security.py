@@ -34,6 +34,7 @@ from urllib.parse import quote
 
 from flask import Blueprint, current_app, g, has_request_context, render_template, request
 
+from . import dbapi
 from .db import get_db
 from .modules import requires
 
@@ -60,8 +61,10 @@ def key_fingerprint(key=None):
     return hashlib.sha256(key or chain_key()).hexdigest()[:16]
 
 
-def row_hash(key, prev, user_id, action, entity, entity_id, at, ip, detail):
+def row_hash(key, prev, user_id, action, entity, entity_id, at, ip, detail, facility=None):
     msg = "|".join("" if v is None else str(v) for v in (prev, user_id, action, entity, entity_id, at, ip, detail))
+    if facility is not None:  # only rows made since there are several facilities (E2-2): older hashes stay valid
+        msg += f"|facility {facility}"
     return hmac.new(key, msg.encode(), hashlib.sha256).hexdigest()
 
 
@@ -72,7 +75,8 @@ def chain_insert(db, action, entity, entity_id=None, detail=None, anonymous=Fals
     at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     uid = user["id"] if user else None
     detail = str(detail)[:500] if detail is not None else None
-    row = (chain_key(), uid, action, entity, entity_id, at, ip, detail)
+    place = (g.get("facility") or {}).get("id")
+    row = (chain_key(), uid, action, entity, entity_id, at, ip, detail, place)
     own = not db.in_transaction
     if own:
         db.begin_write()  # read the last hash and append under the write lock
@@ -88,10 +92,11 @@ def write_chain(db, rows):
     """Append rows to the chain. The caller holds the only right to write to it."""
     last = db.execute("SELECT hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
     prev = last[0] if last and last[0] else ""
-    for key, uid, action, entity, entity_id, at, ip, detail in rows:
-        h = row_hash(key, prev, uid, action, entity, entity_id, at, ip, detail)
-        db.execute("""INSERT INTO audit_log (user_id, action, entity, entity_id, at, ip, detail, prev_hash, hash)
-                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, action, entity, entity_id, at, ip, detail, prev, h))
+    for key, uid, action, entity, entity_id, at, ip, detail, *place in rows:
+        place = place[0] if place else None
+        h = row_hash(key, prev, uid, action, entity, entity_id, at, ip, detail, place)
+        db.execute("""INSERT INTO audit_log (user_id, action, entity, entity_id, at, ip, detail, prev_hash, hash, facility)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", (uid, action, entity, entity_id, at, ip, detail, prev, h, place))
         prev = h
 
 
@@ -113,7 +118,7 @@ def ensure_chain(db):
                           (first,)).fetchone()
         prev = prev[0] if prev else ""
         for r in db.execute("SELECT * FROM audit_log WHERE id >= ? ORDER BY id", (first,)).fetchall():
-            h = row_hash(key, prev, r["user_id"], r["action"], r["entity"], r["entity_id"], r["at"], r["ip"], r["detail"])
+            h = row_hash(key, prev, r["user_id"], r["action"], r["entity"], r["entity_id"], r["at"], r["ip"], r["detail"], r["facility"])
             db.execute("UPDATE audit_log SET prev_hash = ?, hash = ? WHERE id = ?", (prev, h, r["id"]))
             prev = h
     if not db.execute("SELECT audit_key_fp FROM compliance_settings WHERE id = 1").fetchone()[0]:
@@ -133,6 +138,7 @@ def verify(db, key=None):
     fp = db.execute("SELECT audit_key_fp FROM compliance_settings WHERE id = 1").fetchone()
     key_changed = bool(fp and fp[0] and fp[0] != key_fingerprint(key))
     prev, n = "", 0
+    placed = "facility" in dbapi.columns(db, "audit_log")  # not in a bundle made before E2-2
     for r in db.execute("SELECT * FROM audit_log ORDER BY id"):
         n += 1
         if r["hash"] is None:
@@ -142,7 +148,7 @@ def verify(db, key=None):
             return {"ok": False, "rows": n, "broken_id": r["id"],
                     "reason": "the row before it was removed or changed", "key_changed": key_changed, "last_hash": prev}
         if row_hash(key, prev, r["user_id"], r["action"], r["entity"], r["entity_id"], r["at"], r["ip"],
-                    r["detail"]) != r["hash"]:
+                    r["detail"], r["facility"] if placed else None) != r["hash"]:
             return {"ok": False, "rows": n, "broken_id": r["id"], "reason": "this row was changed",
                     "key_changed": key_changed, "last_hash": prev}
         prev = r["hash"]
@@ -296,6 +302,8 @@ def index():
     db = get_db()
     f = request.args
     where, params = [], []
+    if g.get("several_facilities"):  # one chain for the group, but each facility reads its own rows; older ones belong to the first
+        where.append("COALESCE(a.facility, (SELECT MIN(id) FROM facilities)) = ?"); params.append(g.facility["id"])
     if f.get("user_id", type=int):
         where.append("a.user_id = ?"); params.append(f.get("user_id", type=int))
     if f.get("action"):

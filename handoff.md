@@ -278,6 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+> **Newest (25 Dec, section 111):** the foundation for several facilities (E2) is built. Next needs the user: hosting, the questions to ZATCA and CHI, the identity provider; then E3 (pilot with two sites).
+
 > **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; 57d-6 (backup and recovery on PostgreSQL, section 110) too; next the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
 
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
@@ -4185,3 +4187,24 @@ Don't start these until the user says so.
   changed after the full runs.
 - **Open:** the live servers (hosting decision of the user).
 - **Next:** multiple facilities: rules, then build.
+
+## 111 · Several facilities in one system (E2) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** step 6 of "Do 1 to 6 automatically". Rules, what was tested first, decisions and what is left out: `IMPLEMENTATION_PLAN.md` → *Stage E2*. For the hospital: `README.md`, *Several hospitals in one system*.
+- **Built:** ownership map and row protection (`hms/facility_map.py`, `hms/pg/`), working facility and privileges per facility, Facilities page (`hms/sites.py`), one patient's records of all
+  facilities (`hms/groupchart.py`), linked identifiers, group-wide safety checks, numbers / seller / invoice counter / blood bank number / downtime sheet per facility, public pages, backup and restore of a group.
+- **Off** unless PostgreSQL and `HMS_MULTI_FACILITY=yes`; with one facility nothing changes.
+- **What failed on the way (keep in mind):**
+  - The row filter switches function indexes off → `dbapi.with_day_ranges` adds a plain text range; indexes `ix_<table>_when` start with the facility.
+  - A save begun inside `sites.everywhere` and undone later also undid the *end* of the wide view: the connection stayed open to other facilities. `rollback` now always sets it again.
+  - A backup of two facilities broke on `UNIQUE` / `id = 1` rules of the SQLite file → `dbapi.keys_per_facility`.
+  - The worker shares one connection with the downtime sheet: without `sites.one_facility` the sheet mixed the sites.
+  - The error page itself failed after a refused statement on PostgreSQL (`errors.server_error` now rolls back first).
+- **Tests:** 12 new (`test_facilities_*`, `test_every_table_has_an_owner`, `test_day_ranges_…`, `test_pg_facility_filter`, `test_linked_identifiers`), 571 in all. Most need `--postgres`.
+- **Results:** full suites on commit `e97b117`: SQLite 532 passed, 39 skipped (1:23:16); PostgreSQL 466 passed, 100 skipped, 4 failed, 1 error (0:32:17). None was a fault of the HIS: one failure and the error came from another suite using the same test database at the same moment (both pass alone); two tests opened a second connection without a facility, which sees no rows (`second_connection` now names one, and `other_user_saves` checks that its row was really changed); `test_57d4c_day_lists_use_their_index` expected the `_day` indexes that E2-1 replaced by `_when` (it now checks that the day narrows the index behind the facility filter). Corrected in `3301a09`: 18 passed on PostgreSQL, 9 on SQLite. Only tests and documents changed after the full runs, so they were not repeated. Lesson: never run two suites on one test database.
+- **Open:** single sign-on; ZATCA (invoicing units) and CHI (provider identity) before a second facility is used; mixed setup pages (E5); files of other facilities' results.
+- **Speed with two facilities:** usual times as with one; the slowest 1 % of pages at 50–100 busy users take 3–7 s on this PC (figures: `IMPLEMENTATION_PLAN.md`, *Stage E2*). Measure again on the hosting before a second site.
+- **Next:** E3, when hosting and the first two sites are decided.
+- **Merged into `main` on 26 Dec** (57d-4b … 57d-6, then E2). After combining them the affected and app-wide tests ran again: SQLite 112 passed, 29 skipped; PostgreSQL 75 passed, 66 skipped. The full suites were not repeated:
+  combining changed only this file.
+- **Test server:** `local_server.py start` run from a worktree made a second server and replaced the saved password of the first; it now refuses while port 5433 is in use. The server was made new (made-up data only).

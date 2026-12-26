@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **110**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **111**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -70,6 +70,11 @@ The module list further down is the full target roadmap; this section records wh
   answer, read the record again before changing it (`nphies.send_message` commits). A payer's record changes only when the answer holds the decision (`nphies.fate_of`); a failed, empty or unreadable answer never approves, rejects, denies or pays. `db.lock(kind, key)` / `db.lock_row(table, id)` before reading what you
   change, in `dbapi.LOCK_ORDER`. A screen that may save beside others gets `@saves_for("visit")` (`hms/holds.py`: holds the patient, and `stock=`), an entry in `PARALLEL` and a `race` test (57d-4b); one commit per save. New columns: `schema.sql` **and** `EXTRA_COLUMNS`. Lists of one day in a growing table: `DAYS` in `scripts/make_pg_schema.py` (57d-4c). `flask pg-copy [--check]` copies to PostgreSQL (57d-5). On PostgreSQL audit
   rows are written by `commit()`: don't look for them before it. A busy database answers 503 (`errors.py`).
+- **Several facilities (E2, 25 Dec):** never write a facility filter in SQL: the database does it (row-level security, PostgreSQL only; SQLite holds one facility). **A new table** goes into
+  `hms/facility_map.py` (shared, with the reason) **or** gets `facility_id INTEGER NOT NULL DEFAULT 1` in `schema.sql`, plus `PER_FACILITY` when a name or code is unique per facility. One patient's
+  record or a safety check reads the group with `with sites.everywhere(db):` (reading only, never for a list). A page that changes rows of the whole group goes into `sites.WHOLE_GROUP`; a job that writes
+  owned rows works inside `sites.one_facility(db, f)`; a public page gets its facility in `sites._public`. New shared master menu: `modules.GROUP_MENUS`. Own `fetch` calls send `hmsHeaders()` (it carries the
+  facility). Tests: fixture `two_sites`, `work_at`, `fill_facility`; the acceptance test `test_facilities_nothing_leaks` must stay green. Off unless `HMS_MULTI_FACILITY=yes`.
 - PostgreSQL schema (57d-2): `hms/pg/` (`schema.json` is generated, never edit it). **After any schema change run
   `.venv/Scripts/python scripts/make_pg_schema.py`** (test `test_pg_schema_file_is_up_to_date`); a changed type, NOT NULL, default or data also needs a step
   in `hms/pg` `STEPS`. Not used by the application until 57d-1b.
@@ -155,7 +160,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 559 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 571 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -1357,7 +1362,7 @@ The module list further down is the full target roadmap; this section records wh
 - **National platforms** once agreements exist: Yaqeen, SCFHS, Wasfaty, SeHE, Sehhaty / SEHA, MOH reporting.
 - **Phases 12–13** (LIS / PACS interfaces, HL7 / DICOM) once a vendor is confirmed.
 - **Roadmap modules** below (and [`vision.md`](vision.md) for the full Saudi-aligned enterprise HIS module catalogue with a status line per module – about 86 % built on 23 Dec): still to build – home healthcare / telemedicine, biomedical & assets, patient portal. Ambulance & Fleet has AMB-1 (register and readiness checks) and AMB-2 (transport requests and dispatch board); crew / competence (AMB-3), en-route record and ER handover (AMB-4), charges and vehicle stock (AMB-5), maintenance / compliance (AMB-6) and KPIs (AMB-7) remain.
-Menus granted by hand (only admin has them on upgrade): `number_series`, `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
+Menus granted by hand (only admin has them on upgrade): `facilities`, `number_series`, `privacy_breaches`, `hh_audits`, `accreditation`, `patient_experience`, `cssd_process`, `bb_donors`, `bb_collection`, `bb_processing`, `bb_stock`, `bb_requests`, `lab_donor_tests`, `lab_crossmatch`, `nursing_assign`, `ivf_cycles`, `ivf_embryology`,
 `ivf_packages`, `ivf_donors`, `ivf_consent_forms`, `ivflab`, `dlab_orders`, `dlab_work`, `patient_merge`, `ot_requests`,
 `ot_pac`, `ot_schedule`, `ot_preop`, `ot_case`, `ot_billing`, `ot_reports`, `bi_overview`, `bi_occupancy`, `bi_er`,
 `bi_revenue`, `bi_ivf`, `audit_trail`, `einvoicing`, `incidents`, `infection_control`, `quality_kpis`, `privacy_notice`, `privacy_retention`, `dr_backup`, `jobs`, `hl7` `nicu`, `icu`, `mortuary`, `medical_records`, `rehab`, `oncology`, `finance_recon`, `petty_cash`, `gl_journals`, `gl_reports`, `gl_accounts`, `hr_staff`, `hr_leave`, `hr_budget`, `hr_recruit`, `hr_payroll`, `hr_perf`, `hr_exit`, `lab_qc`, `dietary`, `dialysis`, `ambulance` (and `pharmacy_verify:approve`, `histopathology:authorise`, `microbiology:authorise`, `privacy_consents:export`, `anc:approve`).

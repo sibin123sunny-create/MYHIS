@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Facilities") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Facilities") }}</h1>
+  {% if can('facilities', 'edit') and not why_not %}<a class="btn" href="{{ url_for('sites.edit') }}">{{ tr("New facility") }}</a>{% endif %}</div>
+<p class="muted">{{ tr("The hospitals, centres and stores of the group. Each has its own visits, beds, bills, stock, privileges and settings; patients are shared.") }}</p>
+{% if why_not %}<p class="small muted">{{ msg(why_not) }}</p>{% endif %}
+<section class="card">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>{{ tr("Code") }}</th><th>{{ tr("Name") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Legal entity") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td class="mono">{{ r.code }}</td>
+        <td>{{ (r.name_ar if lang() == 'ar') or r.name }}</td>
+        <td>{{ tr(r.kind) }}</td>
+        <td>{{ r.entity }}</td>
+        <td>{{ tr("Open") if r.active else tr("Closed") }}</td>
+        <td class="right">{% if can('facilities', 'edit') %}<a class="btn small ghost" href="{{ url_for('sites.edit', fid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+<section class="card">
+  <div class="head small-head"><h2>{{ tr("Legal entities") }}</h2>{% if can('facilities', 'edit') %}<a class="btn small" href="{{ url_for('sites.entity') }}">{{ tr("New legal entity") }}</a>{% endif %}</div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Legal name") }}</th><th>{{ tr("VAT number") }}</th><th>{{ tr("CR number") }}</th><th></th></tr></thead>
+    <tbody>{% for e in entities %}<tr><td>{{ (e.name_ar if lang() == 'ar') or e.name }}</td><td class="mono">{{ e.vat_number or '—' }}</td><td class="mono">{{ e.cr_number or '—' }}</td>
+      <td class="right">{% if can('facilities', 'edit') %}<a class="btn small ghost" href="{{ url_for('sites.entity', eid=e.id) }}">{{ tr("Edit") }}</a>{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+</section>
+{% endblock %}
