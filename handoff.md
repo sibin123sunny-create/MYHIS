@@ -4205,3 +4205,6 @@ Don't start these until the user says so.
 - **Open:** single sign-on; ZATCA (invoicing units) and CHI (provider identity) before a second facility is used; mixed setup pages (E5); files of other facilities' results.
 - **Speed with two facilities:** usual times as with one; the slowest 1 % of pages at 50–100 busy users take 3–7 s on this PC (figures: `IMPLEMENTATION_PLAN.md`, *Stage E2*). Measure again on the hosting before a second site.
 - **Next:** E3, when hosting and the first two sites are decided.
+- **Merged into `main` on 26 Dec** (57d-4b … 57d-6, then E2). After combining them the affected and app-wide tests ran again: SQLite 112 passed, 29 skipped; PostgreSQL 75 passed, 66 skipped. The full suites were not repeated:
+  combining changed only this file.
+- **Test server:** `local_server.py start` run from a worktree made a second server and replaced the saved password of the first; it now refuses while port 5433 is in use. The server was made new (made-up data only).

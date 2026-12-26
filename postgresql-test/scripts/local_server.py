@@ -6,6 +6,7 @@ The first start makes it in .pytest_cache/pg. Its random passwords go straight t
 never shown. It doesn't start with Windows."""
 import os
 import secrets
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -49,6 +50,10 @@ def remember(admin, tests):
 def make():
     import psycopg
     from psycopg import sql
+    # Another folder's test server on the port: making a second one would replace its saved passwords.
+    with socket.socket() as s:
+        if s.connect_ex(("127.0.0.1", PORT)) == 0:
+            sys.exit(f"Port {PORT} is in use, probably by the test server of another project folder. Use that one; nothing was changed.")
     HOME.mkdir(parents=True, exist_ok=True)
     admin, tests = secrets.token_hex(24), secrets.token_hex(24)
     secret = HOME / "new.txt"
