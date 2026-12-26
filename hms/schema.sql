@@ -3078,6 +3078,7 @@ CREATE TABLE IF NOT EXISTS number_series (
     separator   TEXT    NOT NULL DEFAULT '',
     digits      INTEGER NOT NULL DEFAULT 6,
     reset_every TEXT    NOT NULL DEFAULT 'Never' CHECK (reset_every IN ('Never', 'Yearly', 'Monthly')),
+    overflow    TEXT    NOT NULL DEFAULT 'Longer' CHECK (overflow IN ('Longer', 'Letter')),  -- after 99999: 100000 or A00001
     next_value  INTEGER,                                   -- NULL: found from the existing numbers at first use
     period      TEXT,                                      -- the year / month next_value belongs to
     updated_at  TEXT

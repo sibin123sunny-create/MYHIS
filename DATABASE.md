@@ -1035,7 +1035,7 @@ encounter type are in `doctor_fees`; `consultation_fee` keeps the first type's f
 #### `number_series`
 
 One row per number series (`numbering.SERIES`, 97): `key` (primary key), `prefix`, `date_part` ('', YY, YYYY, YYMM, YYYYMM), `separator`, `digits`,
-`reset_every` (Never / Yearly / Monthly), `next_value` (empty: found from the existing numbers at first use), `period` (year / month it belongs to),
+`reset_every` (Never / Yearly / Monthly), `overflow` (after the last number: Longer = 100000, Letter = A00001), `next_value` (empty: found from the existing numbers at first use), `period` (year / month it belongs to),
 `updated_at`. Changed only by `numbering.take` and Master → Number Series (audited).
 
 #### `encounter_types`

@@ -4208,3 +4208,13 @@ Don't start these until the user says so.
 - **Merged into `main` on 26 Dec** (57d-4b … 57d-6, then E2). After combining them the affected and app-wide tests ran again: SQLite 112 passed, 29 skipped; PostgreSQL 75 passed, 66 skipped. The full suites were not repeated:
   combining changed only this file.
 - **Test server:** `local_server.py start` run from a worktree made a second server and replaced the saved password of the first; it now refuses while port 5433 is in use. The server was made new (made-up data only).
+
+## 112 · MRN from 00000001, and a letter after the last number – 26 Dec 2026 (Claude Code)
+
+- **Asked (user):** "Set MRNO series as 00000001 (starting). After 99999999 then A00000001".
+- **Built** on branch `feat/mrn-letter-series`: `number_series.overflow` (Longer / Letter; schema, `EXTRA_COLUMNS`, `hms/pg/schema.json`), `numbering.parts` / `text` / `_free`, a choice on
+  the setup page for every series, Arabic. `next_value` stays a plain count: 100000000 is written A00000001; after Z99999999 comes AA00000001.
+- **Set on the user's HIS** (`instance/hms.sqlite`, audited): next MRN 00000001; the five patients keep MRN202600001 … 5. A **new** database still starts at 10000001 and needs the same setting
+  on Master → Number Series.
+- **Tests:** `test_numbers_go_on_with_a_letter`, 572 in all; numbers and app-wide checks: SQLite 96 passed, 4 skipped; PostgreSQL numbers 16 passed, 2 skipped. No full suite.
+- **Know:** Excel drops leading zeros when it opens a CSV export directly.

@@ -12,8 +12,10 @@
     <select name="date_part">{% for k, l in date_parts.items() %}<option value="{{ k }}" {{ 'selected' if form.date_part == k }}>{{ tr(l) }}</option>{% endfor %}</select></label>
   <label>{{ tr("Separator before the count") }}
     <select name="separator">{% for k, l in separators.items() %}<option value="{{ k }}" {{ 'selected' if form.separator == k }}>{{ tr(l) if not k else l }}</option>{% endfor %}</select></label>
-  <label>{{ tr("Digits") }} <input type="number" name="digits" value="{{ form.digits if form.digits is not none }}" min="3" max="10" required>
-    <span class="small muted">{{ tr("When the digits are used up the number gets longer; it never repeats.") }}</span></label>
+  <label>{{ tr("Digits") }} <input type="number" name="digits" value="{{ form.digits if form.digits is not none }}" min="3" max="10" required></label>
+  <label>{{ tr("When the digits are used up") }}
+    <select name="overflow">{% for k, l in overflows.items() %}<option value="{{ k }}" {{ 'selected' if form.overflow == k }}>{{ tr(l) }}</option>{% endfor %}</select>
+    <span class="small muted">{{ tr("The examples show 5 digits. A number never repeats.") }}</span></label>
   <label>{{ tr("Restart at 1") }}
     <select name="reset_every">{% for k, l in resets.items() %}<option value="{{ k }}" {{ 'selected' if form.reset_every == k }}>{{ tr(l) }}</option>{% endfor %}</select></label>
   <label>{{ tr("Next number") }} <input type="number" name="next_value" value="{{ form.next_value or '' }}" min="1" step="1">
