@@ -2583,7 +2583,7 @@ and may have counted fewer files):
 4. **57d-4 Concurrency:** every read-then-write path that relied on the single SQLite writer (stock, number series, beds, cashier,
    audit chain) gets explicit locks and a test with parallel requests. **Rules written 25 Dec, see below; not started.**
 5. **57d-5 Data copy:** a one-off SQLite → PostgreSQL tool with row counts, money totals and the audit-chain check.
-6. **57d-6 Operation:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
+6. **57d-6 Operation** (backup, restore and drill built 25 Dec; live servers open)**:** streaming standby, automatic switch-over, backups, adapted recovery bundles, load test and a recovery drill.
 
 **Done when:** the full suite passes on PostgreSQL, copied data reconciles, and the recovery targets are met in a drill. The
 facility structure (stage E2) is planned separately and starts after this phase.
@@ -3011,6 +3011,75 @@ automatic repeats, and a repeated view would send messages or files twice).
 
 **Done when:** the parallel tests pass and fail without their locks, both suites pass, and the figures of rule 22 are recorded. **Not in 57d-4:** several
 application servers (sign-in limits kept in memory and uploads on disk: 57d-6), copying data (57d-5), facilities (E2).
+
+#### 57d-4b and 57d-4c: built 25 Dec 2026
+
+**Chosen:** *one patient, one save at a time* (`hms/holds.py`, `@saves_for`). Every visit, order, medicine, result, dose and bill belongs to one patient; whoever holds
+the patient can check and change all of them. That replaces the separate bill, order and admission locks of rules 14 and 17. Shared things are held as well: a doctor's
+day (tokens, slots), a company (credit limit), identity document and phone number (duplicate registration), referral, appointment, store + item (stock), number series.
+
+- **40 screens save in parallel** (list: `PARALLEL` in the test `test_parallel_views_are_the_listed_ones`): registration, check-in, booking, vital signs, intake, MAR, intake /
+  output, EMR notes, orders, prescriptions, allergies, dispensing and returns, sample collection, result entry and authorisation, new invoice, payment, discount.
+- **Alone on purpose** (rare, or they touch what many share): admission, transfer, discharge and beds (rule 15), e-invoices (18), closing a cashier shift, bill and line
+  cancellation, goods receipt, stock adjustment and transfer, merging, visit edit / cancel, masters. The gate keeps them apart from everything else, so they need no locks.
+- **Checked by the tests** (`CHECK_LOCK_ORDER`): bill totals, orders, prescriptions and stock moves refuse a marked view that doesn't hold the patient or the item; any write
+  after the first commit of a marked view fails (rule 19; it found one: prescribing with *Save & complete EMR*).
+- Rule 12: unique index on `payments.receipt_no`; none on tokens (the two visits of an IVF couple share one). Rule 13: a batch can't go below zero, and an issue that finds
+  less than it picked saves nothing. Rule 27: not run with every route marked – unmarked routes never run in parallel, so it would prove nothing.
+- Rule 21: lists of one day needed an index on the day (`make_pg_schema.DAYS`) and a faster `day_of`; two more for open work. No trigram index: a name search over 60,000
+  patients takes 0.14 s. PostgreSQL's helper processes and JIT are off for the HIS.
+
+**Measured** (`postgresql-test/scripts/speed.py`; 60,000 patients, 200,000 visits, 300,000 orders, 1.5 million audit rows; users, server and database on one PC with 4 cores):
+
+| Screen alone | Before | After |
+|---|---|---|
+| Visits, vital signs, pharmacy, billing of the day | 7–11 s | 0.1–0.3 s |
+| Revenue report | 15 s | 0.3 s |
+| Doctor's list, all doctors' 550 visits | 11 s | 0.6 s |
+
+| At once, one action every 5 s | Saves/s | Save: median / slowest 1 % | Page: median / slowest 1 % |
+|---|---|---|---|
+| 1 user | 0.1 | 0.03 s / 0.03 s | 0.15 s / 0.15 s |
+| 10 users | 1.2 | 0.02 s / 0.07 s | 0.14 s / 0.30 s |
+| 50 users, 4 processes | 5.2 | 0.03 s / 0.23 s | 0.15 s / 0.29 s |
+| 100 users, 4 processes | 9.9 | 0.03 s / 1.4 s | 0.22 s / 3.4 s |
+| 100 users, 4 processes, one action every 15 s | 4.1 | 0.03 s / 0.29 s | 0.14 s / 0.19 s |
+| 100 users as the first line, every save alone | 9.5 | 0.04 s / 1.5 s | 0.25 s / 3.3 s |
+
+So on one PC the processor is the limit, not the gate: parallel saving changes little at this load (its gain: no refused saves when a save is slow, and no queue on a real
+server with more cores). These figures come from one short run each on a PC that is not a server; repeat them on the chosen hosting (57d-6).
+
+### Phase 57d-5 — Copying the data (built 25 Dec 2026)
+
+1. `flask --app hms pg-copy` copies from a consistent snapshot of the SQLite file, which is only read, into the **empty** database `HMS_COPY_DATABASE_URL`. The snapshot is deleted afterwards.
+2. `pg-copy --check` lists first what PostgreSQL would refuse (text in number columns, zero characters, names that differ only in É / é, references to missing rows, missing
+   tables or columns) by table, column and row id, never with a value.
+3. A database that holds any table is refused.
+4. One transaction: everything or nothing.
+5. **Every value is compared** (row count and a checksum per table that doesn't depend on the order), then totals of bills, payments, stock and ledger.
+6. The audit trail keeps its ids and hashes; the copy's chain must give the same answer as the original's. One new row (`pg_copy`) records the copy.
+7. New rows go on after the highest number ever used, also of deleted rows.
+8. References, unique names, checks and triggers are active and checked at the end.
+9. If someone used the HIS during the copy, the command says the copy is out of date.
+10. The uploads folder and the secret key are not in the database: the new system needs the same ones.
+
+**Found by the check on the development database:** 11 columns (`med_administrations.allergy_note`, `hr_profiles.manager_id` / `probation_end`, eight of `rehab_lines`) were in
+`schema.sql` but not in the upgrade, so older databases never got them: recording a dose, saving an HR file and a rehabilitation referral failed there. Corrected; the start now logs any such gap.
+
+### Phase 57d-6 — Backup and recovery on PostgreSQL (built 25 Dec 2026; the live copy needs the hosting)
+
+1. **A backup from PostgreSQL is a SQLite file** of one moment (`REPEATABLE READ`), made while the HIS is used; every value is read back and compared. Chosen over `pg_dump`: the recovery
+   bundles, off-site copies, the standby's checks (hashes, rows, audit chain continuing the last bundle) and the restore work unchanged, no PostgreSQL program is needed to
+   check one, and it is the way back to SQLite.
+2. Highest numbers, audit chain and triggers are in the file; `pg-copy` puts it into an empty database (tested there and back).
+3. A table this version doesn't know stops the backup: a backup that silently leaves something out is worse than none.
+4. A database for real use needs `HMS_POSTGRES_LIVE=yes`; without it the name must end in `_test`.
+5. Main server and standby may both be in the address: the HIS uses the one that accepts saves, and drops waiting connections to one that no longer does.
+6. **Drill** (`standby_drill.py`, one PC, main server killed while the HIS's connection saves without a pause): saving went on 1.5 s after the decision to switch; 0 of 3,435 (asynchronous)
+   and 0 of 2,813 (synchronous) confirmed saves lost. Asynchronous copying can lose the last moments on a slow line; only the synchronous kind promises none.
+7. **Size:** the made-up hospital year (4.6 million rows, 648 MB) took 198 s, with the test suite running beside it.
+
+**Still open, needs the hosting decision:** the live copy, archived WAL and automatic switch-over on the real servers, a shared uploads folder, load test and recovery drill there.
 
 ## Number series — every document number configurable (built 25 Dec 2026)
 

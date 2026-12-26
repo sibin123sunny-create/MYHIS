@@ -19,6 +19,7 @@ from .db import audit, get_db
 from .drugs import parse_barcode
 from .errors import RuleError, json_endpoint
 from .i18n import message as i18n_message
+from .holds import saves_for
 from .modules import requires
 
 bp = Blueprint("mar", __name__, url_prefix="/nursing/mar")
@@ -407,6 +408,7 @@ def _allergy_meds(db, a, rows):
 
 
 @bp.route("/<int:aid>/scan-check", methods=("POST",))
+@saves_for("admission")
 @requires("nursing_mar", "create")
 @json_endpoint
 def scan_check(aid):
@@ -547,6 +549,7 @@ def _double_check_helpers():
 
 
 @bp.route("/<int:aid>/record", methods=("POST",))
+@saves_for("admission")
 @requires("nursing_mar", "create")
 def record(aid):
     from .allergies import describe, matches

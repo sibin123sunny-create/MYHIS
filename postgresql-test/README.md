@@ -24,7 +24,7 @@ For development and testing only, with made-up data. The HIS itself still runs o
 | Python library | `psycopg` 3.3.11 in `.venv` (not yet in `requirements.txt`) |
 | Installer SHA-256 | `2295D28CB6821E830DFD9593624E15DC178B3CE81A79FDC1E1DAEE5956F536EE` |
 
-**Don't set `HMS_DATABASE_URL` for the real HIS:** until part 57d-6 it accepts only a database whose name ends in `_test`.
+**Don't set `HMS_DATABASE_URL` for the real HIS:** only after the steps in the main `README.md`, *Moving to PostgreSQL*.
 
 ## Everyday commands (PowerShell)
 

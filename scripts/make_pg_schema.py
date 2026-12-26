@@ -15,6 +15,13 @@ TYPES = {"TEXT": "text", "INTEGER": "bigint", "REAL": "double precision"}
 # case-blind lookups by lower(column) (dbapi): SQLite needs no index of its own for them
 MORE_INDEXES = {"ix_patients_mrn_lower": 'CREATE INDEX "ix_patients_mrn_lower" ON "patients" (lower(mrn))',
                 "ix_lab_samples_sample_no_lower": 'CREATE INDEX "ix_lab_samples_sample_no_lower" ON "lab_samples" (lower(sample_no))'}
+# lists of one day or a period (`date(column)`) in the tables that grow every day (57d-4c rule 21)
+DAYS = {"encounters": "encounter_at", "bills": "bill_at", "payments": "paid_at", "diag_results": "authorised_at",
+        "lab_samples": "collected_at", "stock_moves": "at", "service_orders": "ordered_at", "audit_log": "at"}
+MORE_INDEXES |= {f"ix_{t}_day": f'CREATE INDEX "ix_{t}_day" ON "{t}" (day_of({c}))' for t, c in DAYS.items()}
+# short lists of what is open among a year of finished rows
+MORE_INDEXES |= {"ix_service_orders_work": 'CREATE INDEX "ix_service_orders_work" ON "service_orders" (work_status, status)',
+                 "ix_encounters_type": 'CREATE INDEX "ix_encounters_type" ON "encounters" (encounter_type, status)'}
 STARTS = {"PRIMARY", "NOT", "NULL", "UNIQUE", "DEFAULT", "CHECK", "REFERENCES", "COLLATE", "GENERATED"}
 
 

@@ -12,7 +12,7 @@ from datetime import date, datetime, timedelta
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .errors import json_endpoint
-from .db import audit, get_db
+from .db import audit, get_db, parallel_save
 from .diagnostics import started_message, started_services
 from .modules import can, require, requires
 
@@ -30,7 +30,9 @@ def next_encounter_no(db, etype):
 
 
 def next_token(db, doctor_id):
-    """Next queue number for the doctor today (cancelled encounters keep their numbers)."""
+    """Next queue number for the doctor today (cancelled encounters keep their numbers). Not unique in the database: both
+    partners of a couple visit carry one token."""
+    db.lock("place", f"doctor {doctor_id} {date.today().isoformat()}")
     row = db.execute("""SELECT MAX(token_no) FROM encounters WHERE doctor_id = ?
                         AND date(encounter_at) = date('now', 'localtime')""", (doctor_id,)).fetchone()
     return (row[0] or 0) + 1
@@ -249,13 +251,36 @@ def _share_cats():
     return VISIT_CATEGORIES, DEFAULT_CATEGORY
 
 
+def hold_for_visit(db, aid, pid, corporate_id):
+    """Check-in: hold the patient (both partners of a couple), the appointment, the company and the doctor's queue before anything is
+    checked (57d-4 rules 5, 6, 14, 16). The caller reads the appointment again."""
+    doctor_id = request.form.get("doctor_id", type=int)
+    if aid:
+        a = db.execute("SELECT patient_id, doctor_id FROM appointments WHERE id = ?", (aid,)).fetchone()
+        pid, doctor_id = (a["patient_id"], a["doctor_id"]) if a else (None, doctor_id)
+    from .ivf import active_couple
+    couple = active_couple(db, pid)
+    for p in sorted({couple["female_id"], couple["male_id"]} if couple else {pid} if pid else ()):
+        db.lock_row("patients", p)
+    if aid:
+        db.lock_row("appointments", aid)
+    if corporate_id:
+        db.lock_row("corporate_accounts", corporate_id)
+    if doctor_id:
+        db.lock("place", f"doctor {doctor_id} {date.today().isoformat()}")
+
+
 @bp.route("/new", methods=("GET", "POST"))
+@parallel_save
 @requires("encounters", "create")
 def create():
     """New encounter: from an appointment (?appointment_id=, checks it in) or a walk-in (?patient_id=)."""
     db = get_db()
     appt = None
     aid = request.values.get("appointment_id", type=int)
+    if request.method == "POST":
+        hold_for_visit(db, aid, request.values.get("patient_id", type=int),
+                       request.form.get("corporate_id", type=int) if request.form.get("payer_type") == "Corporate" else None)
     if aid:
         from .appointments import get_appt
         appt = get_appt(aid)
@@ -343,9 +368,9 @@ def create_encounter(db, pid, data, appt=None, bill=True):
     isn't valid on the visit day (`identity.require_licence`)."""
     from .identity import require_licence
     require_licence(db, data["doctor_id"], (data.get("encounter_at") or "")[:10] or None)
+    token = data.get("token_no") or next_token(db, data["doctor_id"])  # locks the queue: before the number
     cols = {**data, "patient_id": pid, "appointment_id": appt["id"] if appt else None,
-            "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"],
-            "token_no": data.get("token_no") or next_token(db, data["doctor_id"])}
+            "encounter_no": next_encounter_no(db, data["encounter_type"]), "created_by": g.user["id"], "token_no": token}
     eid = db.execute(f"INSERT INTO encounters ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
                      list(cols.values())).lastrowid
     audit("create", "encounter", eid)

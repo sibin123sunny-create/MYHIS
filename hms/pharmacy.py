@@ -33,6 +33,7 @@ from .db import audit, get_db
 from .drugs import ITEM_SQL
 from .inventory import (PANELS, available, check_item, check_qty, form_lines, issue_fefo, panel_stores, pick_fefo, r2,
                         sale_rate, usable_batches, with_labels)
+from .holds import saves_for
 from .modules import can, require, requires
 
 bp = Blueprint("pharmacy", __name__, url_prefix="/pharmacy")
@@ -110,6 +111,18 @@ def current_store(panel):
         st = opts[0]
         session[f"pharmacy_store_{panel}"] = st["id"]
     return st, opts
+
+
+def chosen_items(panel):
+    """The (store, item) pairs a dispensing form takes from (57d-4 rule 13)."""
+    st, _opts = current_store(panel)
+    return {(st["id"], int(v)) for k in request.form for v in request.form.getlist(k)
+            if (k == "item_id" or k.startswith("item_")) and v.isdigit()} if st else ()
+
+
+def issued_batches(line_id):
+    return get_db().execute("""SELECT s.store_id, s.item_id FROM dispense_batches d JOIN stock_batches s ON s.id = d.batch_id
+                               WHERE d.bill_item_id = ?""", (line_id,)).fetchall()
 
 
 def choose_store(panel):
@@ -216,6 +229,7 @@ def index():
 
 
 @bp.route("/encounter/<int:eid>", methods=("GET", "POST"))
+@saves_for("visit", stock=lambda eid: chosen_items("OP"))
 @requires(MENU, "view")
 def dispense(eid):
     e = get_visit(eid)
@@ -475,11 +489,13 @@ def bill_routes(blueprint, panel):
         return view_page(pharmacy_bill(bid), ep, menu)
 
     @blueprint.route("/bill/<int:bid>/pay", methods=("POST",))
+    @saves_for("bill")
     @requires(menu, "edit")
     def pay(bid):
         return pay_bill(pharmacy_bill(bid), url_for(f"{ep}.view", bid=bid))
 
     @blueprint.route("/bill/<int:bid>/discount", methods=("POST",))
+    @saves_for("bill")
     @requires(menu, "edit")
     def discount(bid):
         return discount_bill(pharmacy_bill(bid), url_for(f"{ep}.view", bid=bid))
@@ -566,6 +582,7 @@ def index():
 
 
 @ip.route("/admission/<int:eid>", methods=("GET", "POST"))
+@saves_for("visit", stock=lambda eid: chosen_items("IP"))
 @requires("pharmacy_ip", "view")
 def dispense(eid):
     """The doctor's medicine orders for an inpatient, issued onto the running IP account."""
@@ -576,6 +593,7 @@ def dispense(eid):
 
 
 @ip.route("/line/<int:line_id>/return", methods=("POST",))
+@saves_for("bill line", stock=issued_batches)
 @requires("pharmacy_ip", "cancel")
 def return_line(line_id):
     """Return a medicine issued onto the IP account (before the final bill): stock back, the order pending again."""
@@ -610,6 +628,7 @@ def return_line(line_id):
 
 
 @ip.route("/patient/<int:pid>", methods=("GET", "POST"))
+@saves_for("patient", stock=lambda pid: chosen_items("IP"))
 @requires("pharmacy_ip", "view")
 def issue(pid):
     r = need_store("IP")

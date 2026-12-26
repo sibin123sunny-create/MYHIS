@@ -14498,5 +14498,6 @@
   "{0} was sent after this message and replaces it. Use that one.": "أُرسلت {0} بعد هذه الرسالة وتحل محلها. استخدم تلك الرسالة.",
   "This message did not reach NPHIES. Nothing was changed: send it again when the connection works.": "لم تصل هذه الرسالة إلى نفيس. لم يتغير أي شيء: أعد إرسالها عند عودة الاتصال.",
   "NPHIES did not accept this message, so the payer has not seen it. Correct the record and send a new message.": "لم تقبل نفيس هذه الرسالة، لذلك لم يطّلع عليها الدافع. صحّح السجل وأرسل رسالة جديدة.",
-  "The payer has not answered yet. Ask again later.": "لم يرد الدافع بعد. استعلم مرة أخرى لاحقًا."
+  "The payer has not answered yet. Ask again later.": "لم يرد الدافع بعد. استعلم مرة أخرى لاحقًا.",
+  "The stock of an item has just changed. Nothing was saved: check the quantities and try again.": "تغيّر مخزون أحد الأصناف للتو. لم يُحفظ أي شيء: راجع الكميات وحاول مرة أخرى."
 }

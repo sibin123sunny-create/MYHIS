@@ -12081,7 +12081,8 @@ def test_job_worker_runs_due_jobs_once_with_lease_and_retry(client, app, tmp_pat
         assert [k for k, ok, _m in jobs.run_due(db, "w1", now) if ok] == ["downtime_export"]
         assert len(os.listdir(tmp_path / "downtime")) == 1
         # a failing job is retried after 15 minutes and keeps its error
-        app.config["BACKUP_FOLDERS"] = [str(tmp_path / "t.sqlite" / "not-a-folder")]
+        (tmp_path / "a-file").write_text("x")
+        app.config["BACKUP_FOLDERS"] = [str(tmp_path / "a-file" / "not-a-folder")]
         later = now + timedelta(minutes=61)
         res = {k: (ok, m) for k, ok, m in jobs.run_due(db, "w1", later)}
         assert res["dr_bundle"][0] is False and "copy failed" in res["dr_bundle"][1] and res["downtime_export"][0]
@@ -24567,13 +24568,17 @@ def test_pg_connection_start_checks(pg_two):
         connection.check_server(db)
 
 
-def test_pg_connection_no_backup_yet(app, monkeypatch, tmp_path):
-    """57d-1b rule 24: never a copy of the old SQLite file that looks like a backup."""
-    from hms.db import copy_database
-    monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost/hms_test")
-    with app.app_context(), pytest.raises(RuntimeError, match="don't support PostgreSQL"):
-        copy_database(str(tmp_path / "copy.sqlite"))
-    assert not (tmp_path / "copy.sqlite").exists()
+def test_pg_backup_never_copies_the_old_sqlite_file(app, monkeypatch, tmp_path):
+    """57d-1b rule 24: with PostgreSQL out of reach there is no backup, not one of the old file that looks like one."""
+    pytest.importorskip("psycopg")
+    from hms import dbapi
+    from hms.db import backup
+    with app.app_context():
+        get_db()
+        monkeypatch.setitem(app.config, "DATABASE_URL", "postgresql://u@localhost:1/hms_test")
+        with pytest.raises(dbapi.Error, match="No connection to the PostgreSQL server"):
+            backup(str(tmp_path / "backups"))
+    assert not os.path.exists(tmp_path / "backups") or os.listdir(tmp_path / "backups") == []
 
 
 # ---------------------------------------------------------------- Master → Number Series (hms/numbering.py)
@@ -25000,9 +25005,8 @@ def test_57d4a_lock_helper(app, monkeypatch):
 
 
 def test_57d4a_only_marked_views_share(client, app, monkeypatch):
-    """Rules 1, 2: the marker decides, before the first statement; no view is marked in this part."""
+    """Rules 1, 2: the marker decides, before the first statement."""
     from hms import db as hms_db
-    assert not [n for n, v in app.view_functions.items() if getattr(v, "parallel_save", False)]
     seen = []
     usual = app.view_functions["patients.create"]
 
@@ -25022,6 +25026,7 @@ def test_pg_57d4a_gate(pg_two, monkeypatch):
     """Rules 1, 25: two shared saves are open at the same moment; an unmarked one waits for them, and they for it."""
     from hms import dbapi
     monkeypatch.setattr(dbapi, "BUSY_SECONDS", 1)
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     one, two, alone = pg_two(), pg_two(), pg_two()
     one.parallel = two.parallel = True
     one.begin_write()
@@ -25041,6 +25046,7 @@ def test_pg_57d4a_deadlock_and_row_locks(pg_two, monkeypatch):
     """Rules 4, 8: a locked row makes the next save wait but not a row that refers to it; two that wait for each other end as Busy."""
     import threading
     from hms import dbapi
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     one, two = pg_two(), pg_two()
     one.parallel = two.parallel = True
     ids = [one.execute("INSERT INTO departments (name) VALUES (?)", (n,)).lastrowid for n in ("Lock A", "Lock B")]
@@ -25099,6 +25105,8 @@ def test_pg_57d4a_audit_chain_under_load(pg_two, app, monkeypatch):
     """Rules 3, 24, 26: 50 saves at once leave an unbroken chain – and without the chain's lock they don't."""
     from hms.pg import connection
     from hms.security import verify
+    from hms import dbapi
+    monkeypatch.setattr(dbapi, "CHECK_LOCK_ORDER", False)  # the gate itself is tested: nothing is held here on purpose
     db = pg_two()
     db.execute("INSERT INTO compliance_settings (id) VALUES (1) ON CONFLICT DO NOTHING")
     db.commit()
@@ -25352,3 +25360,475 @@ def test_nphies_eligibility_without_an_answer_is_not_ineligible(client, app, mon
             g.user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
             assert check_eligibility(db, pid, pol)[1] == "Error"
             db.commit()
+
+
+# ---------------------------------------------------------------- 57d-4b: real screens saving at the same moment (PostgreSQL)
+
+PARALLEL = {
+    "patients.create", "encounters.create", "appointments.create", "appointments.reschedule",
+    "nursing.record", "nursing.call_token", "nursing.add_allergy", "nursing.set_nka", "nursing.save_intake", "nursing.execute_orders",
+    "nursing.arrived", "mar.record", "mar.scan_check", "io.record",
+    "emr.call_token", "emr.save_notes", "emr.complete", "emr.add_medication", "emr.stop_medication", "emr.delete_medication",
+    "orders.place", "orders.cancel", "allergies.add", "allergies.set_nka", "allergies.add_reaction", "allergies.remove_reaction",
+    "allergies.close", "pharmacy.dispense", "pharmacy.pay", "pharmacy.discount", "ippharmacy.dispense", "ippharmacy.issue",
+    "ippharmacy.return_line", "ippharmacy.pay", "ippharmacy.discount",
+    "lab.collection", "lab.entry", "lab.authorise_result", "billing.new", "billing.pay", "billing.discount"}
+
+
+def test_parallel_views_are_the_listed_ones(app):
+    """57d-4 rules 2, 20: marking a view is a decision (its locks, its test here), never a copied decorator."""
+    assert {n for n, v in app.view_functions.items() if getattr(v, "parallel_save", False)} == PARALLEL
+
+
+@pytest.fixture
+def race(app, monkeypatch):
+    """`race("hms.x.y", first, second)`: two users post at once. The first stops when it reaches `hms.x.y` – between its check and its
+    save – until the second is through or has waited a second. Returns both answers. `locks=False`: the same without the locks."""
+    if not os.environ.get("HMS_DATABASE_URL"):
+        pytest.skip("SQLite saves one at a time")
+    import importlib
+    import threading
+    from hms.pg import connection, pool
+    pool.close_all()  # an earlier test may have left connections that give up after one second
+    clients = [app.test_client(), app.test_client()]
+    for c in clients:
+        login(c)
+
+    def run(where, first, second, locks=True):
+        module, name = where.rsplit(".", 1)
+        module = importlib.import_module(module)
+        usual, there, through, answers = getattr(module, name), threading.Event(), threading.Event(), [None, None]
+
+        def stop(*a, **k):
+            if threading.current_thread() is threads[0] and not there.is_set():
+                there.set()
+                through.wait(1)
+            return usual(*a, **k)
+
+        def work(i, what):
+            try:
+                answers[i] = what(clients[i])
+            finally:
+                (there if i == 0 else through).set()
+        with monkeypatch.context() as m:
+            m.setattr(module, name, stop)
+            if not locks:
+                m.setattr(connection.Connection, "_hold", lambda self, place, key: None)
+                m.setattr(connection.Connection, "_hold_row", lambda self, table, rid:
+                          self._run(f"SELECT 1 FROM {table} WHERE id = %s", (rid,)).fetchone() is not None)
+            threads = [threading.Thread(target=work, args=(i, w)) for i, w in enumerate((first, second))]
+            threads[0].start()
+            assert there.wait(20)
+            threads[1].start()
+            for th in threads:
+                th.join(40)
+        assert None not in answers
+        with app.app_context():
+            from hms.security import verify
+            assert verify(get_db())["ok"]  # rule 26
+        return answers
+    run.clients = clients
+    return run
+
+
+def in_db(app, sql, params=(), save=False):
+    with app.app_context():
+        db = get_db()
+        cur = db.execute(sql, params)
+        rows = [tuple(r) for r in cur.fetchall()] if not save else cur.lastrowid
+        if save:
+            db.commit()
+        return rows
+
+
+def poster(path, data, form=None):
+    """A user who opened the form earlier and presses Save when called."""
+    def go(c):
+        return c.post(path, data={"_csrf": token(c, form or path), **data})
+    return go
+
+
+def test_parallel_registration_overlaps_and_finds_the_same_person(app, race):
+    """Rules 6, 25: two registrations are open at once; the same person at two desks becomes one record."""
+    import threading
+    from hms import patients
+    both, seen = threading.Barrier(2), []
+    usual = patients.next_mrn
+
+    def together(db):
+        both.wait(10)  # passes only when both saves are open at the same moment
+        seen.append(1)
+        return usual(db)
+    patients.next_mrn = together
+    try:
+        race("hms.patients.hold_identity", poster("/patients/new", {**BASIC, "last_name": "Alone", "phone": "0500000001"}),
+             poster("/patients/new", {**BASIC, "last_name": "Other", "phone": "0500000002"}))
+    finally:
+        patients.next_mrn = usual
+    assert len(seen) == 2 and len(set(in_db(app, "SELECT mrn FROM patients WHERE last_name IN ('Alone', 'Other')"))) == 2
+    for locks, phone, records in ((True, "0500000003", 1), (False, "0500000004", 2)):
+        same = poster("/patients/new", {**BASIC, "last_name": "Twice", "phone": phone})
+        a, b = race("hms.patients.next_mrn", same, same, locks=locks)
+        assert len(in_db(app, "SELECT id FROM patients WHERE phone = ?", (phone,))) == records
+        if locks:
+            assert a.status_code == 302 and "already exists" in b.get_data(as_text=True)
+
+
+def test_parallel_registering_one_booking(app, race):
+    """A booking without registration, registered at two desks: one of them is told so."""
+    for locks, phone in ((True, "0500000011"), (False, "0500000012")):
+        aid = in_db(app, """INSERT INTO appointments (doctor_id, appt_date, appt_time, guest_name, guest_phone, guest_gender)
+                            VALUES (3, ?, ?, 'Guest One', ?, 'Female')""", (TOMORROW, "09:00" if locks else "09:15", phone), save=True)
+        desk = lambda name, tel: poster(f"/patients/new?appt_id={aid}", {**BASIC, "last_name": name, "phone": tel, "appt_id": aid})
+        race("hms.patients.next_mrn", desk("DeskA", phone), desk("DeskB", phone[:-1] + "9"), locks=locks)
+        made = in_db(app, "SELECT COUNT(*) FROM patients WHERE last_name IN ('DeskA', 'DeskB')")[0][0]
+        assert made == (1 if locks else 3)
+
+
+def test_parallel_check_in(app, race):
+    """Rules 14, 16, 17: tokens, one visit per appointment, the open-visit question and a company's credit limit."""
+    walk = lambda pid, did, **x: poster("/encounters/new", {**ENCOUNTER, "patient_id": pid, "doctor_id": did, **x}, f"/encounters/new?patient_id={pid}")
+    tokens = lambda did: sorted(r[0] for r in in_db(app, "SELECT token_no FROM encounters WHERE doctor_id = ?", (did,)))
+    race("hms.encounters.next_encounter_no", walk(1, 2), walk(2, 2))
+    assert tokens(2) == [1, 2]
+    race("hms.encounters.next_encounter_no", walk(1, 3), walk(2, 3), locks=False)
+    assert tokens(3) == [1, 1]                                                     # without the lock both are number 1
+    _a, b = race("hms.encounters.next_encounter_no", walk(3, 2), walk(3, 2))
+    assert "already has an open encounter" in b.get_data(as_text=True)
+    aid = in_db(app, "INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time) VALUES (4, 1, ?, '12:45')", (date.today().isoformat(),), save=True)
+    arrive = poster("/encounters/new", {**ENCOUNTER, "appointment_id": aid}, f"/encounters/new?appointment_id={aid}")
+    _a, b = race("hms.encounters.next_encounter_no", arrive, arrive)
+    assert b.status_code == 302 and f"/appointments/{aid}" in b.headers["Location"]
+    assert in_db(app, "SELECT COUNT(*) FROM encounters WHERE appointment_id = ?", (aid,)) == [(1,)]
+    for locks, code, visits in ((True, "CR1", 1), (False, "CR2", 2)):
+        in_db(app, "UPDATE encounters SET status = 'Closed'", save=True)
+        cid = in_db(app, "INSERT INTO corporate_accounts (code, name, credit_limit) VALUES (?, 'Limited', 10)", (code,), save=True)
+        race("hms.encounters.next_encounter_no", walk(1, 1, payer_type="Corporate", corporate_id=cid),
+             walk(2, 2, payer_type="Corporate", corporate_id=cid), locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM encounters WHERE corporate_id = ?", (cid,)) == [(visits,)]
+
+
+def test_parallel_bookings(app, race):
+    """Rule 16: one slot, one use of a referral, and an appointment that is moved while the patient is checked in."""
+    book = lambda pid, time, did=3, **x: poster("/appointments/new", {"patient_id": pid, "doctor_id": did, "appt_date": TOMORROW, "appt_time": time, **x})
+    a, b = race("hms.frontdesk.pending_leave_warning", book(1, "10:00"), book(2, "10:00"))
+    assert a.status_code == 302 and "no longer available" in b.get_data(as_text=True)
+    for locks, no, booked in ((True, "R-1", 1), (False, "R-2", 2)):
+        rid = in_db(app, """INSERT INTO appointment_referrals (referral_no, patient_id, source, reason, valid_until)
+                            VALUES (?, 1, 'External', 'Heart', '2099-01-01')""", (no,), save=True)
+        t1, t2 = ("11:00", "11:15") if locks else ("12:00", "12:15")
+        race("hms.frontdesk.pending_leave_warning", book(1, t1, referral_id=rid), book(1, t2, referral_id=rid), locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM appointments WHERE referral_id = ?", (rid,)) == [(booked,)]
+    for locks, time, status in ((True, "12:30", "Scheduled"), (False, "12:15", "Scheduled")):
+        aid = in_db(app, "INSERT INTO appointments (patient_id, doctor_id, appt_date, appt_time) VALUES (4, 1, ?, ?)",
+                    (date.today().isoformat(), time), save=True)
+        move = poster(f"/appointments/{aid}/reschedule", {"doctor_id": 3, "appt_date": TOMORROW, "appt_time": "14:00" if locks else "14:15"})
+        in_db(app, "UPDATE encounters SET status = 'Closed'", save=True)
+        race("hms.frontdesk.pending_leave_warning", move, poster("/encounters/new", {**ENCOUNTER, "appointment_id": aid}, f"/encounters/new?appointment_id={aid}"),
+             locks=locks)
+        (appt, doctor), visits = in_db(app, "SELECT status, doctor_id FROM appointments WHERE id = ?", (aid,))[0], \
+            in_db(app, "SELECT doctor_id FROM encounters WHERE appointment_id = ?", (aid,))
+        assert (appt == "Checked-in") == bool(visits) and all(v[0] == doctor for v in visits) if locks else (appt, bool(visits)) == ("Scheduled", True)
+
+
+def test_parallel_payments(client, app, race):
+    """Rule 15: the full balance taken at two desks at once is taken once."""
+    login(client)
+    for appt, locks, taken in ((1, True, 1), (2, False, 2)):
+        bill = bill_of(app, enc_id(check_in(client, appt)))
+        pay = poster(f"/billing/{bill['id']}/pay", {"amount": str(bill["net"]), "mode": "Cash"}, f"/billing/{bill['id']}")
+        race("hms.cashier.collect_problem", pay, pay, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM payments WHERE bill_id = ?", (bill["id"],)) == [(taken,)]
+
+
+def test_parallel_orders_and_samples(client, app, race):
+    """Rule 17: a service is ordered once per visit and a test's sample is collected once."""
+    login(client)
+    for appt, locks, times in ((1, True, 1), (2, False, 2)):
+        eid = enc_id(check_in(client, appt))
+        pid = in_db(app, "SELECT patient_id FROM encounters WHERE id = ?", (eid,))[0][0]
+        sid = in_db(app, "SELECT id FROM services WHERE code = 'L001'")[0][0]
+        order = poster(f"/emr/orders/encounter/{eid}", {"svc_id": [sid], "svc_qty": ["1"], "svc_priority": ["Routine"], "svc_note": [""]},
+                       f"/emr/patient/{pid}?eid={eid}&tab=orders")
+        race("hms.orders.next_order_no", order, order, locks=locks)
+        oids = [r[0] for r in in_db(app, "SELECT id FROM service_orders WHERE encounter_id = ? ORDER BY id", (eid,))]
+        assert len(oids) == times
+        client.post("/billing/new", data={"_csrf": token(client, f"/billing/new?pid={pid}"), "pid": pid, "order_id": oids[:1]})
+        collect = poster("/lab/collection", {"order_id": oids[:1]})
+        race("hms.lab.collect_orders", collect, collect, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM lab_samples WHERE encounter_id = ?", (eid,)) == [(times,)]
+
+
+def test_parallel_vital_signs_keep_one_open_alert(client, app, race):
+    """Two sets that both call the doctor, saved together: the later one supersedes the earlier one."""
+    login(client)
+    in_db(app, "UPDATE patients SET date_of_birth = '1980-05-01'", save=True)
+    for appt, locks, waiting in ((1, True, 1), (2, False, 2)):
+        eid = enc_id(check_in(client, appt))
+        ill = lambda c: ews_post_set(c, eid, **{**EWS_NORMAL, "resp_rate": "26", "spo2": "91", "oxygen": "Oxygen", "pulse": "115"})
+        race("hms.ews.audit", ill, ill, locks=locks)
+        assert in_db(app, "SELECT COUNT(*) FROM ews_alerts WHERE encounter_id = ? AND status = 'Open'", (eid,)) == [(waiting,)]
+
+
+def test_parallel_dose_is_recorded_once(client, app, race):
+    login(client)
+    pid, ipe, a = admit_for_test(client, app)
+    y = date.today() - timedelta(days=1)
+    mid = in_db(app, """INSERT INTO medications (patient_id, encounter_id, drug, dose, route, frequency, created_at)
+                        VALUES (?, ?, 'Test tablet', '1 tab', 'Oral', 'TDS (three times daily)', ?)""",
+                (pid, ipe, f"{date.today() - timedelta(days=2)} 07:00:00"), save=True)
+    give = poster(f"/nursing/mar/{a['id']}/record", {"medication_id": mid, "scheduled_at": f"{y} 08:00:00", "status": "Given", "given_time": "08:10"},
+                  f"/nursing/mar/{a['id']}")
+    _a, b = race("hms.mar.dispensed_items_map", give, give)
+    assert b.status_code == 302 and in_db(app, "SELECT COUNT(*) FROM med_administrations WHERE medication_id = ?", (mid,)) == [(1,)]
+
+
+def test_parallel_dispensing_never_oversells(client, app, race):
+    """Rule 13: two patients want the last tablets. The lock tells the second one; without it the batch itself refuses."""
+    login(client)
+    st, _tx, dolo = inv_ids(app)
+    store = st["Inpatient Pharmacy Store"]
+    client.get("/pharmacy/ip/")
+    for n, locks in ((1, True), (2, False)):
+        in_db(app, "UPDATE stock_batches SET qty = 0 WHERE item_id = ?", (dolo,), save=True)
+        batch = in_db(app, "INSERT INTO stock_batches (store_id, item_id, batch_no, expiry_date, qty, cost_rate, sale_price) "
+                           "VALUES (?, ?, ?, '2035-01-31', 10, 0.5, 2)", (store, dolo, f"P{n}"), save=True)
+        take = lambda pid: poster(f"/pharmacy/ip/patient/{pid}", {"item_id": [dolo], "qty": ["8"]})
+        _a, b = race("hms.inventory.stock_out", take(1), take(2), locks=locks)
+        assert in_db(app, "SELECT qty FROM stock_batches WHERE id = ?", (batch,)) == [(2,)]
+        assert in_db(app, "SELECT SUM(qty) FROM dispense_batches WHERE batch_id = ?", (batch,)) == [(8,)]
+        if locks:
+            assert "only 2 in" in b.get_data(as_text=True)
+
+
+def test_parallel_patients_do_not_wait_for_each_other(client, app, race):
+    """Rule 25: a payment for one patient is finished while another patient's is still open."""
+    import threading
+    login(client)
+    bills = [bill_of(app, enc_id(check_in(client, n))) for n in (1, 2)]
+    from hms import cashier
+    both, usual = threading.Barrier(2), cashier.collect_problem
+
+    def together(db):
+        both.wait(10)  # breaks unless both saves are open at once
+        return usual(db)
+    cashier.collect_problem = together
+    try:
+        race("hms.holds.hold_stock", *[poster(f"/billing/{b['id']}/pay", {"amount": str(b["net"]), "mode": "Cash"}, f"/billing/{b['id']}") for b in bills])
+    finally:
+        cashier.collect_problem = usual
+    assert in_db(app, "SELECT COUNT(*) FROM payments WHERE bill_id IN (?, ?)", (bills[0]["id"], bills[1]["id"])) == [(2,)]
+
+
+def test_parallel_checks_catch_a_forgotten_lock(app):
+    """Rules 13, 14, 19: a marked view that changes a bill, an order, a medicine or stock it doesn't hold fails in the tests."""
+    from hms import inventory
+    from hms.billing import recalc
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("INSERT INTO bills (bill_no, patient_id) VALUES ('T1', 1)").lastrowid
+        db.commit()
+        db.parallel = True
+        try:
+            for change in (lambda: recalc(db, bid), lambda: inventory.log_move(db, 1, 1, 1, 1, "Dispense")):
+                with pytest.raises(RuntimeError, match="without holding it"):
+                    change()
+            db.lock_row("patients", 1)
+            recalc(db, bid)
+            db.commit()
+            with pytest.raises(RuntimeError, match="without holding it"):  # the commit let go of the patient
+                recalc(db, bid)
+        finally:
+            db.rollback()
+            db.parallel = False
+
+
+def test_receipt_number_is_unique(app):
+    """Rule 12: the database is the last guard."""
+    from hms import dbapi
+    with app.app_context():
+        db = get_db()
+        bid = db.execute("INSERT INTO bills (bill_no, patient_id) VALUES ('T1', 1)").lastrowid
+        new = "INSERT INTO payments (bill_id, amount, mode, receipt_no) VALUES (?, 1, 'Cash', 'RCT-X')"
+        db.execute(new, (bid,))
+        with pytest.raises(dbapi.IntegrityError):
+            with db.savepoint():
+                db.execute(new, (bid,))
+
+
+def test_57d4c_day_lists_use_their_index(app):
+    """Rule 21: without these indexes a list of one day read a whole year of visits (7-10 seconds)."""
+    if not os.environ.get("HMS_DATABASE_URL"):
+        pytest.skip("indexes of the PostgreSQL schema")
+    from scripts.make_pg_schema import DAYS
+    with app.app_context():
+        db = get_db()
+        db.raw.execute("SET enable_seqscan = off")
+        try:
+            for table, column in DAYS.items():
+                plan = " ".join(r[0] for r in db.raw.execute("EXPLAIN " + dbapi_text(f"SELECT id FROM {table} WHERE date({column}) = '2026-12-25'")))
+                assert f"ix_{table}_day" in plan, plan
+        finally:
+            db.raw.execute("RESET enable_seqscan")
+
+
+def dbapi_text(sql):
+    from hms import dbapi
+    return dbapi.to_postgres(sql)
+
+
+# ---------------------------------------------------------------- 57d-5: copying the data to PostgreSQL
+
+@pytest.fixture
+def empty_pg(pg_server):
+    """The address of an empty schema on the test server, as the new database."""
+    import psycopg
+    import pg_check
+    name = f"copy_{os.urandom(4).hex()}"
+    with psycopg.connect(pg_check.url(), autocommit=True) as db:
+        db.execute(f"CREATE SCHEMA {name}")
+        yield f"{pg_check.url()}?options=-csearch_path%3D{name},public"
+        db.execute(f"DROP SCHEMA {name} CASCADE")
+
+
+def copy_to(app, url, **kw):
+    from hms.pg import data
+    from hms.security import chain_key
+    with app.app_context():
+        return data.run(app.config["DATABASE"], url, chain_key(), **kw)
+
+
+def test_pg_copy_is_equal_and_usable(client, app, empty_pg):
+    """57d-5 rules 1, 4-8: every value, the numbers that follow, the audit chain, the triggers and the references."""
+    import psycopg
+    from hms.pg import connection
+    from hms.security import chain_key, verify
+    login(client)
+    pid, _ipe, _a = admit_for_test(client, app)
+    in_db(app, "UPDATE patients SET full_name_ar = 'أحمد', notes = 'a\tb\\c\nd' WHERE id = ?", (pid,), save=True)
+    gone = in_db(app, "INSERT INTO departments (name) VALUES ('Short-lived')", save=True)
+    in_db(app, "DELETE FROM departments WHERE id = ?", (gone,), save=True)
+    found, report = copy_to(app, empty_pg)
+    assert found == [] and report["audit"]["ok"] and not report["used_meanwhile"]
+    assert report["tables"]["patients"]["rows"] == in_db(app, "SELECT COUNT(*) FROM patients")[0][0]
+    assert report["totals"]["Bills (net)"] == in_db(app, "SELECT SUM(net) FROM bills")[0][0]
+    db = connection.connect(empty_pg)
+    try:
+        assert tuple(db.execute("SELECT full_name_ar, notes FROM patients WHERE id = ?", (pid,)).fetchone()) == ("أحمد", "a\tb\\c\nd")
+        assert db.execute("INSERT INTO departments (name) VALUES ('Next')").lastrowid > in_db(app, "SELECT MAX(id) FROM departments")[0][0]
+        with app.app_context():
+            again = verify(db, chain_key())
+        assert again["ok"] and again["rows"] == report["audit"]["rows"] + 1                # and the row that records the copy
+        db.commit()
+        for sql in ("UPDATE audit_log SET action = 'x' WHERE id = 1", "INSERT INTO bills (bill_no, patient_id) VALUES ('Z', 999999)"):
+            with pytest.raises(Exception, match="cannot be changed|23503"):
+                db.execute(sql)
+            db.rollback()
+    finally:
+        db.close()
+    with pytest.raises(RuntimeError, match="not empty"):                                     # rule 3: never into a database in use
+        copy_to(app, empty_pg)
+
+
+def test_pg_copy_finds_what_differs(client, app, empty_pg, monkeypatch):
+    """Rule 5: a value changed on the way is noticed and nothing is kept."""
+    import psycopg
+    from hms.pg import data
+    usual, seen = data._clean, []
+
+    def wrong(kinds, row):
+        if "Arun Kumar" in row:
+            seen.append(1)
+            if len(seen) == 2:  # read back from PostgreSQL
+                row = tuple("Arun Kumer" if v == "Arun Kumar" else v for v in row)
+        return usual(kinds, row)
+    monkeypatch.setattr(data, "_clean", wrong)
+    with pytest.raises(RuntimeError, match="patients: the copy differs"):
+        copy_to(app, empty_pg)
+    with psycopg.connect(empty_pg) as db:
+        assert db.execute("SELECT count(*) FROM pg_tables WHERE schemaname = current_schema()").fetchone()[0] == 0
+
+
+def test_pg_copy_check_names_places_not_patients(app):
+    """Rule 2: what PostgreSQL would refuse is listed first, without a patient's data."""
+    assert copy_to(app, "", only_check=True) == ([], None)
+    from hms import dbapi
+    db = dbapi.open_file(app.config["DATABASE"])
+    db.execute("PRAGMA ignore_check_constraints = ON")
+    db.execute("UPDATE patients SET notes = 'Secret' || char(0) WHERE id = 1")
+    db.execute("UPDATE bills SET net = 'much'")
+    db.execute("INSERT INTO bills (bill_no, patient_id, net) VALUES ('W1', 987654, 'much')")
+    db.execute("INSERT INTO drug_generics (name) VALUES ('Médicine'), ('MÉDICINE')")
+    db.commit()
+    db.close()
+    found, report = copy_to(app, "", only_check=True)
+    text = "\n".join(found)
+    assert report is None and "Secret" not in text and "dicine" not in text and "much" not in text
+    assert "patients.notes: not a valid text (id 1)" in text and "bills.net: not a valid number" in text
+    assert "drug_generics.name: the same name twice" in text and "refers to a row of patients that doesn't exist" in text
+
+
+def test_pg_copy_command(app, monkeypatch):
+    run = app.test_cli_runner().invoke
+    monkeypatch.delenv("HMS_COPY_DATABASE_URL", raising=False)
+    assert "Set HMS_COPY_DATABASE_URL" in run(args=["pg-copy"]).output
+    assert "Nothing in the data stands in the way" in run(args=["pg-copy", "--check"]).output
+
+
+def test_upgrade_adds_columns_older_databases_missed(app, caplog):
+    """25 Dec: recording a dose, an HR file and a rehabilitation line failed on databases made before 21 December."""
+    from hms.db import migrate, missing_columns
+    with app.app_context():
+        db = get_db()
+        assert missing_columns(db) == []
+        db.execute("PRAGMA foreign_keys = OFF")
+        db.execute("ALTER TABLE hr_profiles DROP COLUMN manager_id")
+        db.execute("ALTER TABLE hr_profiles DROP COLUMN probation_end")
+        db.execute("ALTER TABLE med_administrations DROP COLUMN allergy_note")
+        db.execute("DROP TABLE rehab_lines")
+        db.execute("""CREATE TABLE rehab_lines (id INTEGER PRIMARY KEY AUTOINCREMENT, referral_id INTEGER NOT NULL REFERENCES rehab_referrals(id),
+                      service_id INTEGER NOT NULL REFERENCES services(id), units INTEGER NOT NULL, sessions INTEGER NOT NULL,
+                      order_id INTEGER NOT NULL REFERENCES service_orders(id))""")
+        db.commit()
+        assert "med_administrations.allergy_note" in missing_columns(db)
+        migrate()
+        assert missing_columns(db) == []
+        assert {r["name"]: r["notnull"] for r in db.execute("PRAGMA table_info(rehab_lines)")}["order_id"] == 0
+        db.execute("ALTER TABLE cssd_bins DROP COLUMN active")                     # one nobody added to the upgrade
+        db.commit()
+        migrate()
+        assert "cssd_bins.active" in caplog.text
+
+
+def test_pg_export_gives_the_same_file_back(client, app, empty_pg, tmp_path):
+    """57d-6 rules 1, 2: SQLite → PostgreSQL → backup file → PostgreSQL: nothing is lost, and the file has everything of its own."""
+    from hms import dbapi
+    from hms.pg import data
+    login(client)
+    admit_for_test(client, app)
+    gone = in_db(app, "INSERT INTO departments (name) VALUES ('Short-lived')", save=True)
+    in_db(app, "DELETE FROM departments WHERE id = ?", (gone,), save=True)
+    _found, first = copy_to(app, empty_pg)
+    file = tmp_path / "back.sqlite"
+    with app.app_context():
+        counts = data.export(empty_pg, str(file))
+    assert counts == {t: x["rows"] + (t == "audit_log") for t, x in first["tables"].items()}
+    db = dbapi.open_file(file)
+    try:
+        assert len(dbapi.triggers(db)) == 4
+        assert db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'departments'").fetchone()[0] == gone
+        assert db.execute("SELECT full_name FROM patients ORDER BY id").fetchall() == in_db(app, "SELECT full_name FROM patients ORDER BY id")
+        with app.app_context():
+            assert data.problems(db, data.load()) == []
+    finally:
+        db.close()
+
+
+def test_pg_live_database_needs_a_conscious_step(monkeypatch):
+    pytest.importorskip("psycopg")
+    from hms.pg.connection import settings
+    monkeypatch.setenv("HMS_POSTGRES_LIVE", "yes")
+    assert settings("postgresql://u@localhost/hms")["dbname"] == "hms"
+    both = settings("postgresql://u@main.example,standby.example/hms")
+    assert both["target_session_attrs"] == "read-write" and both["sslmode"] == "verify-full"
+    assert "target_session_attrs" not in settings("postgresql://u@localhost/hms")

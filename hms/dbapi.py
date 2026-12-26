@@ -66,6 +66,7 @@ LOCK_ORDER = ("patient", "visit", "document", "place", "stock", "series", "einvo
 ROW_LOCKS = {"patients": "patient", "encounters": "visit", "admissions": "visit", "ip_beds": "place", "ip_rooms": "place",
              "number_series": "series"}  # any other table: a document (bill, claim, order, shift …)
 CHECK_LOCK_ORDER = False  # the tests switch it on
+_SERIES_PAIRS = set()     # tests: which number series was taken before which other one
 
 
 class Savepoints:
@@ -95,12 +96,29 @@ class Savepoints:
         self._in_order(ROW_LOCKS.get(table, "document"), (table, rid))
         return self._hold_row(_name(table), rid)
 
+    def must_hold(self, kind, key):
+        """Where shared things are changed: in the tests, a marked view that forgot to hold them fails here (57d-4b)."""
+        table, key = key if isinstance(key, tuple) else ("", key)
+        if CHECK_LOCK_ORDER and self.parallel and (LOCK_ORDER.index(kind), (table, isinstance(key, str), key)) not in self._held:
+            raise RuntimeError(f"{kind} {table} {key} is changed by a view that saves in parallel without holding it")
+
+    def series_taken(self, key):
+        """`numbering.take` holds the series' row by its UPDATE; this only tells the order check. Nothing else is locked after a number."""
+        self._in_order("series", key)
+
     def _in_order(self, kind, key):
         table, key = key if isinstance(key, tuple) else ("", key)
         mine = (LOCK_ORDER.index(kind), (table, isinstance(key, str), key))
         if mine in self._held:
             return
-        if CHECK_LOCK_ORDER and self.parallel and self._held and mine < max(self._held):
+        if CHECK_LOCK_ORDER and self.parallel and kind == "series":  # no fixed order among them, but always the same one
+            for place, (_table, _text, earlier) in self._held:
+                if place == mine[0]:
+                    if (key, earlier) in _SERIES_PAIRS:
+                        raise RuntimeError(f"number series {earlier} and {key} are taken in both orders")
+                    _SERIES_PAIRS.add((earlier, key))
+        if CHECK_LOCK_ORDER and self.parallel and self._held and (
+                mine[0] < max(self._held)[0] if kind == "series" else mine < max(self._held)):
             raise RuntimeError(f"lock {kind} {key} taken after {LOCK_ORDER[max(self._held)[0]]}: see LOCK_ORDER")
         self._held += (mine,)
 
@@ -183,27 +201,31 @@ def _name(table):
     return table
 
 
+def _on_postgres(db):
+    return getattr(db, "engine", "sqlite") == "postgresql"  # `open_file` answers plain SQLite connections
+
+
 def table_names(db):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0] for r in db.execute("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")}
     return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
 
 
 def index_names(db):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0] for r in db.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
     return {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
 
 
 def table_exists(db, table):
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return db.execute("SELECT 1 FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?", (_name(table),)).fetchone() is not None
     return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (_name(table),)).fetchone() is not None
 
 
 def columns(db, table):
     """{column: declared type} in table order; empty when the table doesn't exist."""
-    if db.engine == "postgresql":
+    if _on_postgres(db):
         return {r[0]: r[1] for r in db.execute("""SELECT column_name, data_type FROM information_schema.columns
                                                   WHERE table_schema = current_schema() AND table_name = ? ORDER BY ordinal_position""",
                                                (_name(table),))}
@@ -214,6 +236,26 @@ def integrity_problem(db):
     """None, or what the engine's own check found."""
     found = db.execute("PRAGMA integrity_check").fetchone()[0]
     return None if found == "ok" else found
+
+
+def triggers(db):
+    """[(name, definition)] of a SQLite file."""
+    return [tuple(r) for r in db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'trigger'")]
+
+
+def check_references(db, on):
+    """Outside a transaction; SQLite only."""
+    db.execute(f"PRAGMA foreign_keys = {'ON' if on else 'OFF'}")
+
+
+def one_file(db):
+    """A SQLite file without companions (-wal, -shm): it can be copied and moved."""
+    db.execute("PRAGMA journal_mode = DELETE")
+
+
+def broken_references(db):
+    """[(table, row, the table it refers to)] of a SQLite file: rows that point to nothing."""
+    return [(r[0], r[1], r[2]) for r in db.execute("PRAGMA foreign_key_check")]
 
 
 # ---------------------------------------------------------------- SQLite SQL → PostgreSQL SQL

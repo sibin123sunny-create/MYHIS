@@ -25,7 +25,10 @@ def take(url):
             db._give_back = lambda raw: _give_back(url, raw)
             return db
         try:  # one question: is it alive? The clock is set again, for a change to or from summer time
-            raw.execute("SELECT set_config('hms.time_zone', %s, false)", (connection.zone(),))
+            # after a switch-over an old connection may lead to a server that no longer accepts saves (57d-6)
+            if raw.execute("SELECT set_config('hms.time_zone', %s, false), pg_is_in_recovery()", (connection.zone(),)).fetchone()[1]:
+                raw.close()
+                continue
         except psycopg.Error:  # the server restarted or the line was cut
             raw.close()
             continue

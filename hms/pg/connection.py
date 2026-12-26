@@ -4,6 +4,7 @@ It behaves like the SQLite connection of `dbapi.py`: the same calls, rows, value
 the application doesn't know which engine it runs on. Only this file imports psycopg, and only when the engine is PostgreSQL.
 """
 import datetime as dt
+import os
 from contextlib import contextmanager
 from functools import lru_cache
 
@@ -15,6 +16,7 @@ from psycopg.pq import Format, TransactionStatus
 
 from .. import dbapi
 
+UNSHARED = {"user_sessions", "login_attempts"}  # one row per sign-in: written before a view starts
 WRITER_LOCK = 5701     # advisory lock, the gate: alone by default, as SQLite; views marked `parallel_save` share it (57d-4)
 CHAIN_LOCK = 5702      # held only while the audit rows are written, at the very end of a save
 CLOCK_SECONDS = 10     # the server's clock may differ this much from this computer's
@@ -248,6 +250,8 @@ class Connection(dbapi.Savepoints):
 
     def execute(self, sql, params=()):
         text, writes, table = _plan(sql)
+        if writes and dbapi.CHECK_LOCK_ORDER and self.parallel and not self._held and table not in UNSHARED and "SAVEPOINT" not in text:
+            raise RuntimeError(f"a view that saves in parallel holds nothing (any more, after a commit): {text[:80]}")
         if writes and not self.in_transaction:
             self.begin_write()
         if table and table in self._tables_with_id():
@@ -306,19 +310,22 @@ class Connection(dbapi.Savepoints):
 
 def settings(url):
     """The connection's parameters. Away from this computer only an encrypted connection to a server with a valid certificate
-    (rule 23), whatever the address says. Until backups work (57d-6) only a test database."""
+    (rule 23), whatever the address says. A database for real use needs a conscious step (57d-6): HMS_POSTGRES_LIVE=yes, set after the
+    copy, a backup and a restore were tried (README, *Moving to PostgreSQL*)."""
     try:
         info = conninfo_to_dict(url)
     except psycopg.Error:
         raise RuntimeError("HMS_DATABASE_URL is not a valid PostgreSQL address.") from None
-    if not str(info.get("dbname") or "").endswith("_test"):
-        raise RuntimeError("PostgreSQL can be used for tests only until backup and recovery support it (phase 57d-6): the name of "
-                           "the database must end in _test. Remove HMS_DATABASE_URL to use SQLite.")
+    if not str(info.get("dbname") or "").endswith("_test") and os.environ.get("HMS_POSTGRES_LIVE") != "yes":
+        raise RuntimeError("Without HMS_POSTGRES_LIVE=yes the name of the PostgreSQL database must end in _test. Set it only after the steps "
+                           "in README, Moving to PostgreSQL. Remove HMS_DATABASE_URL to use SQLite.")
     hosts = str(info.get("host") or "").split(",") + str(info.get("hostaddr") or "").split(",")
     if not set(hosts) <= LOCAL:
         info["sslmode"] = "verify-full"
         info.setdefault("sslrootcert", "system")
     info.setdefault("connect_timeout", 10)
+    if len(hosts) > 2:  # main server and standby in one address: always the one that accepts saves (57d-6)
+        info.setdefault("target_session_attrs", "read-write")
     return info
 
 
@@ -336,7 +343,8 @@ def connect(url):
     """A new connection that is closed after use; the application takes its connections from `pool.py`."""
     info = settings(url)
     options = (f"{info.pop('options', None) or ''} -c hms.time_zone={zone()} -c lock_timeout={dbapi.BUSY_SECONDS}s "
-               "-c default_transaction_isolation=read\\ committed -c client_min_messages=warning")
+               "-c default_transaction_isolation=read\\ committed -c client_min_messages=warning "
+               "-c jit=off -c max_parallel_workers_per_gather=0")  # many short questions at once: helpers cost more than they save (57d-4c)
     try:
         raw = psycopg.connect(**info, options=options.strip(), autocommit=True, row_factory=_rows,
                               prepare_threshold=None)  # statements are not prepared on the server (57d-4 rule 9)

@@ -16,7 +16,7 @@ from hms import dbapi
 from hms.pg import connection, pool
 
 ADMIN = "hms_local_admin"
-SQLITE_ONLY = re.compile(r"init-db|holds_for_a_moment|sqlite3\.connect|DROP TABLE|DROP INDEX|ALTER TABLE|PRAGMA|sqlite_master|backup-db|backup_db|dr_bundle|dr-bundle|DR_STORE|S3Stub")
+SQLITE_ONLY = re.compile(r"init-db|holds_for_a_moment|sqlite3\.connect|DROP TABLE|DROP INDEX|ALTER TABLE|PRAGMA|sqlite_master")
 
 wrote = set()
 state = {}

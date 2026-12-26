@@ -23,6 +23,7 @@ from .auth import safe_path
 from .db import audit, get_db
 from .uploads import check as upload_check
 from .diagnostics import emr_results
+from .holds import saves_for
 from .modules import can, requires
 from .assessments import latest_assessments, patient_assessments
 from .clinical_master import (CERTAINTY, DURATION_UNITS, DX_TYPES, complaint_options, encounter_complaints,
@@ -155,6 +156,7 @@ def back_to_list():
 
 
 @bp.route("/encounter/<int:eid>/call", methods=("POST",))
+@saves_for("visit")
 @requires("emr_patients", "consult")
 def call_token(eid):
     from .encounters import call_token as record_call, get_encounter
@@ -364,6 +366,7 @@ def chart_redirect(pid, eid, tab):
 
 
 @bp.route("/encounter/<int:eid>/notes", methods=("POST",))
+@saves_for("visit")
 @requires("emr_patients", "consult")
 def save_notes(eid):
     from .encounters import close, get_encounter
@@ -439,6 +442,7 @@ def complete_emr(db, e):
 
 
 @bp.route("/encounter/<int:eid>/complete", methods=("POST",))
+@saves_for("visit")
 @requires("emr_patients", "consult")
 def complete(eid):
     """Last step of the EMR entry (after the optional medicines)."""
@@ -524,6 +528,7 @@ def check_prescription(db, pid, f):
 def insert_medication(db, pid, e, data, order_set_id=None):
     """Save a checked prescription (`check_prescription` data) on the visit e (None: home medication). A visit's
     prescription goes to the pharmacy (Pending). Returns the medication id; the caller audits and commits."""
+    db.must_hold("patient", ("patients", pid))
     cols = {**data, "patient_id": pid, "encounter_id": e["id"] if e else None, "created_by": g.user["id"],
             "dispense_status": "Pending" if e else None, "order_set_id": order_set_id}
     mid = db.execute(f"INSERT INTO medications ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
@@ -534,6 +539,7 @@ def insert_medication(db, pid, e, data, order_set_id=None):
 
 
 @bp.route("/patient/<int:pid>/medications", methods=("POST",))
+@saves_for("patient")
 @requires("emr_patients", "consult")
 def add_medication(pid):
     chart_patient(pid)
@@ -555,13 +561,14 @@ def add_medication(pid):
         if rx_alerts:
             ix.record_overrides(db, pid, rx_alerts, data["drug"], f["interaction_reason"].strip()[:300], mid)
         audit("create", "medication", mid)
+        done = f.get("complete") and e is not None  # "Save & complete EMR" with a medicine still in the form
+        if done:
+            complete_emr(db, e)
         db.commit()
         overridden = [w for w, hit in (("allergy", found), ("interaction / duplicate", rx_alerts)) if hit]
         flash(f"{data['drug']} added to active medications" +
               (f" ({' and '.join(overridden)} alert overridden)." if overridden else "."), "success")
-        if f.get("complete") and e is not None:  # "Save & complete EMR" with a medicine still in the form
-            complete_emr(db, e)
-            db.commit()
+        if done:
             flash("Today's round completed." if e["encounter_type"] == "IP" else "EMR note completed.", "success")
             return chart_redirect(pid, eid, "overview")
     return chart_redirect(pid, eid, "medications")
@@ -576,6 +583,7 @@ def get_med(mid):
 
 
 @bp.route("/medication/<int:mid>/stop", methods=("POST",))
+@saves_for("medicine")
 @requires("emr_patients", "consult")
 def stop_medication(mid):
     m = get_med(mid)
@@ -591,6 +599,7 @@ def stop_medication(mid):
 
 
 @bp.route("/medication/<int:mid>/delete", methods=("POST",))
+@saves_for("medicine")
 @requires("emr_patients", "consult")
 def delete_medication(mid):
     from .recycle import soft_delete

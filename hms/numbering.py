@@ -217,6 +217,7 @@ def _next_value(db, s, r, day):
 def take(db, key):
     """The next number of a series; part of the caller's transaction."""
     s, day = SERIES[key], date.today()
+    db.series_taken(key)
     # The update comes first: on PostgreSQL it holds the row, so the value read next can't be given twice.
     if not db.execute("UPDATE number_series SET next_value = next_value WHERE key = ?", (key,)).rowcount:
         seed(db)

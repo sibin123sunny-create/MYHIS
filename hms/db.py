@@ -59,6 +59,9 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    # in schema.sql since December 2026 but not here: databases made before that never got them (found by pg-copy --check, 25 Dec)
+    ("hr_profiles", "manager_id", "INTEGER REFERENCES users(id)"), ("hr_profiles", "probation_end", "TEXT"),
+    ("med_administrations", "allergy_note", "TEXT"),
     ("dialysis_patients", "modality", "TEXT NOT NULL DEFAULT 'HD'"),  # HD / PD (peritoneal dialysis)
     ("icu_episodes", "unit", "TEXT NOT NULL DEFAULT 'ICU'"),  # ICU2: ICU / CCU / PICU
     ("icu_obs", "rhythm", "TEXT"),  # ICU2: CCU cardiac rhythm
@@ -715,6 +718,14 @@ def _privileges_from_modules(db):
         db.executemany("INSERT OR IGNORE INTO user_privileges VALUES (?, ?, ?)", grant)
 
 
+def missing_columns(db):
+    """Columns this version uses that the database doesn't have: schema.sql changes a table only when it makes it, so a new column
+    also belongs in EXTRA_COLUMNS. Compared with the structure `scripts/make_pg_schema.py` keeps."""
+    from .pg import load
+    return [f"{t}.{c}" for t, x in load()["tables"].items() if (have := dbapi.columns(db, t)) for c in x["columns"] if c not in have
+            and not x["columns"][c].get("generated")]
+
+
 def migrate():
     """Create missing tables/columns. Safe to run on every start."""
     from .fields import ensure_schema
@@ -807,6 +818,7 @@ def migrate():
         rebuilt |= _drop_not_null(db, "verbal_orders", "admission_id")  # ER verbal orders (no admission)
         rebuilt |= _rebuild_for(db, "encounters", "'IP'")  # inpatient encounters (admissions)
         rebuilt |= _rebuild_for(db, "icd10_codes", "UNIQUE (code_system, code)")  # ICD-10-AM beside WHO ICD-10 (ids kept)
+        rebuilt |= _rebuild_for(db, "rehab_lines", "NULL while waiting for the insurer")  # no order before the insurer's approval
         rebuilt |= _rebuild_for(db, "helpdesk_tickets", "'Facilities'")  # HK-4: Facilities team on the service desk
         if had_ipd:
             rebuilt |= _drop_not_null(db, "ip_beds", "ward_id")  # beds of rooms have no ward
@@ -815,6 +827,10 @@ def migrate():
                 db.executescript(f.read().decode("utf8"))  # recreate indexes of rebuilt tables
         for table, cols in EXTRA_INDEXES:
             db.execute(f"CREATE INDEX IF NOT EXISTS {index_name(table, cols)} ON {table} ({cols})")
+        if db.execute("SELECT 1 FROM payments WHERE receipt_no IS NOT NULL GROUP BY receipt_no HAVING COUNT(*) > 1").fetchone():
+            click.echo("Payments: some receipt numbers exist twice, so the database can't refuse a double one (index left out).", err=True)
+        else:
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_receipt ON payments(receipt_no) WHERE receipt_no IS NOT NULL")
         db.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_drug_items_barcode ON drug_items(barcode COLLATE NOCASE) "
                    "WHERE barcode IS NOT NULL")
     # Back-fill users created before user types and modules existed.
@@ -1368,6 +1384,9 @@ def migrate():
                       SELECT DISTINCT user_id, 'bb_master', action FROM user_privileges
                       WHERE menu IN ('services', 'diag_setup') AND action IN ('view', 'create', 'edit')""")
     db.commit()
+    gaps = [] if pg else missing_columns(db)
+    if gaps:
+        current_app.logger.error("The database lacks columns this version uses (add them to db.EXTRA_COLUMNS): %s", ", ".join(gaps))
     from .dr import log_restore
     log_restore(db)  # first start after a disaster-recovery restore: audit row dr_restore
 
@@ -1479,9 +1498,11 @@ BACKUP_PREFIX = "hms-"
 def copy_database(target):
     """Online copy of the live database to `target` (SQLite backup API: consistent while the app runs, WAL
     included), made one self-contained file and checked with PRAGMA integrity_check. Returns {table: rows};
-    raises RuntimeError if the copy is damaged."""
+    raises RuntimeError if the copy is damaged. From PostgreSQL the same kind of file is written, compared value by
+    value (57d-6): recovery bundles, the standby's checks and the way back work alike for both."""
     if (current_app.config.get("DATABASE_URL") or "").strip():
-        raise RuntimeError("Backups and recovery bundles don't support PostgreSQL yet (phase 57d-6). Nothing was saved.")
+        from .pg.data import export
+        return export(current_app.config["DATABASE_URL"], target)
     src = dbapi.open_file(current_app.config["DATABASE"], timeout=dbapi.BUSY_SECONDS)
     dst = dbapi.open_file(target)
     try:

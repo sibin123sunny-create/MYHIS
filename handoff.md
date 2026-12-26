@@ -278,6 +278,8 @@ instance/             dev database, uploads, logs (never committed)
 
 ## 06 · Next step
 
+> **Newest (25 Dec, section 109):** 57d-4b, 57d-4c and 57d-5 are built; 57d-6 (backup and recovery on PostgreSQL, section 110) too; next the rules and the build of multiple facilities (user: "Do 1 to 6 automatically").
+
 > **Newest (24 Dec, section 105):** 57d-1b is built; when the user agrees, 57d-4 (many writers at once, connection pool, indexes for sorted lists).
 > Its 27 rules are written (25 Dec, `IMPLEMENTATION_PLAN.md` → *Phase 57d-4*). Rule 11 is fixed by the number series (section 106); 57d-4a is built (section 107); next is 57d-4b.
 > Before that (section 101): when the user agrees, the three 57d-3 items the adapter can't see: loose `GROUP BY` (first list them all),
@@ -4156,3 +4158,30 @@ Don't start these until the user says so.
   informs is no error), `insurance/nphies_view.html`, `ar.json` (8 texts). Rules: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4* → *NPHIES: only a decision …*.
 - **Tests:** 5 new through the real HTTP transport (`nph_http`), 538 in all.
 - **Next:** 57d-4b.
+
+## 109 · Many users saving at once, speed, copying the data (57d-4b, 57d-4c, 57d-5) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** "Do 1 to 6 automatically"; the user agreed that each part is committed, pushed and merged once its tests pass. These are steps 2 to 4.
+- **57d-4b:** `hms/holds.py` (`@saves_for`: the patient, and the stock taken, are held before anything is read), 40 marked screens, `dbapi.must_hold`, `_in_order` for number series,
+  unique receipt numbers, stock never below zero. **57d-4c:** day indexes (`scripts/make_pg_schema.py` `DAYS`), faster `day_of`, no JIT / helper processes,
+  `postgresql-test/scripts/speed.py`. **57d-5:** `hms/pg/data.py`, command `pg-copy [--check]`. Rules, decisions and figures: `IMPLEMENTATION_PLAN.md` → *Phase 57d-4* and *57d-5*.
+- **Defect of today's system, corrected:** 11 columns missing in databases made before 21 December (dose recording, HR file, rehabilitation referral failed). They are added at the next start
+  (`db.EXTRA_COLUMNS`, `_rebuild_for(rehab_lines)`); `db.missing_columns` logs such a gap at every start.
+- **What failed on the way:** the first full SQLite run was started twice and stopped, because tests, measurements and builds share 4 cores – run one full suite on the newest commit and measure
+  on a quiet PC. Three 57d-4a tests hold nothing on purpose and now switch the lock check off.
+- **For a new parallel screen:** `@saves_for("visit" | "bill" | …)` directly under the route, add it to `PARALLEL`, and a `race(...)` test that fails with `locks=False`.
+- **Results:** see section 110 (one run for sections 109 and 110).
+- **Next:** 57d-6.
+
+## 110 · Backup and recovery on PostgreSQL (57d-6) – 25 Dec 2026 (Claude Code)
+
+- **Asked:** step 5 of "Do 1 to 6 automatically". Rules, decisions and figures: `IMPLEMENTATION_PLAN.md` → *Phase 57d-6*; for the hospital: `README.md` → *Moving to PostgreSQL*.
+- **Built:** `hms/pg/data.py` `export` (called by `db.copy_database`), `HMS_POSTGRES_LIVE`, two servers in one address (`connection.settings`, `pool.take`), `postgresql-test/scripts/standby_drill.py`.
+  The backup and recovery-bundle tests now also run under `--postgres`.
+- **What failed on the way:** `test_parallel_check_in` failed once in a full PostgreSQL run: a reused connection still had the 1-second limit of `test_57d4a_busy_is_explained`; `race` now starts with an
+  empty pool. The drill's first run was cut off by a time limit that was too short for a busy PC; don't stand in `.pytest_cache/drill` in a shell (Windows can't delete it then).
+- **Results:** full suites on the commit of 57d-6 (25 Dec): SQLite 547 passed, 11 skipped, 1 failed (1:33:38, other work beside it); PostgreSQL 460 passed, 99 skipped (24:21). The failure was
+  `test_pg_connection_no_backup_yet`, which still expected backups from PostgreSQL to be refused; replaced by `test_pg_backup_never_copies_the_old_sqlite_file` and re-run with the backup tests (3 passed). No application code
+  changed after the full runs.
+- **Open:** the live servers (hosting decision of the user).
+- **Next:** multiple facilities: rules, then build.

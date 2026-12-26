@@ -761,6 +761,36 @@ uploads, sessions, cross-site requests): see `handoff.md` section 66. What the h
 
   Bundles are not encrypted (no encryption library yet). Keep both folders on encrypted volumes (BitLocker); they
   hold patient data and the secret key.
+- **Moving to PostgreSQL** (for several hospitals or many users at once; the hosting must be decided first). Rehearse all of it with a copy before the real day.
+
+  1. **Server:** PostgreSQL 17 or later, `max_locks_per_transaction = 256`, encrypted connections with a valid certificate. The database, owned by an ordinary user:
+
+     ```sql
+     CREATE DATABASE hms OWNER hms_app TEMPLATE template0 ENCODING 'UTF8' LOCALE_PROVIDER builtin BUILTIN_LOCALE 'C.UTF-8';
+     ```
+
+     On the HIS server `pip install "psycopg[binary]"`. Passwords belong in `pgpass.conf`, not in the address.
+  2. **Look first:** `flask --app hms pg-copy --check` lists data that PostgreSQL would refuse. Correct it in the HIS.
+  3. **Backup** with `backup-db`, then **stop the HIS** and copy. `HMS_POSTGRES_LIVE=yes` is the conscious step that allows a database whose name doesn't end in `_test`:
+
+     ```powershell
+     $env:HMS_POSTGRES_LIVE = "yes"
+     $env:HMS_COPY_DATABASE_URL = "postgresql://hms_app@db.hospital.example/hms"
+     .venv\Scripts\flask --app hms pg-copy
+     ```
+
+     Every value is compared; when anything differs nothing is kept. The SQLite file stays as it was.
+  4. **Start on PostgreSQL:** set `HMS_DATABASE_URL` to the same address (and keep `HMS_POSTGRES_LIVE=yes`, the uploads folder and the secret key), remove
+     `HMS_COPY_DATABASE_URL`, start, run `verify-audit` and compare the totals. Never start the HIS on the old SQLite file again.
+  5. **Backups go on as before:** `backup-db`, `dr-bundle`, the standby's `dr-pull` and `dr-restore` write and check the same files (`hms.sqlite`) from PostgreSQL. A year of a
+     busy hospital took 3.3 minutes on a PC: set the bundle interval accordingly. **Restore:** put the backup's `hms.sqlite` in `instance\`, run `pg-copy` into a new, empty
+     database, then step 4. **Way back to SQLite:** use the same file without `HMS_DATABASE_URL`.
+  6. **Less than an hour of loss needs a live copy** of the database, set up by the database administrator or the provider: streaming replication to a second server
+     (`synchronous_standby_names` for no loss inside one city), archived WAL for recovery to a chosen minute, automatic switch-over (Patroni, or the managed service's). Give the
+     HIS both servers: `postgresql://hms_app@db1.example,db2.example/hms`; it always uses the one that accepts saves. Before the standby takes over, make sure the old main server
+     can't come back on its own. Drill on one PC: `postgresql-test/scripts/standby_drill.py`.
+  7. **Several HIS processes** (one per processor core) behind the reverse proxy may share one database; they need the same secret key and the same uploads folder.
+     Set `HMS_DATABASE_POOL` (default 8 per process) below the server's `max_connections`. Run only one `worker` service.
 - Patient data is sensitive health information: follow your local rules
   (e.g. India DPDP Act / ABDM, HIPAA, GDPR) for access, retention and hosting.
 

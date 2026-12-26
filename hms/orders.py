@@ -14,6 +14,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .errors import json_endpoint
 from .db import audit, get_db
 from . import price_lists
+from .holds import saves_for
 from .modules import PICKER_MENUS, requires
 from .services import SERVICE_SQL, categories_list
 
@@ -108,6 +109,7 @@ def place_services(db, e, rows, repeat=False):
     """Order services on the encounter (one order number): (order_no, [order ids], errors). Nothing is
     written when there are errors. The caller commits (and posts inpatient orders to the IP account).
     `repeat`: the same service may be ordered again in the visit (dental treatments on other teeth)."""
+    db.must_hold("patient", ("patients", e["patient_id"]))
     already = set() if repeat else {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
                                                              "AND status != 'Cancelled'", (e["id"],))}
     lines, errors = service_lines(db, rows, already)
@@ -136,6 +138,7 @@ def place_services(db, e, rows, repeat=False):
 
 
 @bp.route("/encounter/<int:eid>", methods=("POST",))
+@saves_for("visit")
 @requires("emr_patients", "consult")
 def place(eid):
     e, ok = get_open_encounter(eid)
@@ -181,6 +184,7 @@ def _nb_account(db, bill_id):
 
 
 @bp.route("/<int:oid>/cancel", methods=("POST",))
+@saves_for("order")
 @requires("emr_patients", "consult")
 def cancel(oid):
     from .encounters import get_encounter
