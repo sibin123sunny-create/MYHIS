@@ -61,6 +61,7 @@ ALL_MODULES = "front_office,master,personnel"
 
 # Columns added after the first release: (table, column, SQL type).
 EXTRA_COLUMNS = [
+    ("number_series", "overflow", "TEXT NOT NULL DEFAULT 'Longer' CHECK (overflow IN ('Longer', 'Letter'))"),  # 26 Dec
     ("user_sessions", "working_facility", "INTEGER"),  # E2-2: chosen at sign-in, changed in the header
     ("patient_access_breaks", "scope", "TEXT NOT NULL DEFAULT 'Restricted record'"),  # E2-3
     ("users", "group_editor", "INTEGER NOT NULL DEFAULT 0"),  # E2-4

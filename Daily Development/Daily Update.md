@@ -5173,3 +5173,8 @@ No development commits on 12 and 13 Dec.
 - **Backup and recovery on PostgreSQL (57d-6):** the same backup files, recovery bundles and restore as today, compared value by value; a switch-over drill lost no save. The real servers wait for the hosting decision.
 - **Several hospitals in one system (stage E2, PostgreSQL):** each hospital sees only its own visits, bills and stock; patients, allergies and safety checks are shared; one patient's records at another
   hospital can be read by the care team or with a recorded reason. Privileges, numbers, invoices and backups work per hospital. Switched off until hosting and the regulators' answers are there.
+
+## 26 Dec 2026
+
+- **Merged into `main`:** many users saving at once, speed, data copy, backup and recovery on PostgreSQL (57d-4b … 57d-6) and several hospitals in one system (E2). The HIS was updated and started; the database check found no errors.
+- **MRN:** starts at 00000001; after 99999999 comes A00000001. Every number series can now be set to go on with a letter.

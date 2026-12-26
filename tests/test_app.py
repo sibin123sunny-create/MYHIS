@@ -24631,6 +24631,39 @@ def test_numbers_never_run_out_or_repeat(app):
         assert [take(db, "order") for _ in range(2)] == [f"ORD{y}999999", f"ORD{y}1000000"]
 
 
+def test_numbers_go_on_with_a_letter(app, client):
+    """User, 26 Dec: the MRN starts at 00000001, and A00000001 follows 99999999."""
+    from hms.numbering import peek, take, text
+    look = {"prefix": "", "date_part": "", "separator": "", "digits": 8, "overflow": "Letter"}
+    top, day = 99999999, date.today()
+    assert [text(look, v, day) for v in (1, top, top + 1, 2 * top, 2 * top + 1, 27 * top, 27 * top + 1, 28 * top + 1)] == [
+        "00000001", "99999999", "A00000001", "A99999999", "B00000001", "Z99999999", "AA00000001", "AB00000001"]
+    small = {**look, "digits": 3}
+    every = [text(small, v, day) for v in range(1, 999 * 30)]
+    assert len(set(every)) == len(every)  # nothing repeats, also past Z
+    login(client)
+    seen = ns_save(client, "mrn", overflow="Letter", next_value="1", action="preview")
+    assert "00000001, 00000002, 00000003" in seen
+    assert "The next number is 00000001." in ns_save(client, "mrn", overflow="Letter", next_value="1")
+    assert "what follows the last number from the lists" in ns_save(client, "mrn", overflow="Other")
+    with app.app_context():
+        db = get_db()
+        ns_set(db, "mrn", **look, reset_every="Never", next_value=top, period="")
+        got = []
+        for _ in range(3):
+            got.append(take(db, "mrn"))
+            ns_add_patient(db, got[-1])
+        assert got == ["99999999", "A00000001", "A00000002"]
+        ns_add_patient(db, "A00000003")  # typed in or copied from elsewhere: stepped over
+        assert peek(db, "mrn") == "A00000004"
+        ns_add_patient(db, "A99999999")  # the last of the block is taken: the next block follows
+        ns_set(db, "mrn", next_value=top + 3)
+        assert take(db, "mrn") == "B00000001"
+        db.commit()
+    for q in ("A00000002", "a00000002"):
+        assert "A00000002" in client.get(f"/patients/?q={q}").get_data(as_text=True)
+
+
 def test_numbers_restart_and_failed_saves(app):
     from hms.numbering import take
     today = date.today()

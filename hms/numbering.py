@@ -19,6 +19,7 @@ bp = Blueprint("numbering", __name__, url_prefix="/master/number-series")
 DATE_PARTS = {"": "No date", "YY": "Year, 2 digits", "YYYY": "Year, 4 digits", "YYMM": "Year and month, 4 digits",
               "YYYYMM": "Year and month, 6 digits"}
 RESETS = {"Never": "Never (keeps counting)", "Yearly": "Every year", "Monthly": "Every month"}
+OVERFLOW = {"Longer": "A longer number (100000)", "Letter": "A letter in front (A00001, then B00001)"}
 SEPARATORS = {"": "None", "-": "-", "/": "/"}
 STRFTIME = {"": "", "YY": "%y", "YYYY": "%Y", "YYMM": "%y%m", "YYYYMM": "%Y%m"}
 MAX_LENGTH = 20          # fits the bar codes on wristbands and labels
@@ -195,9 +196,23 @@ def head(r, day):
     return f"{r['prefix']}{day.strftime(STRFTIME[r['date_part']])}{r['separator']}"
 
 
+def parts(r, value, day):
+    """What stands before the digits, and the count in them. With `overflow` Letter the count starts again behind a letter:
+    8 digits give 00000001 … 99999999, A00000001 … Z99999999, AA00000001 …; `value` itself just goes on counting."""
+    start, top, letters = head(r, day), 10 ** r["digits"] - 1, ""
+    if r["overflow"] != "Letter" or value <= top:
+        return start, value
+    block, count = divmod(value - 1, top)
+    while block:
+        block, letter = divmod(block - 1, 26)
+        letters = chr(65 + letter) + letters
+    return start + letters, count + 1
+
+
 def text(r, value, day):
-    """The number as written. A series that outgrows its digits just gets longer: it never stops or starts again."""
-    return f"{head(r, day)}{value:0{r['digits']}d}"
+    """The number as written. A series that outgrows its digits gets longer or gets a letter: it never stops or repeats."""
+    start, count = parts(r, value, day)
+    return f"{start}{count:0{r['digits']}d}"
 
 
 def _period(r, day):
@@ -212,16 +227,16 @@ def _used(db, s, number):
 def _free(db, s, r, value, day):
     """The first value from `value` on that is above every number of the same look (rows copied in or typed by hand)."""
     while True:
-        number, start = text(r, value, day), head(r, day)
+        number, (start, count) = text(r, value, day), parts(r, value, day)
         with everywhere(db):
             rows = db.execute(f"SELECT {s['col']} FROM {s['table']} WHERE {s['col']} LIKE ? AND length({s['col']}) = ? "
                               f"ORDER BY {s['col']} DESC LIMIT 500", (start + "%", len(number))).fetchall()
         for row in rows:
             tail = row[0][len(start):]
             if tail.isascii() and tail.isdigit():
-                value = max(value, int(tail) + 1)
+                value = max(value, value - count + int(tail) + 1)
                 break
-        if len(text(r, value, day)) == len(number):
+        if parts(r, value, day)[0] == start and len(text(r, value, day)) == len(number):
             return value
 
 
@@ -264,8 +279,8 @@ def problems_of(db, key, d, current):
     s, errors = SERIES[key], []
     if not re.fullmatch(r"[A-Z0-9]{0,10}", d["prefix"]):
         errors.append("Prefix: up to 10 capital letters or digits, no spaces.")
-    if d["date_part"] not in DATE_PARTS or d["reset_every"] not in RESETS or d["separator"] not in SEPARATORS:
-        errors.append("Choose the date, the separator and the restart from the lists.")
+    if d["date_part"] not in DATE_PARTS or d["reset_every"] not in RESETS or d["separator"] not in SEPARATORS or d["overflow"] not in OVERFLOW:
+        errors.append("Choose the date, the separator, the restart and what follows the last number from the lists.")
         return errors
     if d["digits"] is None or not 3 <= d["digits"] <= 10:
         errors.append("Digits: 3 to 10.")
@@ -297,7 +312,7 @@ def problems_of(db, key, d, current):
 
 
 def _changed(d, current):
-    return any(d[k] != current[k] for k in ("prefix", "date_part", "separator", "digits", "reset_every"))
+    return any(d[k] != current[k] for k in ("prefix", "date_part", "separator", "digits", "reset_every", "overflow"))
 
 
 @bp.route("/")
@@ -328,6 +343,7 @@ def edit(key):
         typed = f.get("next_value", "").strip()
         form = {"prefix": f.get("prefix", "").strip().upper(), "date_part": f.get("date_part", ""), "separator": f.get("separator", ""),
                 "digits": f.get("digits", type=int), "reset_every": f.get("reset_every", ""),
+                "overflow": f.get("overflow", current["overflow"]),
                 "next_value": f.get("next_value", type=int) if typed else None}
         errors = problems_of(db, key, form, current)
         if typed and form["next_value"] is None:
@@ -352,9 +368,9 @@ def edit(key):
                 flash(f"Saved. The next number is {now}.", "success")
                 return redirect(url_for("numbering.index"))
     return render_template("master/number_series_form.html", s=s, form=form, note=NOTES.get(key), preview=preview,
-                           now=peek(db, key, current), date_parts=DATE_PARTS, resets=RESETS, separators=SEPARATORS)
+                           now=peek(db, key, current), date_parts=DATE_PARTS, resets=RESETS, separators=SEPARATORS, overflows=OVERFLOW)
 
 
 def screen_texts():
-    return (set(DATE_PARTS.values()) | set(RESETS.values()) | {"None"} | set(NOTES.values()) | set(AREAS)
+    return (set(DATE_PARTS.values()) | set(RESETS.values()) | set(OVERFLOW.values()) | {"None"} | set(NOTES.values()) | set(AREAS)
             | {s["name"] for s in SERIES.values()})

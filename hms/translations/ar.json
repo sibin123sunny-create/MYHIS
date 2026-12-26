@@ -2461,7 +2461,6 @@
   "Choose the cycle day.": "اختر يوم الدورة.",
   "Choose the cycle type.": "اختر نوع الدورة.",
   "Choose the date of the follow-up visit.": "اختر تاريخ زيارة المتابعة.",
-  "Choose the date, the separator and the restart from the lists.": "اختر التاريخ والفاصل وإعادة البدء من القوائم.",
   "Choose the decision and enter the indication / reason.": "اختر القرار وأدخل الاستطباب / السبب.",
   "Choose the decision and write the recommendation.": "اختر القرار واكتب التوصية.",
   "Choose the decision for the medicine.": "اختر القرار بشأن الدواء.",
@@ -13101,7 +13100,6 @@
   "When each medication frequency is given on the ward (MAR). Times as HH:MM separated by commas; PRN = as needed (recorded when given); STAT = one dose when prescribed. Frequencies come from Settings → Dropdown lists (Medication frequency).": "متى يُعطى كل تكرار دوائي في الجناح (سجل إعطاء الأدوية). الأوقات بصيغة HH:MM مفصولة بفواصل؛ PRN = عند الحاجة (تُسجل عند الإعطاء)؛ STAT = جرعة واحدة عند الوصف. تأتي التكرارات من الإعدادات ← القوائم المنسدلة (تكرار الدواء).",
   "When embryos are in culture.": "عندما تكون الأجنة في الزراعة.",
   "When last seen; who was informed (security, police)": "متى شوهد آخر مرة؛ ومن أُبلغ (الأمن، الشرطة)",
-  "When the digits are used up the number gets longer; it never repeats.": "عند نفاد الخانات يصبح الرقم أطول، ولا يتكرر أبدًا.",
   "When to use it": "متى تُستخدم",
   "Where": "المكان",
   "Where / who": "أين / من",
@@ -14556,5 +14554,10 @@
   "Prefix: up to 10 capital letters or digits, no spaces.": "البادئة: حتى 10 أحرف لاتينية كبيرة أو أرقام دون مسافات.",
   "This number belongs to the whole group. Only who may change what all facilities share can change it.": "هذا الرقم يخص المجموعة كلها. لا يغيّره إلا من يُسمح له بتغيير ما تشترك فيه جميع المنشآت.",
   "The VAT number must be that of the facility's legal entity ({0}: {1}). Change it under Facilities first.": "يجب أن يكون الرقم الضريبي هو رقم الكيان القانوني للمنشأة ({0}: {1}). غيّره أولاً في المنشآت.",
-  "Another facility of the group uses this number. Every blood bank has its own (ISBT 128).": "تستخدم منشأة أخرى في المجموعة هذا الرقم. لكل بنك دم رقمه الخاص (ISBT 128)."
+  "Another facility of the group uses this number. Every blood bank has its own (ISBT 128).": "تستخدم منشأة أخرى في المجموعة هذا الرقم. لكل بنك دم رقمه الخاص (ISBT 128).",
+  "When the digits are used up": "عند نفاد الخانات",
+  "The examples show 5 digits. A number never repeats.": "تعرض الأمثلة 5 خانات. ولا يتكرر أي رقم أبدًا.",
+  "A longer number (100000)": "رقم أطول (100000)",
+  "A letter in front (A00001, then B00001)": "حرف في البداية (A00001 ثم B00001)",
+  "Choose the date, the separator, the restart and what follows the last number from the lists.": "اختر من القوائم التاريخ والفاصل وإعادة البدء وما يلي الرقم الأخير."
 }

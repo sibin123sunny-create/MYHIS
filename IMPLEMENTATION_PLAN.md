@@ -3205,13 +3205,16 @@ after `MRN…99999` every later patient got the same number.
 2. Master → *Number Series* (menu `number_series` view / edit, granted by hand): prefix, year or month, separator, digits, restart (never / yearly / monthly),
    next number (to continue from an older system), preview; every change is audited old → new.
 3. A change applies to new numbers only. The count goes on in the new format unless a next number is typed; it can only be raised.
-4. A number never repeats and never runs out: beyond its digits it gets longer; a number already present (copied or typed in) is stepped over.
+4. A number never repeats and never runs out: beyond its digits it gets longer or, when the series is set so (26 Dec), gets a letter in front and counts again
+   (99999999 → A00000001 … Z99999999 → AA00000001); a number already present (copied or typed in) is stepped over.
 5. Refused: a yearly restart without the year, a monthly one without the month, a prefix used by another series of the same column, more than 20 characters
    (bar codes), signs other than A–Z, 0–9.
 6. The number is taken inside the save: a failed save uses none. On PostgreSQL the series' row is locked, so two users can't get one number (test
    `test_pg_two_users_never_get_one_number`, which fails without the lock). This replaces the advisory lock of 57d-4 rule 10.
 7. **MRN:** a new hospital starts with eight digits from 10000001, no year, never restarted (one number for life; no leading zero that Excel drops). A hospital that
    already has patients keeps its format until someone changes it. This is the common practice we know of; no official Saudi format was found.
+   **User, 26 Dec:** this hospital's MRN starts at 00000001 and goes on with A00000001 after 99999999. Leading zeros: Excel drops them when a CSV file is opened
+   directly (import the column as text).
 8. **Tax invoices / credit notes:** ZATCA asks for a unique number in sequence and prescribes no format (Detailed Guidelines for E-Invoicing, 2.14; VAT Implementing
    Regulations art. 53). After the first one the next number can't be typed. The counter value (ICV) and hash are not configurable.
 9. Fixed by standard: blood donation number (ISBT 128). Not series: queue token per doctor and day, copies of a CSSD set, codes typed by staff (items, assets of

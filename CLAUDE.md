@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **111**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **112**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -160,7 +160,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 571 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 572 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far
@@ -273,6 +273,7 @@ The module list further down is the full target roadmap; this section records wh
   (or `diagnostics.next_no` / `inventory.doc_no`, which find the series by table, column and original prefix); one row per series in `number_series`.
   **A new number = a line in `numbering.AREAS` + Arabic name; never count "highest + 1" by hand** (test `test_no_number_is_made_outside_the_series`).
   Never rely on a number's look (prefix, year, length). New databases: MRN 8 digits from 10000001, never restarted; hospitals with patients keep their format.
+  `number_series.overflow` (26 Dec): after the last number Longer (100000) or Letter (A00001); the user's MRN is 00000001 … 99999999, A00000001 …
   Not configurable: blood DIN, ZATCA ICV. Rules: `IMPLEMENTATION_PLAN.md` → *Number series*.
 - **Remote monitoring (TM-3) and home-care routing (HHC-4), 23 Dec – built by Claude Code** (user: "Develop TM-3",
   then "Develop Home-care routing (HHC-4) after TM-3"), rules in `IMPLEMENTATION_PLAN.md` → *TM-3 / HHC-4*:
