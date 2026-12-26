@@ -11,6 +11,7 @@
    data-autoprint             on <body>: open the print dialog once the page has loaded.
    data-open-dialog="id" / data-close-dialog / dialog[data-autoopen]   modal dialogs.
    data-check-all="name"      on a checkbox: tick / untick every checkbox of that name in its form.
+   data-tick="name" data-tick-values="1,2"   on a button: tick these checkboxes of that name in its form.
    data-show-for="#field" data-show-values="A|B"   show the element only while the field's value is one of the
                               values (a radio group: the checked radio); fields inside are disabled while hidden
                               unless data-keep-enabled; data-require marks the fields to require while shown.
@@ -159,6 +160,16 @@ window.hmsT = (function () {
     var scope = b.form || b.closest('table') || doc;
     scope.querySelectorAll('input[type=checkbox][name="' + b.getAttribute('data-check-all') + '"]').forEach(function (c) {
       if (!c.disabled) c.checked = b.checked;
+    });
+  });
+
+  /* ---- a button that ticks several boxes: data-tick="name" data-tick-values="1,2,3" ---- */
+  doc.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-tick]');
+    if (!b) return;
+    var want = b.getAttribute('data-tick-values').split(',');
+    (b.closest('form') || doc).querySelectorAll('input[type=checkbox][name="' + b.getAttribute('data-tick') + '"]').forEach(function (c) {
+      if (!c.disabled && want.indexOf(c.value) >= 0) c.checked = true;
     });
   });
 

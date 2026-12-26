@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from . import dbapi
 from .db import audit, get_db
 from .modules import requires
+from . import site_masters
 
 bp = Blueprint("contracts", __name__, url_prefix="/master/payer-contracts")
 
@@ -23,14 +24,18 @@ SETTINGS = ["OP", "IP", "ER"]
 ELIGIBILITY = ["Eligible", "Ineligible", "Not verified", "Error"]
 
 
-def contract_for(db, company, plan=None, day=None):
-    """The active contract in force for an insurer (and plan): the plan's own first, then the company's general one."""
+def contract_for(db, company, plan=None, day=None, facility=None):
+    """The active contract in force for an insurer (and plan): the plan's own first, then the company's general one; in each the location's
+    version before the common one (stage SM)."""
     if not company:
         return None
     day = day or date.today().isoformat()
-    rows = db.execute("""SELECT * FROM payer_contracts WHERE active = 1 AND company = ? COLLATE NOCASE
-                         AND (valid_from IS NULL OR valid_from <= ?) AND (valid_to IS NULL OR valid_to >= ?)
-                         ORDER BY (plan IS NULL), id DESC""", (company, day, day)).fetchall()
+    fid = facility or site_masters.place(db)
+    rows = db.execute(f"""SELECT pc.* FROM payer_contracts pc WHERE pc.active = 1 AND pc.company = ? COLLATE NOCASE
+                          AND (pc.valid_from IS NULL OR pc.valid_from <= ?) AND (pc.valid_to IS NULL OR pc.valid_to >= ?)
+                          AND {site_masters.applies('payer_contracts', 'pc', fid)}
+                          ORDER BY (pc.plan IS NULL), CASE WHEN {site_masters.local('payer_contracts', 'pc')} THEN 0 ELSE 1 END, pc.id DESC""",
+                      (company, day, day)).fetchall()
     for c in rows:
         if c["plan"] and plan and c["plan"].lower() == plan.lower():
             return c
@@ -41,7 +46,7 @@ def contract_for_encounter(db, e):
     if not e or e["payer_type"] != "Insurance" or not e["insurance_id"]:
         return None
     pol = db.execute("SELECT ins_company, ins_plan FROM patient_insurance WHERE id = ?", (e["insurance_id"],)).fetchone()
-    return contract_for(db, pol["ins_company"], pol["ins_plan"]) if pol else None
+    return contract_for(db, pol["ins_company"], pol["ins_plan"], facility=site_masters.place(db, e)) if pol else None
 
 
 def _setting(e):
@@ -140,17 +145,74 @@ def _scope_label(db, r):
     return row["name"] if row else "—"
 
 
+def version_clash(db, company, plan, start, end, ids, cid=None):
+    """Why a contract for the locations `ids` can't stand beside another version, or None. Common contracts: the newest applies, as before."""
+    if not ids:
+        return None
+    for r in db.execute("""SELECT * FROM payer_contracts WHERE active = 1 AND company = ? COLLATE NOCASE AND lower(COALESCE(plan, '')) = lower(?)
+                           AND id != ? AND COALESCE(valid_from, '0000-00-00') <= ? AND COALESCE(valid_to, '9999-12-31') >= ? ORDER BY id""",
+                        (company, plan or "", cid or 0, end or "9999-12-31", start or "0000-00-00")).fetchall():
+        both = ids & site_masters.sites_of(db, "payer_contracts", r["id"])
+        if both:
+            return f"Another active contract with {company} already covers {site_masters.names(db, both)} in these dates."
+    return None
+
+
+@bp.route("/<int:cid>/version", methods=("GET", "POST"))
+@requires("payer_contracts", "view")
+def version(cid):
+    """The contract with its rules and patient shares again, for some locations (stage SM)."""
+    db = get_db()
+    src = db.execute("SELECT * FROM payer_contracts WHERE id = ?", (cid,)).fetchone()
+    if src is None or not site_masters.several():
+        abort(404)
+    if not site_masters.may_add(db, "payer_contracts"):
+        abort(403)
+    if request.method == "POST":
+        ids, errors = site_masters.read_sites(db, "payer_contracts", None, "payer_contracts", "create")
+        if not ids and not errors:
+            errors.append("Tick at least one location: a version is made for chosen locations.")
+        clash = version_clash(db, src["company"], src["plan"], src["valid_from"], src["valid_to"], ids)
+        if clash:
+            errors.append(clash)
+        if not errors:
+            new = db.execute("""INSERT INTO payer_contracts (company, plan, valid_from, valid_to, notes, active, created_by, based_on_id)
+                                VALUES (?, ?, ?, ?, ?, 1, ?, ?)""", (src["company"], src["plan"], src["valid_from"], src["valid_to"], src["notes"],
+                                                                     g.user["id"], src["based_on_id"] or cid)).lastrowid
+            for table, cols in (("payer_contract_rules", "scope, scope_id, min_amount, action, applies_op, applies_ip, applies_er"),
+                                ("payer_contract_shares", "care_type, pct, max_amount")):
+                db.execute(f"INSERT INTO {table} (contract_id, {cols}) SELECT ?, {cols} FROM {table} WHERE contract_id = ? ORDER BY id", (new, cid))
+            site_masters.save_sites(db, "payer_contracts", new, ids, "payer_contract")
+            audit("create", "payer_contract", new, f"version of {cid}")
+            db.commit()
+            flash("Version created with the same rules and patient shares: change what differs.", "success")
+            return redirect(url_for("contracts.view", cid=new))
+        for m in errors:
+            flash(m, "error")
+    return render_template("master/site_version.html", title=src["company"] + (f" · {src['plan']}" if src["plan"] else ""), table="payer_contracts",
+                           menu="payer_contracts", with_name=False, with_adjust=False, back=url_for("contracts.view", cid=cid))
+
+
 @bp.route("/", methods=("GET", "POST"))
 @requires("payer_contracts", "view")
 def index():
     db = get_db()
     if request.method == "POST":
-        from .modules import require
-        require("payer_contracts", "create")
+        if not site_masters.may_add(db, "payer_contracts"):
+            abort(403)
         f = request.form
         company = (f.get("company") or "").strip()[:120]
         if not company:
             flash("Choose the insurance company.", "error")
+            return redirect(url_for("contracts.index"))
+        ids, errors = site_masters.read_sites(db, "payer_contracts", None, "payer_contracts", "create")
+        clash = version_clash(db, company, (f.get("plan") or "").strip() or None, (f.get("valid_from") or "")[:10] or None,
+                              (f.get("valid_to") or "")[:10] or None, ids)
+        if clash:
+            errors.append(clash)
+        if errors:
+            for m in errors:
+                flash(m, "error")
             return redirect(url_for("contracts.index"))
         cid = db.execute("""INSERT INTO payer_contracts (company, plan, valid_from, valid_to, notes, created_by)
                             VALUES (?, ?, ?, ?, ?, ?)""",
@@ -158,13 +220,15 @@ def index():
                           (f.get("valid_to") or "")[:10] or None, (f.get("notes") or "").strip()[:500] or None,
                           g.user["id"])).lastrowid
         audit("create", "payer_contract", cid)
+        site_masters.save_sites(db, "payer_contracts", cid, ids, "payer_contract")
         db.commit()
         flash("Contract added: now add its approval rules.", "success")
         return redirect(url_for("contracts.view", cid=cid))
     from .fields import lookups
-    rows = db.execute("""SELECT c.*, (SELECT COUNT(*) FROM payer_contract_rules r WHERE r.contract_id = c.id) AS rules
-                         FROM payer_contracts c ORDER BY c.active DESC, c.company, c.plan""").fetchall()
-    return render_template("contracts/index.html", rows=rows, companies=[c for c in lookups().get("insurance_company", []) if c != "Self pay"])
+    cond, at = site_masters.at_filter(db, "payer_contracts", "c")
+    rows = db.execute(f"""SELECT c.*, (SELECT COUNT(*) FROM payer_contract_rules r WHERE r.contract_id = c.id) AS rules
+                         FROM payer_contracts c {'WHERE ' + cond if cond else ''} ORDER BY c.active DESC, c.company, c.plan""").fetchall()
+    return render_template("contracts/index.html", rows=rows, at=at, companies=[c for c in lookups().get("insurance_company", []) if c != "Self pay"])
 
 
 @bp.route("/<int:cid>", methods=("GET", "POST"))
@@ -175,11 +239,24 @@ def view(cid):
     if c is None:
         abort(404)
     if request.method == "POST":
-        from .modules import require
-        require("payer_contracts", "edit")
+        site_masters.require_change(db, "payer_contracts", cid, "payer_contracts")
         f = request.form
         what = f.get("what")
-        if what == "toggle":
+        if what == "toggle" or what == "sites":  # one version per location, also when it is switched on again or gets other locations
+            ids, errors = site_masters.read_sites(db, "payer_contracts", cid, "payer_contracts", "edit") if what == "sites" else (None, [])
+            if what == "sites" or not c["active"]:
+                clash = version_clash(db, c["company"], c["plan"], c["valid_from"], c["valid_to"],
+                                      site_masters.sites_of(db, "payer_contracts", cid) if ids is None else ids, cid)
+                if clash and (c["active"] or what == "toggle"):
+                    errors.append(clash)
+            if errors:
+                for m in errors:
+                    flash(m, "error")
+                return redirect(url_for("contracts.view", cid=cid))
+            site_masters.save_sites(db, "payer_contracts", cid, ids, "payer_contract")
+        if what == "sites":
+            pass
+        elif what == "toggle":
             db.execute("UPDATE payer_contracts SET active = 1 - active WHERE id = ?", (cid,))
         elif what == "delete_rule":
             db.execute("DELETE FROM payer_contract_rules WHERE id = ? AND contract_id = ?", (f.get("rule_id", type=int), cid))
@@ -343,9 +420,10 @@ def apply_item_decisions(db, paid, decision, per_item=None, approval_no=None):
 def bill_as_cash(db, e, orders, user_id):
     """Bill held orders to the patient: a Self pay Services bill on the visit (cash price from the master)."""
     from .billing import new_bill, recalc
+    from .price_lists import master_price
     bid = new_bill(db, e["patient_id"], {"id": e["id"], "payer_type": "Self pay", "insurance_id": None}, "Services")
     for o in orders:
-        price = db.execute("SELECT price FROM services WHERE id = ?", (o["service_id"],)).fetchone()["price"]
+        price = master_price(db, db.execute("SELECT id, price FROM services WHERE id = ?", (o["service_id"],)).fetchone(), site_masters.place(db, e))
         amount = round(price * (o["qty"] or 1), 2)
         db.execute("UPDATE service_orders SET rate = ?, amount = ?, approval_status = 'Cash', bill_id = ? WHERE id = ?",
                    (price, amount, bid, o["id"]))

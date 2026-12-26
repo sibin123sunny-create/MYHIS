@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}{{ tr("Location groups") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Location groups") }}</h1><a class="btn ghost" href="{{ url_for('sites.index') }}">{{ tr("Back") }}</a></div>
+<p class="muted">{{ tr("A group ticks several locations at once when you choose where a master applies. Changing a group later doesn't change masters already saved.") }}</p>
+{% for s in sets + [{"id": "", "name": "", "ids": []}] %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ s.id }}">
+  <h2>{{ s.name or tr("New group") }}</h2>
+  <label><span>{{ tr("Name") }}<b class="star">*</b></span><input name="name" value="{{ s.name }}" maxlength="60" required placeholder="{{ tr('e.g. Branches 1–3') }}"></label>
+  <div class="site-ticks">{% for p in places %}<label class="check"><input type="checkbox" name="site_ids" value="{{ p.id }}" {{ 'checked' if p.id in s.ids }}> {{ p.name }}</label>{% endfor %}</div>
+  <div class="form-actions">{% if s.id %}<button class="btn ghost" name="what" value="delete" formnovalidate data-confirm="{{ tr('Remove this group?') }}">{{ tr("Remove") }}</button>{% endif %}
+    <button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endfor %}
+{% endblock %}

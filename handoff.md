@@ -4218,3 +4218,17 @@ Don't start these until the user says so.
   on Master → Number Series.
 - **Tests:** `test_numbers_go_on_with_a_letter`, 572 in all; numbers and app-wide checks: SQLite 96 passed, 4 skipped; PostgreSQL numbers 16 passed, 2 skipped. No full suite.
 - **Know:** Excel drops leading zeros when it opens a CSV export directly.
+
+## 113 · Masters common, per location or for several locations: SM-1 – 26 Dec 2026 (Claude Code)
+
+- **Asked (user):** "All master should be able to create as common or for each location (All selection and site wise selection). If site wise master is there it will be applicable. Multy site selection
+  also possible (For 1 to 3 location one specification 4 to 6 another)", then "Yes, start building part 1". Rules and decisions: `IMPLEMENTATION_PLAN.md` → *Stage SM*.
+- **Built** on branch `feat/site-masters` (worktree `.pytest_cache/wt`, because the user's HIS runs from the main folder): `hms/site_masters.py`, 4 tables, `based_on_id` on price lists and contracts;
+  services, doctor's fees, price lists, payer contracts; every place that read a service's price directly now asks `master_price`.
+- **Off** with one facility: no screen changes. **Corrected for everyone:** copying a price list left out consultation fees, bed charges and package details.
+- **Tests:** 9 new, 581 in all (`test_masters_*` need `--postgres`: seven facilities, three prices for one service). With the location condition switched off three of them fail.
+- **Results of the full suites (26 Dec):** PostgreSQL 481 passed, 100 skipped (0:29:29). SQLite 536 passed, 44 skipped, 1 failed (1:24:09): `test_offsite_copies_to_nas_folder_and_s3_with_retry`, Windows had
+  no free network port for a moment (WinError 10048, recorded in the test's `dr_copies`); not touched by this work, passed 4 of 4 times alone.
+- **The user's HIS** still runs the version before this one: the main folder was left as it was, because new templates under a running HIS break pages. Update the folder (`git pull`), copy the
+  database, then restart.
+- **Next:** SM-2 (templates, consents, order sets, dropdown lists, departments), SM-3 (medicines, laboratory and the rest), SM-4 (mixed pages, new-hospital copy).

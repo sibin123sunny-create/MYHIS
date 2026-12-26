@@ -5178,3 +5178,5 @@ No development commits on 12 and 13 Dec.
 
 - **Merged into `main`:** many users saving at once, speed, data copy, backup and recovery on PostgreSQL (57d-4b … 57d-6) and several hospitals in one system (E2). The HIS was updated and started; the database check found no errors.
 - **MRN:** starts at 00000001; after 99999999 comes A00000001. Every number series can now be set to go on with a letter.
+- **Masters per location, part 1:** a service, price list or insurer contract can apply to all hospitals or to chosen ones, and a service's price or doctor's fee can differ per hospital
+  (for example 1 to 3 one price, 4 to 6 another). Shown only when several hospitals are in use. Copying a price list now also copies consultation fees, bed charges and package details.

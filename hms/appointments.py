@@ -41,6 +41,10 @@ def get_appt(aid):
         abort(404)
     if g.user["role"] == "doctor" and a["doctor_id"] != g.user["doctor_id"]:
         abort(403)
+    from .encounter_types import shown_fee
+    fee = shown_fee(get_db(), a["doctor_id"], a["consultation_fee"])
+    if fee != a["consultation_fee"]:
+        a = {**dict(a), "consultation_fee": fee}
     return a
 
 

@@ -1,17 +1,23 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ c.company }}{% endblock %}
 {% block content %}
+{% set editable = site_may_change('payer_contracts', c.id, 'payer_contracts') %}
 <div class="head"><div><h1>{{ c.company }}{% if c.plan %} · {{ c.plan }}{% endif %} <span class="badge">{{ tr('Active') if c.active else tr('Inactive') }}</span></h1>
   <p class="muted">{{ c.valid_from|nice_date if c.valid_from else '…' }} – {{ c.valid_to|nice_date if c.valid_to else '…' }}{% if c.notes %} · {{ c.notes }}{% endif %}</p></div>
-  <div class="actions">{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="toggle"><button class="btn ghost">{{ tr('Deactivate') if c.active else tr('Activate') }}</button></form>{% endif %}
+  <div class="actions">{% if editable %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="toggle"><button class="btn ghost">{{ tr('Deactivate') if c.active else tr('Activate') }}</button></form>{% endif %}
+    {% if several_places and site_may_add('payer_contracts') %}<a class="btn" href="{{ url_for('contracts.version', cid=c.id) }}">{{ tr("Version for other locations") }}</a>{% endif %}
     <a class="btn ghost" href="{{ url_for('contracts.index') }}">{{ tr("← Contracts") }}</a></div></div>
+{% if several_places %}<section class="card"><h2>{{ tr("Locations") }}</h2><p>{{ site_names('payer_contracts', c.id) or tr('All locations') }}</p>
+  {% if editable %}<form method="post"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="sites">
+    {{ sites_field(site_box('payer_contracts', c.id, 'payer_contracts', 'edit')) }}<div class="form-actions"><button class="btn">{{ tr("Save") }}</button></div></form>{% endif %}</section>{% endif %}
 <section class="card"><h2>{{ tr("Rules") }}</h2>
   <div class="table-wrap"><table><thead><tr><th>{{ tr("Applies to") }}</th><th>{{ tr("Action") }}</th><th>{{ tr("From amount") }}</th><th>OP</th><th>IP</th><th>ER</th><th></th></tr></thead>
   <tbody>{% for x in rules %}{% set r = x.r %}<tr><td>{{ tr(r.scope) }}{% if r.scope_id %}: {{ x.label }}{% endif %}</td><td>{{ tr(r.action) }}</td><td>{{ '%.2f'|format(r.min_amount) if r.min_amount else '—' }}</td>
     <td>{{ '✓' if r.applies_op }}</td><td>{{ '✓' if r.applies_ip }}</td><td>{{ '✓' if r.applies_er }}</td>
-    <td>{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_rule"><input type="hidden" name="rule_id" value="{{ r.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+    <td>{% if editable %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_rule"><input type="hidden" name="rule_id" value="{{ r.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="7" class="muted">{{ tr("No rules: nothing is held for this insurer.") }}</td></tr>{% endfor %}</tbody></table></div>
-  {% if can('payer_contracts', 'edit') %}<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rule">
+  {% if editable %}<form method="post" class="fgrid"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rule">
     <div class="fld"><label>{{ tr("Applies to") }}</label><select name="scope" data-show-for="scopeId">{% for s in scopes %}<option value="{{ s }}">{{ tr(s) }}</option>{% endfor %}</select></div>
     <div class="fld span2"><label>{{ tr("Service / sub-category / category") }}</label><select name="scope_id"><option value=""></option>
       <optgroup label="{{ tr('Category') }}">{% for x in categories %}<option value="{{ x.id }}">{{ x.name }}</option>{% endfor %}</optgroup>
@@ -27,9 +33,9 @@
   <p class="muted small">{{ tr("CHI unified policy ceilings: primary care 5 % up to SAR 25; specialist with referral 10 % up to SAR 75; specialist without referral 50 % up to SAR 500; outpatient medicines 20 % up to SAR 30 per visit. Emergency carries no co-payment.") }}</p>
   <div class="table-wrap"><table><thead><tr><th>{{ tr("Type of care") }}</th><th class="right">%</th><th class="right">{{ tr("Maximum per visit (SAR)") }}</th><th></th></tr></thead>
   <tbody>{% for s in shares %}<tr><td>{{ tr(s.care_type) }}</td><td class="right">{{ s.pct|round(1) }}</td><td class="right">{{ '%.2f'|format(s.max_amount) if s.max_amount is not none else '—' }}</td>
-    <td>{% if can('payer_contracts', 'edit') %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_share"><input type="hidden" name="share_id" value="{{ s.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
+    <td>{% if editable %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete_share"><input type="hidden" name="share_id" value="{{ s.id }}"><button class="btn small ghost">{{ tr("Remove") }}</button></form>{% endif %}</td></tr>
   {% else %}<tr><td colspan="4" class="muted">{{ tr("No patient share: the insurer is billed in full.") }}</td></tr>{% endfor %}</tbody></table></div>
-  {% if can('payer_contracts', 'edit') %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="share">
+  {% if editable %}<form method="post" class="inline-row"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="share">
     <select name="care_type" aria-label="{{ tr('Type of care') }}">{% for x in share_types %}<option value="{{ x }}">{{ tr(x) }}</option>{% endfor %}</select>
     <input type="number" name="pct" step="0.1" min="0" max="100" placeholder="%" aria-label="%" required>
     <input type="number" name="max_amount" step="0.01" min="0" placeholder="{{ tr('Maximum per visit (SAR)') }}" aria-label="{{ tr('Maximum per visit (SAR)') }}"><button class="btn small">{{ tr("Save") }}</button></form>

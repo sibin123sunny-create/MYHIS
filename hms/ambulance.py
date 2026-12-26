@@ -1767,11 +1767,13 @@ def charge_trip(db, trip):
     e = db.execute("SELECT * FROM encounters WHERE id = ? AND status != 'Cancelled'",
                    (r["encounter_id"],)).fetchone() if r["encounter_id"] else open_visit(db, r["patient_id"])
     if e is None:  # a private trip without a visit: a self-pay invoice for the patient at the master price
+        from .price_lists import master_price
+        price = master_price(db, svc) or 0
         bid = new_bill(db, r["patient_id"], None, AMB_BILL_TYPE)
         db.execute("UPDATE bills SET payer_type = 'Self pay' WHERE id = ?", (bid,))
         db.execute("""INSERT INTO bill_items (bill_id, service, description, qty, rate, amount)
                       VALUES (?, 'ambulance', ?, 1, ?, ?)""",
-                   (bid, f"{svc['name']} ({trip['trip_no']})", svc["price"] or 0, svc["price"] or 0))
+                   (bid, f"{svc['name']} ({trip['trip_no']})", price, price))
         recalc(db, bid)
         db.execute("UPDATE amb_trips SET charge_bill_id = ? WHERE id = ?", (bid, trip["id"]))
         audit('charge', 'amb_trip', trip["id"], f"service={code} self-pay bill={bid}")

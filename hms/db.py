@@ -528,6 +528,9 @@ EXTRA_COLUMNS = [
     ("price_list_surgery_packages", "room_category_id", "INTEGER REFERENCES ip_bed_categories(id)"),
     ("price_list_surgery_packages", "multi_procedures", "INTEGER NOT NULL DEFAULT 0"),
     ("price_list_surgery_packages", "bilateral", "INTEGER NOT NULL DEFAULT 0"),
+    # Stage SM: a version for some locations and the common record it was made from
+    ("price_lists", "based_on_id", "INTEGER REFERENCES price_lists(id)"),
+    ("payer_contracts", "based_on_id", "INTEGER REFERENCES payer_contracts(id)"),
     # Insurer master: the address a Standard tax invoice prints (VAT number is already there).
     ("nphies_payers", "address", "TEXT"),
     # Dental Track B: the external lab invoice in Payables and the PACS link of an image.

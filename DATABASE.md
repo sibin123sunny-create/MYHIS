@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 542 tables, 41 domains |
+| Size today | 546 tables, 41 domains |
 | Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter, SQL port, schema and connection built; real use after the steps in `README.md`, *Moving to PostgreSQL*). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -6372,6 +6372,11 @@ created there, not in `schema.sql`).
 
 `org_groups` (`name`, `name_ar`) → `legal_entities` (`group_id`, names, `cr_number`, `vat_number`, `active`) → `facilities` (`legal_entity_id`, `code` 1–4 characters, `kind`, names,
 `licence_no`, address, `city`, `phone`, `active`). `user_facilities` (`user_id`, `facility`): where a login may work; administrators work everywhere.
+
+**Masters per location (stage SM).** `master_sites` (`table_name`, `row_id`, `facility`): the chosen locations of a master record; no row = all locations. `master_values`
+(`table_name`, `row_id`, `field`, `facility`, `value`): one location's own amount – `services` / `price`, `doctors` / `fee:<encounter type id>`. `facility_sets` (`name`) and
+`facility_set_members` (`set_id`, `facility`): named groups that tick several locations at once. `price_lists.based_on_id` and `payer_contracts.based_on_id`: the common record
+a version was made from. Engine: `hms/site_masters.py`.
 `patient_identifiers` (`patient_id`, `issuer`, `identifier`, `deleted`): numbers in earlier systems, searchable.
 
 **Ownership:** `hms/facility_map.py` lists the tables the group shares, with the reason; **every other table carries `facility_id`** (SQLite: always 1; PostgreSQL: default

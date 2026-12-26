@@ -1231,3 +1231,8 @@ body.mobile { margin: 0; }
 .m-tile { font-size: 1.1rem; font-weight: 600; }
 .m-form { display: flex; flex-wrap: wrap; gap: .4rem; margin-block-start: .5rem; }
 .m-form select, .m-form input { flex: 1 1 8rem; min-height: 2.6rem; }
+
+/* masters per location (stage SM) */
+.site-box { border: 1px solid var(--line, #d9dee5); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.site-box legend { padding: 0 6px; font-weight: 600; }
+.site-ticks { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0; }

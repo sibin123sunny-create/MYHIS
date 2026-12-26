@@ -186,10 +186,13 @@ def theatres(db, active=True):
     return db.execute(f"SELECT * FROM ot_theatres {'WHERE active = 1' if active else ''} ORDER BY name").fetchall()
 
 
-def surgery_services(db):
-    return db.execute("""SELECT v.*, sc.name AS subcategory FROM services v JOIN service_categories c ON c.id = v.category_id
+def surgery_services(db, everywhere=False):
+    """Operations offered at this location; `everywhere` for the tariff's own pages, which hold the group's list."""
+    from .site_masters import applies, place
+    here = "1 = 1" if everywhere else applies("services", "v", place(db))
+    return db.execute(f"""SELECT v.*, sc.name AS subcategory FROM services v JOIN service_categories c ON c.id = v.category_id
                          LEFT JOIN service_subcategories sc ON sc.id = v.subcategory_id
-                         WHERE c.name = 'Surgery' AND v.active = 1 ORDER BY v.name""").fetchall()
+                         WHERE c.name = 'Surgery' AND v.active = 1 AND {here} ORDER BY v.name""").fetchall()
 
 
 # ---------------------------------------------------------------- master
@@ -275,7 +278,7 @@ def index():
             audit("update", "ot_consent_template", t["id"])
             msg = f"Consent text saved (version {version}). Consents already prepared keep their own text."
         elif what == "procedures":
-            for s in surgery_services(db):
+            for s in surgery_services(db, everywhere=True):
                 g_ = f.get(f"grade_{s['id']}")
                 if g_ is not None:
                     mins = f.get(f"min_{s['id']}", type=int)
@@ -291,7 +294,7 @@ def index():
     return render_template("ot/tariff.html", t=settings(db), parts=PARTS, theatres=theatres(db, active=False),
                            anaesthesia=anaesthesia_types(db, active=False), grades=GRADES,
                            rooms=db.execute("SELECT * FROM ip_bed_categories ORDER BY name").fetchall(),
-                           procedures=surgery_services(db), edit_t=request.args.get("theatre", type=int),
+                           procedures=surgery_services(db, everywhere=True), edit_t=request.args.get("theatre", type=int),
                            edit_a=request.args.get("anaesthesia", type=int),
                            consents=db.execute("SELECT * FROM ot_consent_templates ORDER BY id").fetchall(),
                            edit_c=request.args.get("consent"))

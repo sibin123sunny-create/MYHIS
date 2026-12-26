@@ -1345,6 +1345,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/admin/facilities/<int:fid>` | `sites.edit` | facilities | Edit or close a facility (edit). |
 | GET,POST | `/admin/facilities/entity/new` | `sites.entity` | facilities | New legal entity (edit). |
 | GET,POST | `/admin/facilities/entity/<int:eid>` | `sites.entity` | facilities | Edit a legal entity: names, VAT and CR number (edit). |
+| GET,POST | `/admin/facilities/groups` | `sites.groups` | facilities | Location groups that tick several facilities at once on the masters (edit). |
 | POST | `/admin/facilities/work-at` | `sites.switch` | signed in | Work at another of the own facilities. |
 | GET | `/master/number-series/` | `numbering.index` | number_series | Every number series with its next number and restart. |
 | GET,POST | `/master/number-series/<key>` | `numbering.edit` | number_series | One series; POST previews or saves (edit) prefix, date, separator, digits, restart, next number. |
@@ -1401,12 +1402,15 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/price-lists/new` | `pricelists.new` | price_lists | New list (copy from another, ± %) |
 | GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list; `?tab=` services / items / packages (IVF) / surgery (flat operation packages) |
 | GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
+| GET,POST | `/master/price-lists/<int:lid>/version` | `pricelists.version` | price_lists | The list copied with every price for chosen locations (create there; several facilities only). |
 | POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`); `tab=surgery`: flat operation prices of Surgery services (`price_list_surgery_packages`, other services ignored). |
 | GET, POST | `/master/payer-contracts/` | `contracts.index` | payer_contracts (view; POST create) | Payer contracts per insurer (and plan) and a new contract (PC). |
 | GET, POST | `/master/payer-contracts/<int:cid>` | `contracts.view` | payer_contracts (view; POST edit) | Contract rules: service / sub-category / category / all medicines / inpatient admission, optional amount threshold, OP / IP / ER, *Approval required* or *Not covered*; activate / deactivate (PC). |
+| GET,POST | `/master/payer-contracts/<int:cid>/version` | `contracts.version` | payer_contracts | The contract with its rules and patient shares copied for chosen locations (create there; several facilities only). |
 | GET, POST | `/master/payer-contracts/desk` | `contracts.desk` | billing or ins_preauth (view; POST create; shared) | Insurance approvals desk: requests waiting with minutes (deemed approved after 60 minutes, CHI), IP services awaiting approval and ER services to notify (prepare the pre-authorisation), emergency admissions to notify within 24 hours, OP medicines needing approval (record the approval number) (PC). |
 | GET,POST | `/master/services/` | `services.index` | services | Index |
 | GET,POST | `/master/services/<int:sid>` | `services.index` | services | Index |
+| GET,POST | `/master/services/<int:sid>/locations` | `services.locations` | services | The service's price at one, several or all locations (edit there; several facilities only). |
 | GET,POST | `/master/services/categories` | `services.categories` | services | Categories |
 | GET,POST | `/master/services/categories/<int:cid>` | `services.categories` | services | Categories |
 | GET,POST | `/master/services/subcategories` | `services.subcategories` | services | Subcategories |
@@ -1488,6 +1492,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 |---|---|---|---|---|
 | GET | `/doctors/` | `doctors.index` | doctors | Index |
 | GET,POST | `/doctors/<int:did>/edit` | `doctors.edit` | doctors | Edit |
+| GET,POST | `/doctors/<int:did>/local-fees` | `doctors.local_fees` | doctors | The doctor's fees at one, several or all locations (edit there; several facilities only). |
 | GET,POST | `/doctors/<int:did>/link` | `doctors.link` | doctors | Attach an older, unlinked doctor profile to a Doctor / Non MD employee. |
 | GET,POST | `/doctors/new` | `doctors.create` | doctors | Add a doctor: pick a Doctor / Non MD employee (or enter a new one) and fill in the schedule. |
 | GET | `/employees/` | `employees.index` | employees | Index |

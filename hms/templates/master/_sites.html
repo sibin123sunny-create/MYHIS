@@ -1,0 +1,24 @@
+{# Applies to: all or chosen locations (stage SM). `box` = site_box(table, record id, menu, action); nothing with one facility. #}
+{% macro site_ticks(places, chosen, sets, mine) %}
+  <div class="site-ticks">
+    <label class="check"><input type="checkbox" data-check-all="site_ids"> <strong>{{ tr("Select all / none") }}</strong></label>
+    {% for p in places %}<label class="check"><input type="checkbox" name="site_ids" value="{{ p.id }}" {{ 'checked' if p.id in chosen }}> {{ p.name }}{% if not p.active %} <span class="muted small">{{ tr("(closed)") }}</span>{% endif %}</label>{% endfor %}
+  </div>
+  {% if sets %}<p class="small">{{ tr("Tick a group:") }} {% for s in sets %}<button type="button" class="btn small ghost" data-tick="site_ids" data-tick-values="{{ s.ids|join(',') }}">{{ s.name }}</button> {% endfor %}</p>{% endif %}
+{% endmacro %}
+{% macro sites_field(box) %}{% if box %}
+<fieldset class="site-box">
+  <legend>{{ tr("Applies to") }}</legend>
+  <input type="hidden" name="sites_shown" value="1">
+  <label class="check"><input type="radio" name="sites_mode" value="all" {{ 'checked' if box.mode == 'all' }} {{ 'disabled' if not box.can_all }}> {{ tr("All locations, also those added later") }}</label>
+  <label class="check"><input type="radio" name="sites_mode" value="selected" {{ 'checked' if box.mode != 'all' }}> {{ tr("Selected locations") }}</label>
+  <div data-show-for="[name=sites_mode]" data-show-values="selected">{{ site_ticks(box.places, box.chosen, box.sets, box.mine) }}</div>
+</fieldset>
+{% endif %}{% endmacro %}
+{% macro at_select(at) %}{% if several_places %}
+<select name="at" data-autosubmit aria-label="{{ tr('Location') }}">
+  <option value="">{{ tr("Every version") }}</option>
+  <option value="common" {{ 'selected' if at == 'common' }}>{{ tr("Common only") }}</option>
+  {% for p in site_places() %}<option value="{{ p.id }}" {{ 'selected' if at == p.id|string }}>{{ tr("As used at %(name)s", name=p.name) }}</option>{% endfor %}
+</select>
+{% endif %}{% endmacro %}

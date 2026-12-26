@@ -8,7 +8,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .db import audit, get_db
 from .encounter_types import all_types, doctor_fees, read_fees, save_fees
-from .modules import CLINICIAN_TYPES, requires
+from .modules import CLINICIAN_TYPES, group_editor, requires
 
 bp = Blueprint("doctors", __name__, url_prefix="/doctors")
 
@@ -195,8 +195,9 @@ def edit(did):
     fees = doctor_fees(db, did)
     if request.method == "POST":
         profile, errors = read_profile(request.form)
-        fees, fee_errors = read_fees(request.form, db)
-        errors += fee_errors
+        if group_editor():  # the common fees apply everywhere; without the group right only the own locations' (`local_fees`)
+            fees, fee_errors = read_fees(request.form, db)
+            errors += fee_errors
         if emp:  # name and contact details come from the employee record
             full_name, phone, email = emp["full_name"], emp["phone"], emp["email"]
         else:
@@ -216,4 +217,17 @@ def edit(did):
             db.commit()
             flash("Doctor saved.", "success")
             return redirect(url_for("doctors.index"))
-    return render_template("doctors/form.html", d=d, emp=emp, fees=fees, **choices())
+    return render_template("doctors/form.html", d=d, emp=emp, fees=fees, fees_locked=not group_editor(), **choices())
+
+
+@bp.route("/<int:did>/local-fees", methods=("GET", "POST"))
+@requires("doctors", "view")
+def local_fees(did):
+    """The doctor's fees at one, several or all locations (stage SM)."""
+    from . import site_masters
+    db = get_db()
+    d = get_doctor(did)
+    rows = db.execute("""SELECT t.id, t.name, f.fee FROM doctor_fees f JOIN encounter_types t ON t.id = f.encounter_type_id
+                         WHERE f.doctor_id = ? ORDER BY t.sort_order, t.name""", (did,)).fetchall()
+    return site_masters.values_page(db, "doctors", did, [(f"fee:{r['id']}", r["name"], r["fee"]) for r in rows], "doctors", d["full_name"],
+                                    url_for("doctors.index"), "doctor")

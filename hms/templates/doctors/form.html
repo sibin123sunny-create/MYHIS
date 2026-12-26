@@ -21,7 +21,9 @@
       <label>{{ tr("Email") }} <input name="email" type="email" value="{{ d.email or '' }}"></label>
     </div>
   {% endif %}
-  {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees) }}
+  {% if several_places %}<p class="small">{% if fees_locked %}{{ tr("The fees below are common to all locations: only a login with the group right changes them.") }}{% endif %}
+    <a href="{{ url_for('doctors.local_fees', did=d.id) }}">{{ tr("Fees per location") }}</a></p>{% endif %}
+  {{ profile_fields(d, departments, clinics, slot_choices, enc_types, fees, fees_locked) }}
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> {{ tr("Active (accepting appointments)") }}</label>
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('doctors.index') }}">{{ tr("Cancel") }}</a>

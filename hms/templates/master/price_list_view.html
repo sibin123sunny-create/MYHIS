@@ -6,11 +6,12 @@
     <h1>{{ pl.name }}</h1>
     <p class="muted">{{ pl.payer_type }}{% if pl.payer_type == 'Insurance' %} · {{ pl.insurance_company or 'all companies' }}{% endif %}
       · {{ pl.valid_from|nice_date if pl.valid_from else 'open' }} – {{ pl.valid_to|nice_date if pl.valid_to else 'open' }}
-      · {% if not pl.active %}{{ tr("Inactive") }}{% elif in_force %}<span class="badge ok">{{ tr("In force") }}</span>{% else %}<span class="badge">{{ tr("Not in force today") }}</span>{% endif %}</p>
+      · {% if not pl.active %}{{ tr("Inactive") }}{% elif in_force %}<span class="badge ok">{{ tr("In force") }}</span>{% else %}<span class="badge">{{ tr("Not in force today") }}</span>{% endif %}{% if several_places %} · {{ site_names('price_lists', pl.id) or tr('All locations') }}{% endif %}</p>
   </div>
   <div class="toolbar">
     <a class="btn ghost" href="{{ url_for('pricelists.index') }}">{{ tr("All lists") }}</a>
-    {% if can('price_lists', 'edit') %}<a class="btn" href="{{ url_for('pricelists.edit', lid=pl.id) }}">{{ tr("Edit details") }}</a>{% endif %}
+    {% if several_places and site_may_add('price_lists') %}<a class="btn" href="{{ url_for('pricelists.version', lid=pl.id) }}">{{ tr("Version for other locations") }}</a>{% endif %}
+    {% if site_may_change('price_lists', pl.id, 'price_lists') %}<a class="btn" href="{{ url_for('pricelists.edit', lid=pl.id) }}">{{ tr("Edit details") }}</a>{% endif %}
   </div>
 </div>
 <div class="tabs">
@@ -33,7 +34,7 @@
   <label class="check"><input type="checkbox" name="only" value="1" {{ 'checked' if only }} data-autosubmit> {{ tr("Priced in this list only") }}</label>
   <button class="btn">{{ tr("Search") }}</button>
 </form>
-{% set editable = can('price_lists', 'edit') %}
+{% set editable = site_may_change('price_lists', pl.id, 'price_lists') %}
 <form class="card" method="post" action="{{ url_for('pricelists.save_prices', lid=pl.id) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="q" value="{{ q }}">

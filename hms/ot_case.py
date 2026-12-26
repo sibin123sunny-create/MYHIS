@@ -24,6 +24,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .db import audit, get_db
 from .errors import RuleError
 from .modules import require, requires
+from .site_masters import applies, place
 
 bp = Blueprint("otcase", __name__, url_prefix="/ot/case")
 
@@ -119,9 +120,10 @@ def case(rid):
                            anaesthesia=anaesthesia_types(db), services=surgery_services(db),
                            sides=["N/A", "Left", "Right", "Bilateral"], minutes=actual_minutes(c),
                            now=datetime.now().strftime("%Y-%m-%dT%H:%M"), cssd_packs=cssd_packs(db, rid),
-                           histo_services=db.execute("""SELECT v.id, v.code, v.name FROM services v
+                           histo_services=db.execute(f"""SELECT v.id, v.code, v.name FROM services v
                                JOIN service_subcategories sc ON sc.id = v.subcategory_id
-                               WHERE v.active = 1 AND sc.name IN ('Histopathology', 'Cytology') ORDER BY v.name""").fetchall(),
+                               WHERE v.active = 1 AND sc.name IN ('Histopathology', 'Cytology')
+                                   AND {applies('services', 'v', place(db))} ORDER BY v.name""").fetchall(),
                            implants=implant_uses(db, rid),
                            loaners=db.execute("SELECT id, loaner_no, name FROM cssd_loaners WHERE ot_request_id = ?",
                                               (rid,)).fetchall())

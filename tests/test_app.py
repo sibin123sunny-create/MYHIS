@@ -26472,3 +26472,266 @@ def test_facilities_backup_and_restore(client, app, two_sites, empty_pg, tmp_pat
         assert back.execute("SELECT COUNT(*) FROM diag_settings").fetchone()[0] == sum(rows_of(f)["diag_settings"][0] for f in (1, two_sites))
     with pytest.raises(RuntimeError, match="several facilities"):  # never opened as the HIS's own SQLite database
         create_app({"DATABASE": str(file), "DATABASE_URL": "", "SECRET_KEY": "x" * 32})
+
+
+# ---------------------------------------------------------------- SM: masters common, per location or for several
+
+def test_every_master_has_a_kind():
+    """SM rule 8: each master table is in exactly one kind."""
+    from hms.facility_map import SHARED
+    from hms.site_masters import KINDS, WIRED
+    masters = {t for names, why in SHARED.items() if why in ("group standard", "group contract", "one person, several places") for t in names.split()}
+    kinds = [t for names in KINDS.values() for t in names.split()]
+    assert len(kinds) == len(set(kinds)) and set(kinds) == masters
+    assert WIRED <= set((KINDS["A"] + " " + KINDS["B"]).split())
+
+
+def test_service_pickers_ask_for_the_location():
+    """SM rule 13: code that offers active services takes only those of the location, or is a setup page named here."""
+    import pathlib
+    setup = {"blood_bank/masters.py": 2, "codesets.py": 2, "contracts.py": 1, "cssd/masters.py": 1, "dental.py": 1, "diag_master.py": 1, "obstetrics.py": 2,
+             "price_lists.py": 2, "rad_safety.py": 1, "lab_qc.py": 0}
+    fixed = {"orders.py": 1, "ambulance.py": 1, "dialysis_billing.py": 1, "ot_case.py": 1}  # one service by its code or id: `service_lines` checks the location
+    found = {}
+    for p in pathlib.Path("hms").rglob("*.py"):
+        text = p.read_text(encoding="utf-8")
+        for m in re.finditer(r"(?:FROM|JOIN) services\b(.{0,420}?)(?:\"\"\"|\"[,)]|\.fetch)", text, re.S):
+            if re.search(r"(?<![a-z]\.)(?:\b[vs]\.)?active = 1", m[1]) and "applies(" not in m[1] and "{here}" not in m[1]:
+                found[p.relative_to("hms").as_posix()] = found.get(p.relative_to("hms").as_posix(), 0) + 1
+    extra = {k: n for k, n in found.items() if n > setup.get(k, 0) + fixed.get(k, 0)}
+    assert not extra, extra
+
+
+def test_one_facility_has_no_location_choice(client, app):
+    """SM: with one location no screen changes, and the pages of the choice don't exist."""
+    login(client)
+    for path in ("/master/services/", "/master/price-lists/", "/master/price-lists/new", "/master/payer-contracts/", "/doctors/1/edit"):
+        page = client.get(path).get_data(as_text=True)
+        assert "sites_mode" not in page and "Every version" not in page and "per location" not in page, path
+    assert client.get("/master/services/1/locations").status_code == client.get("/doctors/1/local-fees").status_code == 404
+    client.post("/master/price-lists/new", data={"_csrf": token(client, "/master/price-lists/new"), "name": "Cash", "payer_type": "Self pay", "active": "1",
+                                                 "sites_shown": "1", "sites_mode": "selected", "site_ids": "1"})
+    assert in_db(app, "SELECT COUNT(*) FROM price_lists WHERE name = 'Cash'") == [(1,)] and in_db(app, "SELECT COUNT(*) FROM master_sites") == [(0,)]
+    lid = in_db(app, "SELECT id FROM price_lists WHERE name = 'Cash'")[0][0]
+    assert client.get(f"/master/price-lists/{lid}/version").status_code == 404
+
+
+def test_copied_price_list_holds_every_kind_of_price(client, app):
+    """Copying used to leave out consultation fees, bed charges and what a surgery package covers."""
+    login(client)
+    new = lambda **d: client.post("/master/price-lists/new", data={"_csrf": token(client, "/master/price-lists/new"), "payer_type": "Corporate", **d})
+    new(name="First", active="1")
+    src = in_db(app, "SELECT id FROM price_lists WHERE name = 'First'")[0][0]
+    sid = in_db(app, "SELECT id FROM services ORDER BY id LIMIT 1")[0][0]
+    bed = in_db(app, "INSERT INTO ip_bed_categories (name, rate) VALUES ('Copy room', 500)", save=True)
+    in_db(app, "INSERT INTO price_list_items (list_id, service_id, price) VALUES (?, ?, 100)", (src, sid), save=True)
+    in_db(app, "INSERT INTO price_list_consultations (list_id, encounter_type_id, price) VALUES (?, 1, 200)", (src,), save=True)
+    in_db(app, "INSERT INTO price_list_beds (list_id, bed_category_id, price) VALUES (?, ?, 300)", (src, bed), save=True)
+    in_db(app, "INSERT INTO price_list_surgery_packages (list_id, service_id, price, stay_days, bilateral, room_category_id) VALUES (?, ?, 400, 3, 1, ?)", (src, sid, bed), save=True)
+    new(name="Second", copy_from=src, adjust="10")
+    dst = in_db(app, "SELECT id FROM price_lists WHERE name = 'Second'")[0][0]
+    got = [in_db(app, f"SELECT price FROM {t} WHERE list_id = ?", (dst,))[0][0] for t in ("price_list_items", "price_list_consultations", "price_list_beds")]
+    assert got == pytest.approx([110, 220, 330])
+    assert in_db(app, "SELECT price, stay_days, bilateral, room_category_id FROM price_list_surgery_packages WHERE list_id = ?", (dst,)) == [(pytest.approx(440), 3, 1, bed)]
+
+
+@pytest.fixture
+def seven_sites(client, app, two_sites):
+    """Seven facilities: ids in order, the first two are the fixture's."""
+    ids = [1, two_sites] + [in_db(app, "INSERT INTO facilities (legal_entity_id, code, name) VALUES (1, ?, ?)", (c, f"Site {c}"), save=True) for c in "CDEF"]
+    client.post("/admin/facilities/new", data={"_csrf": token(client, "/admin/facilities/new"), "code": "G", "kind": "Hospital", "name": "Site G", "legal_entity_id": "1"})
+    return ids + [in_db(app, "SELECT id FROM facilities WHERE code = 'G'")[0][0]]
+
+
+def visit_at(client, app, fid, pid, **extra):
+    work_at(client, fid)
+    r = walk_in(client, pid, doctor_id=1, **extra)
+    assert r.status_code == 302, r.get_data(as_text=True)[-3000:]
+    return enc_id(r)
+
+
+def ticks(ids, **d):
+    return {"sites_shown": "1", "sites_mode": "selected", "site_ids": [str(i) for i in ids], **d}
+
+
+def test_masters_three_prices_for_seven_locations(client, app, seven_sites):
+    """SM-1: locations 1-3 pay 120, 4-6 pay 90, the seventh the common price: in the picker, on the order and on the bill. The same for a fee."""
+    s = seven_sites
+    svc, common = in_db(app, "SELECT id, price FROM services WHERE code = 'L001'")[0]
+    # a group of locations is only a shortcut
+    r = client.post("/admin/facilities/groups", data={"_csrf": token(client, "/admin/facilities/groups"), "name": "Branches 1-3", "site_ids": s[:3]}, follow_redirects=True).get_data(as_text=True)
+    assert "Group saved." in r, re.findall(r"<h1>.*|<p.*", r)[-6:]
+    url = f"/master/services/{svc}/locations"
+    page = client.get(url).get_data(as_text=True)
+    assert f'data-tick-values="{",".join(map(str, sorted(s[:3])))}"' in page and "Branches 1-3" in page
+    for ids, price in ((s[:3], "120"), (s[3:6], "90")):
+        assert client.post(url, data={"_csrf": token(client, url), "field": "price", "value": price, "site_ids": ids}).status_code == 302
+    assert "Tick at least one" in client.post(url, data={"_csrf": token(client, url), "field": "price", "value": "5"}, follow_redirects=True).get_data(as_text=True)
+    fees = "/doctors/1/local-fees"
+    tid, fee = in_db(app, "SELECT encounter_type_id, fee FROM doctor_fees WHERE doctor_id = 1 ORDER BY encounter_type_id LIMIT 1")[0]
+    client.post(fees, data={"_csrf": token(client, fees), "field": f"fee:{tid}", "value": "175", "site_ids": s[3:6]})
+    old = None
+    for n, (fid, price, charge) in enumerate(((s[1], 120, fee), (s[4], 90, 175), (s[6], common, fee))):
+        eid = visit_at(client, app, fid, n + 1, encounter_type_id=tid)
+        pid = in_db(app, "SELECT patient_id FROM encounters WHERE id = ?", (eid,))[0][0]
+        got = [x for x in client.get(f"/emr/orders/services?q=L001&eid={eid}").get_json()["results"] if x["id"] == svc]
+        assert got[0]["price"] == pytest.approx(price)
+        order_services(client, pid, eid, [svc])
+        assert in_db(app, "SELECT rate, amount FROM service_orders WHERE encounter_id = ?", (eid,)) == [(pytest.approx(price), pytest.approx(price))]
+        assert in_db(app, """SELECT i.amount FROM bill_items i JOIN bills b ON b.id = i.bill_id WHERE b.encounter_id = ?
+                             AND b.bill_type = 'Consultation'""", (eid,)) == [(pytest.approx(charge),)]
+        old = old or eid
+    # the common fee is saved again: the locations keep theirs (`save_fees` replaces the rows)
+    with app.app_context():
+        from hms.encounter_types import doctor_fees, fee_of, save_fees
+        db = get_db()
+        save_fees(db, 1, doctor_fees(db, 1))
+        db.commit()
+        assert fee_of(db, 1, tid, s[4]) == 175 and fee_of(db, 1, tid, s[0]) == fee
+    # a new price changes nothing already ordered; removing it brings the common one back
+    work_at(client, 1)
+    client.post(url, data={"_csrf": token(client, url), "what": "remove", "field": "price", "site_ids": s[:3]})
+    assert in_db(app, "SELECT rate FROM service_orders WHERE encounter_id = ?", (old,)) == [(120.0,)]
+    assert in_db(app, "SELECT COUNT(*) FROM master_values WHERE table_name = 'services'") == [(3,)]
+    assert in_db(app, "SELECT COUNT(*) FROM audit_log WHERE action = 'local_value'") == [(4,)]
+    # with every other location closed, the open one keeps its own price
+    in_db(app, "UPDATE facilities SET active = CASE WHEN id = ? THEN 1 ELSE 0 END", (s[4],), save=True)
+    with app.test_request_context():
+        from hms.price_lists import master_price
+        db = get_db()
+        from hms import sites
+        sites.apply(db)
+        assert master_price(db, {"id": svc, "price": common}) == 90
+
+
+def test_masters_service_only_at_some_locations(client, app, seven_sites):
+    """SM rules 6, 13, 14: not offered elsewhere, also when the id is sent by hand."""
+    s = seven_sites
+    svc, code, name, cat = in_db(app, "SELECT id, code, name, category_id FROM services WHERE code = 'L001'")[0]
+    form = {"code": code, "name": name, "category_id": cat, "price": "50", "active": "1"}
+    url = f"/master/services/{svc}"
+    r = client.post(url, data={"_csrf": token(client, url), **form, **ticks([])})
+    assert "Tick at least one location" in r.get_data(as_text=True) and in_db(app, "SELECT COUNT(*) FROM master_sites") == [(0,)]
+    client.post(url, data={"_csrf": token(client, url), **form, **ticks([s[1], s[4]])})
+    client.post(url, data={"_csrf": token(client, url), **form})  # a form without the box changes no location
+    assert in_db(app, "SELECT COUNT(*) FROM master_sites WHERE table_name = 'services'") == [(2,)]
+    for n, (fid, there) in enumerate(((s[1], True), (s[2], False))):
+        eid = visit_at(client, app, fid, n + 1)
+        pid = in_db(app, "SELECT patient_id FROM encounters WHERE id = ?", (eid,))[0][0]
+        assert any(x["id"] == svc for x in client.get(f"/emr/orders/services?q=L001&eid={eid}").get_json()["results"]) is there
+        r = order_services(client, pid, eid, [svc])
+        assert in_db(app, "SELECT COUNT(*) FROM service_orders WHERE encounter_id = ?", (eid,)) == [(int(there),)]
+        if not there:
+            assert "offered at this location" in client.get(r.headers["Location"]).get_data(as_text=True)
+    shown = lambda at: "L001" in client.get(f"/master/services/?q=L001&at={at}").get_data(as_text=True).split("<tbody>")[1].split("</tbody>")[0]
+    assert shown(s[1]) and not shown(s[2]) and not shown("common") and shown("")
+
+
+def test_masters_price_list_and_contract_versions(client, app, seven_sites):
+    """SM rules 2, 3, 12: the insurer's list and contract per location; clashes; everything is copied."""
+    from hms import contracts, price_lists
+    s = seven_sites
+    svc = in_db(app, "SELECT id FROM services WHERE code = 'L001'")[0][0]
+    from hms.fields import lookups
+    with app.app_context():
+        company = [c for c in lookups()["insurance_company"] if c != "Self pay"][0]
+    new = "/master/price-lists/new"
+    mk = lambda name, **d: client.post(new, data={"_csrf": token(client, new), "name": name, "payer_type": "Insurance", "active": "1", **d}, follow_redirects=True).get_data(as_text=True)
+    mk("Insurer common", insurance_company=company, sites_shown="1", sites_mode="all")
+    mk("Any insurer at 4", **ticks([s[3]]))
+    common, general = (in_db(app, "SELECT id FROM price_lists WHERE name = ?", (n,))[0][0] for n in ("Insurer common", "Any insurer at 4"))
+    in_db(app, "INSERT INTO price_list_items (list_id, service_id, price) VALUES (?, ?, 80)", (common, svc), save=True)
+    in_db(app, "INSERT INTO price_list_consultations (list_id, encounter_type_id, price) VALUES (?, 1, 200)", (common,), save=True)
+    v = f"/master/price-lists/{common}/version"
+    ver = lambda name, ids, **d: client.post(v, data={"_csrf": token(client, v), "name": name, **ticks(ids), **d}, follow_redirects=True).get_data(as_text=True)
+    assert "with 2 prices copied" in ver("Insurer 1-3", s[:3], adjust="10")
+    assert "already in force" in ver("Insurer 3-5", s[2:5]) and "Tick at least one" in ver("Nowhere", [])
+    ver("Insurer 5-6", s[4:6], adjust="50")
+    first = in_db(app, "SELECT id, based_on_id FROM price_lists WHERE name = 'Insurer 1-3'")[0]
+    assert first[1] == common
+    # moving a version onto another's location is refused too
+    url = f"/master/price-lists/{first[0]}/edit"
+    r = client.post(url, data={"_csrf": token(client, url), "name": "Insurer 1-3", "payer_type": "Insurance", "insurance_company": company, "active": "1", **ticks(s[:5])})
+    assert "already in force" in r.get_data(as_text=True)
+    with app.app_context():
+        db = get_db()
+        policy = db.execute("INSERT INTO patient_insurance (patient_id, ins_company, ins_plan, ins_policy_number) VALUES (1, ?, 'Gold', 'P1')", (company,)).lastrowid
+        db.commit()
+        price = lambda fid: price_lists.service_price(db, price_lists.resolve(db, "Insurance", policy, facility=fid), {"id": svc, "price": 50}, fid)[0]
+        # location 4 has only a list for any insurer: the insurer's own common list still comes first
+        assert [round(price(f)) for f in s] == [88, 88, 88, 80, 120, 120, 80]
+        cid = db.execute("INSERT INTO payer_contracts (company) VALUES (?)", (company,)).lastrowid
+        db.execute("INSERT INTO payer_contract_rules (contract_id, scope, scope_id, min_amount, action, applies_op, applies_ip, applies_er) VALUES (?, 'Service', ?, 10, 'Approval required', 1, 1, 0)", (cid, svc))
+        db.execute("INSERT INTO payer_contract_shares (contract_id, care_type, pct, max_amount) VALUES (?, 'Specialist (referred)', 10, 75)", (cid,))
+        db.commit()
+    v = f"/master/payer-contracts/{cid}/version"
+    cver = lambda ids: client.post(v, data={"_csrf": token(client, v), **ticks(ids)}, follow_redirects=True).get_data(as_text=True)
+    assert "same rules and patient shares" in cver(s[:2])
+    assert "already covers Bravo Hospital" in cver([s[1], s[2]])
+    mine = in_db(app, "SELECT id FROM payer_contracts WHERE based_on_id = ?", (cid,))[0][0]
+    cols = "scope, scope_id, min_amount, action, applies_op, applies_ip, applies_er"
+    assert in_db(app, f"SELECT {cols} FROM payer_contract_rules WHERE contract_id = ?", (mine,)) == in_db(app, f"SELECT {cols} FROM payer_contract_rules WHERE contract_id = ?", (cid,))
+    in_db(app, "INSERT INTO payer_contracts (company, plan) VALUES (?, 'Gold')", (company,), save=True)
+    in_db(app, "UPDATE payer_contract_shares SET pct = 5 WHERE contract_id = ?", (mine,), save=True)
+    with app.app_context():
+        db = get_db()
+        got = [contracts.contract_for(db, company, None, facility=f)["id"] for f in s]
+        assert got == [mine, mine] + [cid] * 5
+        assert contracts.contract_for(db, company, "Gold", facility=s[0])["id"] not in (mine, cid)  # the plan's own comes first
+    # switched off, another version made for the same place, switched on again: refused
+    page = f"/master/payer-contracts/{mine}"
+    client.post(page, data={"_csrf": token(client, page), "what": "toggle"})
+    cver([s[1], s[2]])
+    assert "already covers Bravo Hospital" in client.post(page, data={"_csrf": token(client, page), "what": "toggle"}, follow_redirects=True).get_data(as_text=True)
+    assert in_db(app, "SELECT active FROM payer_contracts WHERE id = ?", (mine,)) == [(0,)]
+
+
+def test_masters_who_may_change(client, app, two_sites):
+    """SM rule 16: common records and versions reaching beyond the own locations need the group right, on every form of the record."""
+    svc = in_db(app, "SELECT id FROM services WHERE code = 'L001'")[0][0]
+    new = "/master/price-lists/new"
+    for name, ids in (("Common", None), ("Only first", [1]), ("Both", [1, two_sites])):
+        client.post(new, data={"_csrf": token(client, new), "name": name, "payer_type": {"Common": "Corporate"}.get(name, "Insurance" if name == "Both" else "Self pay"), "active": "1",
+                               **(ticks(ids) if ids else {"sites_shown": "1", "sites_mode": "all"})})
+    lists = dict(in_db(app, "SELECT name, id FROM price_lists"))
+    con = in_db(app, "INSERT INTO payer_contracts (company) VALUES ('Common Co')", save=True)
+    work_at(client, two_sites)
+    make_user(client, app, "bravo.local", privs=[f"{m}:{a}" for m in ("price_lists", "payer_contracts", "services", "doctors") for a in ("view", "create", "edit")])
+    uid = in_db(app, "SELECT id FROM users WHERE username = 'bravo.local'")[0][0]
+    in_db(app, "INSERT OR IGNORE INTO user_facilities (user_id, facility) VALUES (?, ?)", (uid, two_sites), save=True)
+    me = app.test_client()
+    login(me, "bravo.local", "secret-pass-1")
+    post = lambda path, **d: me.post(path, data={"_csrf": token(me, new), **d})
+    for name in lists:  # none of them is Bravo's alone
+        assert me.get(f"/master/price-lists/{lists[name]}").status_code == 200 and me.get(f"/master/price-lists/{lists[name]}/edit").status_code == 403
+        assert post(f"/master/price-lists/{lists[name]}/prices", **{f"price_{svc}": "1"}).status_code == 403
+    for what in ("toggle", "rule", "share", "chi_shares", "delete_rule", "sites"):
+        assert post(f"/master/payer-contracts/{con}", what=what).status_code == 403
+    assert post(new, name="X", payer_type="Corporate").status_code == 403  # no box: it would be common
+    assert post(new, name="X", payer_type="Corporate", sites_shown="1", sites_mode="all").status_code == 403
+    assert "you have this right yourself" in post(new, name="X", payer_type="Corporate", active="1", **ticks([1])).get_data(as_text=True)
+    assert in_db(app, "SELECT COUNT(*) FROM price_lists") == [(3,)]
+    # the own location: a version, its prices, a service's price and a doctor's fee
+    v = f"/master/price-lists/{lists['Common']}/version"
+    assert me.get(v).status_code == 200 and post(v, name="Bravo own", **ticks([two_sites])).status_code == 302
+    own = in_db(app, "SELECT id FROM price_lists WHERE name = 'Bravo own'")[0][0]
+    assert post(f"/master/price-lists/{own}/prices", **{f"price_{svc}": "33"}).status_code == 302
+    assert in_db(app, "SELECT price FROM price_list_items WHERE list_id = ?", (own,)) == [(33.0,)]
+    post(f"/master/services/{svc}/locations", field="price", value="44", site_ids=str(two_sites))
+    post(f"/master/services/{svc}/locations", field="price", value="1", site_ids="1")
+    assert in_db(app, "SELECT facility, value FROM master_values WHERE table_name = 'services'") == [(two_sites, 44.0)]
+    in_db(app, "INSERT INTO master_values (table_name, row_id, field, facility, value) VALUES ('services', ?, 'price', 1, 77)", (svc,), save=True)
+    assert post(f"/master/services/{svc}/locations", what="remove", field="price", site_ids="1").status_code == 403
+    # the common fees stay as they are when the doctor is saved without the group right
+    fees = in_db(app, "SELECT encounter_type_id, fee FROM doctor_fees WHERE doctor_id = 1 ORDER BY 1")
+    d = in_db(app, "SELECT department_id, slot_minutes, work_start, work_end FROM doctors WHERE id = 1")[0]
+    r = post("/doctors/1/edit", full_name="Dr. Asha Menon", active="1", department_id=d[0], slot_minutes=d[1], work_start=d[2], work_end=d[3], **{f"et_{fees[0][0]}": "1", f"fee_{fees[0][0]}": "1"})
+    assert r.status_code == 302, r.get_data(as_text=True)[-2500:]
+    assert in_db(app, "SELECT encounter_type_id, fee FROM doctor_fees WHERE doctor_id = 1 ORDER BY 1") == fees
+
+
+def test_masters_pages_in_arabic(client, app, two_sites):
+    client.post("/language", data={"_csrf": token(client, "/account"), "language": "ar", "next": "/"})
+    for path in ("/master/services/", "/master/services/1/locations", "/doctors/1/local-fees", "/admin/facilities/groups", "/master/price-lists/new"):
+        page = client.get(path)
+        assert page.status_code == 200 and "المواقع" in page.get_data(as_text=True), path

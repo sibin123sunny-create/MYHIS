@@ -288,6 +288,51 @@ def edit(fid):
                            entities=db.execute("SELECT id, name FROM legal_entities WHERE active = 1 ORDER BY name").fetchall())
 
 
+@bp.route("/groups", methods=("GET", "POST"))
+@requires("facilities", "edit")
+def groups():
+    """Named groups of locations that tick several at once on the masters (stage SM, rule 1). Changing one changes no master."""
+    from .db import audit, get_db
+    db = get_db()
+    if request.method == "POST":
+        sid, name = request.form.get("id", type=int), " ".join(request.form.get("name", "").split())[:60]
+        if sid and not db.execute("SELECT 1 FROM facility_sets WHERE id = ?", (sid,)).fetchone():
+            abort(404)
+        if sid and request.form.get("what") == "delete":
+            db.execute("DELETE FROM facility_set_members WHERE set_id = ?", (sid,))
+            db.execute("DELETE FROM facility_sets WHERE id = ?", (sid,))
+            audit("delete", "facility_set", sid)
+            db.commit()
+            flash("Group removed. The masters keep their locations.", "success")
+            return redirect(url_for("sites.groups"))
+        ids = {int(x) for x in request.form.getlist("site_ids") if x.isdigit()} & set(all_ids(db, closed=False))
+        errors = [] if name else ["Enter the group's name."]
+        if not ids:
+            errors.append("Tick at least one location.")
+        if db.execute("SELECT 1 FROM facility_sets WHERE name = ? COLLATE NOCASE AND id != ?", (name, sid or 0)).fetchone():
+            errors.append("Another group has this name.")
+        for e in errors:
+            flash(e, "error")
+        if not errors:
+            if sid:
+                db.execute("UPDATE facility_sets SET name = ? WHERE id = ?", (name, sid))
+                db.execute("DELETE FROM facility_set_members WHERE set_id = ?", (sid,))
+            else:
+                sid = db.execute("INSERT INTO facility_sets (name) VALUES (?)", (name,)).lastrowid
+            for f in sorted(ids):
+                db.execute("INSERT INTO facility_set_members (set_id, facility) VALUES (?, ?)", (sid, f))
+            audit("save", "facility_set", sid, f"{name}: {', '.join(map(str, sorted(ids)))}")
+            db.commit()
+            flash("Group saved.", "success")
+        return redirect(url_for("sites.groups"))
+    sets = {}
+    for r in db.execute("""SELECT s.id, s.name, m.facility FROM facility_sets s LEFT JOIN facility_set_members m ON m.set_id = s.id
+                           ORDER BY s.name, m.facility"""):
+        sets.setdefault((r["id"], r["name"]), []).append(r["facility"])
+    return render_template("admin/facility_groups.html", sets=[{"id": k[0], "name": k[1], "ids": v} for k, v in sets.items()],
+                           places=db.execute("SELECT id, name FROM facilities WHERE active = 1 ORDER BY name").fetchall())
+
+
 @bp.route("/entity/new", methods=("GET", "POST"), defaults={"eid": None})
 @bp.route("/entity/<int:eid>", methods=("GET", "POST"))
 @requires("facilities", "edit")

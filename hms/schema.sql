@@ -1038,6 +1038,33 @@ CREATE TABLE IF NOT EXISTS user_facilities (          -- where a login may work 
     PRIMARY KEY (user_id, facility)
 );
 
+-- Masters per location (stage SM): the chosen locations of a record; no row = all locations
+CREATE TABLE IF NOT EXISTS master_sites (
+    table_name TEXT    NOT NULL,
+    row_id     INTEGER NOT NULL,
+    facility   INTEGER NOT NULL REFERENCES facilities(id),
+    PRIMARY KEY (table_name, row_id, facility)
+);
+-- the value one location has instead of the common one (a service's price, a doctor's fee)
+CREATE TABLE IF NOT EXISTS master_values (
+    table_name TEXT    NOT NULL,
+    row_id     INTEGER NOT NULL,
+    field      TEXT    NOT NULL,
+    facility   INTEGER NOT NULL REFERENCES facilities(id),
+    value      REAL    NOT NULL,
+    PRIMARY KEY (table_name, row_id, field, facility)
+);
+-- named groups of locations ("Branches 1-3"): a shortcut on the selection box, the ticked locations are what is stored
+CREATE TABLE IF NOT EXISTS facility_sets (
+    id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT    NOT NULL UNIQUE COLLATE NOCASE
+);
+CREATE TABLE IF NOT EXISTS facility_set_members (
+    set_id   INTEGER NOT NULL REFERENCES facility_sets(id) ON DELETE CASCADE,
+    facility INTEGER NOT NULL REFERENCES facilities(id),
+    PRIMARY KEY (set_id, facility)
+);
+
 -- Encounters (visits): created when a patient arrives, from a checked-in appointment or as a walk-in.
 CREATE TABLE IF NOT EXISTS encounters (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2557,7 +2584,8 @@ CREATE TABLE IF NOT EXISTS price_lists (
     notes TEXT,
     created_by INTEGER REFERENCES users(id),
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    updated_at TEXT
+    updated_at TEXT,
+    based_on_id INTEGER REFERENCES price_lists(id)   -- a version for some locations: the list it was made from
 );
 CREATE TABLE IF NOT EXISTS price_list_items (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5092,7 +5120,8 @@ CREATE TABLE IF NOT EXISTS payer_contracts (
     notes       TEXT,
     active      INTEGER NOT NULL DEFAULT 1,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    created_by  INTEGER REFERENCES users(id)
+    created_by  INTEGER REFERENCES users(id),
+    based_on_id INTEGER REFERENCES payer_contracts(id)
 );
 CREATE TABLE IF NOT EXISTS payer_contract_rules (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,

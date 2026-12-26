@@ -1,5 +1,5 @@
 {# Doctor scheduling fields, shared by the user form and the doctor-only form. Expects `d`. #}
-{% macro profile_fields(d, departments, clinics, slot_choices, enc_types, fees) -%}
+{% macro profile_fields(d, departments, clinics, slot_choices, enc_types, fees, fees_locked=false) -%}
 <div class="grid">
   <label>{{ tr("Clinic (Specialty)") }}
     <select name="clinic_id" id="clinicSel">
@@ -24,10 +24,10 @@
   <tbody>
   {% for t in enc_types if t.active or t.id in fees %}
     <tr class="{{ 'inactive' if not t.active }}">
-      <td><input type="checkbox" name="et_{{ t.id }}" value="1" id="et{{ t.id }}" {{ 'checked' if t.id in fees }}></td>
+      <td><input type="checkbox" name="et_{{ t.id }}" value="1" id="et{{ t.id }}" {{ 'checked' if t.id in fees }} {{ 'disabled' if fees_locked }}></td>
       <td><label for="et{{ t.id }}" class="inline">{{ t.name }}</label>{% if t.follow_up %} <span class="muted small">{{ tr("follow-up") }}</span>{% endif %}{% if not t.active %} <span class="muted small">{{ tr("(inactive)") }}</span>{% endif %}</td>
       <td>{{ tr(t.base_type) }}</td>
-      <td class="right"><input type="number" name="fee_{{ t.id }}" min="0" step="0.01" value="{{ '%.2f'|format(fees[t.id]) if t.id in fees else '' }}" aria-label="{{ t.name }} fee" class="fee-input"></td>
+      <td class="right"><input type="number" name="fee_{{ t.id }}" min="0" step="0.01" value="{{ '%.2f'|format(fees[t.id]) if t.id in fees else '' }}" aria-label="{{ t.name }} fee" class="fee-input" {{ 'disabled' if fees_locked }}></td>
     </tr>
   {% else %}
     <tr><td colspan="4" class="muted">{{ tr("No encounter types – add them in Master → Encounter Types.") }}</td></tr>

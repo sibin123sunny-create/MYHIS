@@ -2,6 +2,7 @@
 {% block title %}{{ tr("Facilities") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr("Facilities") }}</h1>
+  {% if can('facilities', 'edit') and several_places %}<a class="btn ghost" href="{{ url_for('sites.groups') }}">{{ tr("Location groups") }}</a>{% endif %}
   {% if can('facilities', 'edit') and not why_not %}<a class="btn" href="{{ url_for('sites.edit') }}">{{ tr("New facility") }}</a>{% endif %}</div>
 <p class="muted">{{ tr("The hospitals, centres and stores of the group. Each has its own visits, beds, bills, stock, privileges and settings; patients are shared.") }}</p>
 {% if why_not %}<p class="small muted">{{ msg(why_not) }}</p>{% endif %}

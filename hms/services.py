@@ -17,7 +17,8 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from .auth import login_required
 from .db import audit, get_db
-from .modules import require
+from .modules import require, requires
+from . import site_masters
 
 bp = Blueprint("services", __name__, url_prefix="/master/services")
 CODE_RE = re.compile(r"[A-Z0-9][A-Z0-9_-]{0,19}")
@@ -156,13 +157,15 @@ def index(sid=None):
         if current is None:
             abort(404)
     if request.method == "POST":
-        require("services", "edit" if sid else "create")
+        if not (site_masters.may_change(db, "services", sid, "services") if sid else site_masters.may_add(db, "services")):
+            abort(403)
+        ids, site_errors = site_masters.read_sites(db, "services", sid, "services", "edit" if sid else "create")
         f = request.form
         d = {"code": f.get("code", "").strip().upper()[:20], "name": " ".join(f.get("name", "").split())[:150],
              "category_id": f.get("category_id", type=int), "subcategory_id": f.get("subcategory_id", type=int),
              "department_id": _dept(db, f.get("department_id")),
              "instructions": f.get("instructions", "").strip()[:300] or None, "active": 1 if f.get("active") else 0}
-        errors = []
+        errors = site_errors
         try:
             d["price"] = round(finite_float((f.get("price") or "0").replace(",", "")), 2)
             if d["price"] < 0:
@@ -203,6 +206,7 @@ def index(sid=None):
                 sid = db.execute(f"INSERT INTO services ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
                                  list(d.values())).lastrowid
                 audit("create", "service", sid)
+            site_masters.save_sites(db, "services", sid, ids, "service")
             db.commit()
             flash(f"{d['code']} {d['name']} saved.", "success")
             return redirect(url_for("services.index", category_id=request.args.get("category_id") or None,
@@ -225,15 +229,38 @@ def index(sid=None):
     if status in ("1", "0"):
         where.append("v.active = ?")
         params.append(int(status))
+    cond, at = site_masters.at_filter(db, "services", "v")
+    if cond:
+        where.append(cond)
     w = " AND ".join(where)
     total = db.execute(f"SELECT COUNT(*) FROM services v WHERE {w}", params).fetchone()[0]
     rows = db.execute(f"""{SERVICE_SQL} WHERE {w} ORDER BY c.sort_order, c.name, s.sort_order, s.name, v.name
                           LIMIT ? OFFSET ?""", params + [PAGE, (page - 1) * PAGE]).fetchall()
     return render_template("master/services.html", rows=rows, current=current or {"active": 1, "category_id": cat,
                                                                                   "subcategory_id": sub},
-                           sid=sid, q=q, cat=cat, sub=sub, status=status, page=page, total=total,
+                           sid=sid, q=q, cat=cat, sub=sub, status=status, page=page, at=at,
+                           local_prices=local_prices(db, [r["id"] for r in rows]), total=total,
                            pages=max((total + PAGE - 1) // PAGE, 1), categories=categories_list(db),
                            subcategories=subcategories_list(db), departments=departments(db))
+
+
+def local_prices(db, ids):
+    """{service id: [(price, names of the locations)]} for the list."""
+    if not site_masters.several():
+        return {}
+    return {k[0]: [(v, site_masters.names(db, places)) for v, places in rows] for k, rows in site_masters.grouped(db, "services", ids).items()}
+
+
+@bp.route("/<int:sid>/locations", methods=("GET", "POST"))
+@requires("services", "view")
+def locations(sid):
+    """The service's price at one, several or all locations (stage SM)."""
+    db = get_db()
+    s = db.execute("SELECT * FROM services WHERE id = ?", (sid,)).fetchone()
+    if s is None:
+        abort(404)
+    return site_masters.values_page(db, "services", sid, [("price", "Price", s["price"])], "services", f"{s['code']} {s['name']}",
+                                    url_for("services.index"), "service")
 
 
 # ---------------- Categories ----------------

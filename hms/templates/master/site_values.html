@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% from "master/_sites.html" import site_ticks with context %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ title }}</h1><a class="btn ghost" href="{{ back }}">{{ tr("Back") }}</a></div>
+<p class="muted">{{ tr("A location with its own amount uses it; every other location, also one added later, uses the common one. A payer's price list still comes first.") }}</p>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th></th><th>{{ tr("Locations") }}</th><th class="right">{{ tr("Amount") }}</th><th></th></tr></thead>
+  <tbody>{% for l in lines %}
+    <tr><td>{{ tr(l.label) }}</td><td>{{ tr("All other locations") if l.groups else tr("All locations") }}</td><td class="right">{{ '%.2f'|format(l.common or 0) }}</td><td></td></tr>
+    {% for x in l.groups %}<tr><td></td><td>{{ x.names }}</td><td class="right"><strong>{{ '%.2f'|format(x.value) }}</strong></td>
+      <td class="right">{% if x.mine %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="remove"><input type="hidden" name="field" value="{{ l.field }}">
+        {% for i in x.ids %}<input type="hidden" name="site_ids" value="{{ i }}">{% endfor %}<button class="btn small ghost">{{ tr("Use the common one") }}</button></form>{% endif %}</td></tr>{% endfor %}
+  {% endfor %}</tbody></table></div></section>
+{% if mine and lines %}
+<form class="card form" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Own amount for locations") }}</h2>
+  {% if lines|length > 1 %}<label>{{ tr("Encounter type") }} <select name="field">{% for l in lines %}<option value="{{ l.field }}">{{ l.label }}</option>{% endfor %}</select></label>
+  {% else %}<input type="hidden" name="field" value="{{ lines[0].field }}">{% endif %}
+  {{ site_ticks(places, [], sets, mine) }}
+  <label><span>{{ tr("Amount") }}<b class="star">*</b></span><input type="number" name="value" step="0.01" min="0" required></label>
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

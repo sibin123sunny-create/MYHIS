@@ -48,10 +48,11 @@ def consultation_line(db, e):
         fee = price_lists.consultation_fee(db, pl, e["encounter_type_id"])
         if fee is not None:
             return f"Consultation ({e['encounter_type_name']}) – {d['full_name']}", float(fee)
-        f = db.execute("SELECT fee FROM doctor_fees WHERE doctor_id = ? AND encounter_type_id = ?",
-                       (e["doctor_id"], e["encounter_type_id"])).fetchone()
-        if f is not None:
-            return f"Consultation ({e['encounter_type_name']}) – {d['full_name']}", float(f["fee"] or 0)
+        from .encounter_types import fee_of
+        from .site_masters import place
+        fee = fee_of(db, e["doctor_id"], e["encounter_type_id"], place(db, e))
+        if fee is not None:
+            return f"Consultation ({e['encounter_type_name']}) – {d['full_name']}", float(fee or 0)
     kind = "Emergency consultation" if e["encounter_type"] == "ER" else "Consultation"
     return f"{kind} – {d['full_name']} ({e['visit_type']} visit)", float(d["consultation_fee"] or 0)
 

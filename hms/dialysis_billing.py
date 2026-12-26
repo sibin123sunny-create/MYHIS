@@ -98,8 +98,9 @@ def needs_approval(db, e, modality):
     if e is None or e["payer_type"] != "Insurance" or e["encounter_type"] != "OP":
         return False
     from .contracts import approval_needed
+    from .price_lists import master_price
     svc = service_for(db, modality)
-    return bool(svc) and approval_needed(db, e, service=svc, amount=svc["price"] or 0)[0] == "Approval required"
+    return bool(svc) and approval_needed(db, e, service=svc, amount=master_price(db, svc) or 0)[0] == "Approval required"
 
 
 # ---------------- the session's visit ----------------

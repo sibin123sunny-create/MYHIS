@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .db import audit, get_db
 from .modules import can, requires
+from . import site_masters
 
 bp = Blueprint("rehab", __name__, url_prefix="/rehab")
 doc = Blueprint("rehabdoc", __name__, url_prefix="/emr/rehab")
@@ -59,8 +60,9 @@ def seed_rehab(db):
 
 
 def discipline_services(db, discipline):
-    return db.execute("""SELECT v.id, v.code, v.name, v.price FROM services v JOIN service_subcategories s ON s.id = v.subcategory_id
-                         WHERE s.name = ? AND v.active = 1 ORDER BY v.code""", (DISCIPLINES[discipline],)).fetchall()
+    return db.execute(f"""SELECT v.id, v.code, v.name, v.price FROM services v JOIN service_subcategories s ON s.id = v.subcategory_id
+                          WHERE s.name = ? AND v.active = 1 AND {site_masters.applies('services', 'v', site_masters.place(db))}
+                          ORDER BY v.code""", (DISCIPLINES[discipline],)).fetchall()
 
 
 LINE_SQL = """SELECT l.*, v.name AS service_name, v.code AS service_code,
@@ -169,11 +171,12 @@ def refer(eid):
                           (f.get("precautions") or "").strip()[:300] or None,
                           f.get("urgency") if f.get("urgency") in URGENCY else "Routine", g.user["id"])).lastrowid
         from .contracts import approval_needed
+        from .price_lists import master_price
         insured = False
         for sid, units, sessions in lines:
             svc = db.execute("SELECT * FROM services WHERE id = ?", (sid,)).fetchone()
             held = (e["payer_type"] == "Insurance" and e["encounter_type"] == "OP"
-                    and approval_needed(db, e, service=svc, amount=(svc["price"] or 0) * units * sessions)[0] == "Approval required")
+                    and approval_needed(db, e, service=svc, amount=(master_price(db, svc, site_masters.place(db, e)) or 0) * units * sessions)[0] == "Approval required")
             if held:  # PC: the payer contract says these sessions need the insurer's approval
                 insured = True
                 db.execute("""INSERT INTO rehab_lines (referral_id, service_id, units, sessions, requested_sessions, approval_status)
@@ -654,7 +657,8 @@ def approvals():
             order_id, _b = _post_order(db, e, "Insurance", e["insurance_id"], l["service_id"], qty, round(amount / qty, 2),
                                        f"{l['referral_no']}: insurer approved {approved} of {l['sessions']} sessions ({ref})")
         if rest and patient_pays:
-            price = db.execute("SELECT price FROM services WHERE id = ?", (l["service_id"],)).fetchone()["price"]
+            from .price_lists import master_price
+            price = master_price(db, db.execute("SELECT id, price FROM services WHERE id = ?", (l["service_id"],)).fetchone(), site_masters.place(db, e))
             cash_id, _b = _post_order(db, e, "Self pay", None, l["service_id"], l["units"] * rest, price,
                                       f"{l['referral_no']}: {rest} sessions not approved by the insurer – paid by the patient")
         sessions = l["sessions"] if patient_pays else approved
@@ -676,4 +680,6 @@ def approvals():
                           JOIN patients p ON p.id = r.patient_id JOIN encounters e ON e.id = r.encounter_id
                           LEFT JOIN patient_insurance i ON i.id = e.insurance_id
                           WHERE {cond} AND p.deleted = 0 ORDER BY l.id DESC LIMIT 300""").fetchall()
+    own = site_masters.values(db, "services", site_masters.place(db), "price")
+    rows = [{**dict(r), "price": own.get((r["service_id"], "price"), r["price"])} for r in rows]
     return render_template("rehab/approvals.html", rows=rows, show=show)

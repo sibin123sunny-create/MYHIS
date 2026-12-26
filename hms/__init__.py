@@ -263,6 +263,8 @@ def create_app(test_config=None):
         app.register_blueprint(bp)
     from . import sites
     sites.register(app)
+    from . import site_masters
+    site_masters.register(app)
     from . import groupchart
     groupchart.register(app)
     from .pg import data as pg_data

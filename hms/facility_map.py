@@ -7,7 +7,8 @@ A new table must be named here or it counts as **owned** and needs `facility_id 
 SHARED = {
     # the structure itself, sign-in, technical tables
     "org_groups legal_entities facilities user_facilities users user_sessions login_attempts mfa_recovery_codes nafath_requests upgrade_steps "
-    "audit_log compliance_settings scheduled_jobs job_runs job_worker dr_bundles dr_copies hl7_messages field_settings number_series":
+    "audit_log compliance_settings scheduled_jobs job_runs job_worker dr_bundles dr_copies hl7_messages field_settings number_series "
+    "master_sites master_values facility_sets facility_set_members":
         "one system",
     # the person: one identity, one set of safety facts (rules 12, 13)
     "patients patient_allergies allergy_reactions patient_documents patient_photos patient_insurance patient_family_links patient_merges "

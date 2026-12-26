@@ -782,7 +782,7 @@ MODULES = {
         "menu": [
             {"key": "users", "label": "Users", "endpoint": "users.index", "blueprints": ["users"],
              "actions": ["view", "create", "edit"]},
-            {"key": "facilities", "label": "Facilities", "endpoint": "sites.index", "endpoints": ["sites.index", "sites.edit", "sites.entity"],
+            {"key": "facilities", "label": "Facilities", "endpoint": "sites.index", "endpoints": ["sites.index", "sites.edit", "sites.entity", "sites.groups"],
              "actions": ["view", "edit"]},
             {"key": "audit_trail", "label": "Audit Trail", "endpoint": "audittrail.index", "blueprints": ["audittrail"],
              "actions": ["view", "edit"]},

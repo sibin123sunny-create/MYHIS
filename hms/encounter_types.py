@@ -6,6 +6,7 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, u
 
 from .db import audit, finite_float, get_db
 from .modules import require, requires
+from . import site_masters
 
 bp = Blueprint("enctypes", __name__, url_prefix="/master/encounter-types")
 
@@ -56,9 +57,34 @@ def doctor_fees(db, doctor_id):
         "SELECT encounter_type_id, fee FROM doctor_fees WHERE doctor_id = ?", (doctor_id,))}
 
 
+def local_fees(db, facility=None):
+    """{(doctor id, encounter type id): fee} where the location has its own (stage SM). Kept by doctor and type: `save_fees` replaces the rows."""
+    return {(did, int(field[4:])): v for (did, field), v in
+            site_masters.values(db, "doctors", facility or site_masters.place(db)).items() if field.startswith("fee:")}
+
+
+def fee_of(db, doctor_id, type_id, facility=None):
+    """The doctor's fee for a type: the location's own, else the common one; None when the doctor doesn't have the type."""
+    r = db.execute("SELECT fee FROM doctor_fees WHERE doctor_id = ? AND encounter_type_id = ?", (doctor_id, type_id)).fetchone()
+    if r is None:
+        return None
+    own = site_masters.value(db, "doctors", doctor_id, f"fee:{type_id}", facility or site_masters.place(db))
+    return r["fee"] if own is None else own
+
+
+def shown_fee(db, doctor_id, common):
+    """The fee beside an appointment: the doctor's first type, as in `save_fees`, at this location."""
+    own = {t: v for (d, t), v in local_fees(db).items() if d == doctor_id}
+    if not own:
+        return common
+    first = db.execute("""SELECT f.encounter_type_id AS id, f.fee FROM doctor_fees f JOIN encounter_types t ON t.id = f.encounter_type_id
+                          WHERE f.doctor_id = ? ORDER BY t.active DESC, t.follow_up, t.sort_order LIMIT 1""", (doctor_id,)).fetchone()
+    return own.get(first["id"], first["fee"]) if first else common
+
+
 def offered(db, doctor_id=None):
-    """Active types mapped to active doctors: {doctor_id: [{id, name, base, follow_up, fee}]}."""
-    out = {}
+    """Active types mapped to active doctors: {doctor_id: [{id, name, base, follow_up, fee}]}; the fee is this location's."""
+    out, own = {}, local_fees(db)
     for r in db.execute(
             f"""SELECT f.doctor_id, t.id, t.name, t.base_type, t.follow_up, t.couple_visit, f.fee FROM doctor_fees f
                 JOIN encounter_types t ON t.id = f.encounter_type_id
@@ -66,7 +92,7 @@ def offered(db, doctor_id=None):
                 ORDER BY t.sort_order, t.name""", [doctor_id] if doctor_id else []):
         out.setdefault(r["doctor_id"], []).append(
             {"id": r["id"], "name": r["name"], "base": r["base_type"], "follow_up": r["follow_up"],
-             "couple": r["couple_visit"], "fee": r["fee"]})
+             "couple": r["couple_visit"], "fee": own.get((r["doctor_id"], r["id"]), r["fee"])})
     return out
 
 

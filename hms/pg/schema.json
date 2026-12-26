@@ -12315,6 +12315,40 @@
     "pk_facilities": "PRIMARY KEY (id)"
    }
   },
+  "facility_set_members": {
+   "columns": {
+    "set_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "facility": {
+     "type": "bigint",
+     "required": true
+    }
+   },
+   "constraints": {
+    "fk_facility_set_members_set_id": "FOREIGN KEY (set_id) REFERENCES \"facility_sets\" (id) ON DELETE CASCADE",
+    "fk_facility_set_members_facility": "FOREIGN KEY (facility) REFERENCES \"facilities\" (id)",
+    "pk_facility_set_members": "PRIMARY KEY (set_id, facility)"
+   }
+  },
+  "facility_sets": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "name": {
+     "type": "citext",
+     "required": true
+    }
+   },
+   "constraints": {
+    "uq_facility_sets_name": "UNIQUE (name)",
+    "pk_facility_sets": "PRIMARY KEY (id)"
+   }
+  },
   "field_settings": {
    "columns": {
     "field_key": {
@@ -20033,6 +20067,54 @@
     "pk_mar_scan_logs": "PRIMARY KEY (id)"
    }
   },
+  "master_sites": {
+   "columns": {
+    "table_name": {
+     "type": "text",
+     "required": true
+    },
+    "row_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "facility": {
+     "type": "bigint",
+     "required": true
+    }
+   },
+   "constraints": {
+    "fk_master_sites_facility": "FOREIGN KEY (facility) REFERENCES \"facilities\" (id)",
+    "pk_master_sites": "PRIMARY KEY (table_name, row_id, facility)"
+   }
+  },
+  "master_values": {
+   "columns": {
+    "table_name": {
+     "type": "text",
+     "required": true
+    },
+    "row_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "field": {
+     "type": "text",
+     "required": true
+    },
+    "facility": {
+     "type": "bigint",
+     "required": true
+    },
+    "value": {
+     "type": "double precision",
+     "required": true
+    }
+   },
+   "constraints": {
+    "fk_master_values_facility": "FOREIGN KEY (facility) REFERENCES \"facilities\" (id)",
+    "pk_master_values": "PRIMARY KEY (table_name, row_id, field, facility)"
+   }
+  },
   "meal_requests": {
    "columns": {
     "id": {
@@ -27551,10 +27633,14 @@
     },
     "created_by": {
      "type": "bigint"
+    },
+    "based_on_id": {
+     "type": "bigint"
     }
    },
    "constraints": {
     "fk_payer_contracts_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
+    "fk_payer_contracts_based_on_id": "FOREIGN KEY (based_on_id) REFERENCES \"payer_contracts\" (id)",
     "pk_payer_contracts": "PRIMARY KEY (id)"
    }
   },
@@ -28943,11 +29029,15 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "based_on_id": {
+     "type": "bigint"
     }
    },
    "constraints": {
     "uq_price_lists_name": "UNIQUE (name)",
     "fk_price_lists_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
+    "fk_price_lists_based_on_id": "FOREIGN KEY (based_on_id) REFERENCES \"price_lists\" (id)",
     "pk_price_lists": "PRIMARY KEY (id)"
    }
   },

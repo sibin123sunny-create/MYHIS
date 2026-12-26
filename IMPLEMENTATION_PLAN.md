@@ -3171,7 +3171,7 @@ facility support inside every remaining module (E5) come later. Single sign-on n
   numbers have one series for the group.
 - **Rule 17, changed:** the invoice counter and hash chain run **per facility**, as each facility is its own invoicing unit; the VAT number must be that of its legal
   entity. *To confirm with ZATCA* (units, branches, VAT group) before a second facility issues invoices.
-- **Rule 18, simplified:** no local versions yet. Shared masters (`modules.GROUP_MENUS`) are read everywhere and changed only by administrators and logins with
+- **Rule 18, simplified:** no local versions yet (planned as *Stage SM*). Shared masters (`modules.GROUP_MENUS`) are read everywhere and changed only by administrators and logins with
   *May change what all facilities share*. Pages that mix shared lists with local rooms (Bed Master is local; Diagnostics Setup, Stores & Taxes, OT Tariff, CSSD and Blood Bank Setup
   are mixed) need the group right too, until E5 splits them.
 - **Rule 19:** `test_facilities_nothing_leaks` puts a marked row into every owned table of B, opens every GET page at A with B's ids and as the shared patient, and tries every POST
@@ -3195,6 +3195,76 @@ facility support inside every remaining module (E5) come later. Single sign-on n
 
   The usual times are those of one facility; the slowest 1 % at 50 and 100 busy users are up to ten times longer (pages at 50 users 2.9 s instead of 0.29 s) and miss the vision's 2 seconds. One short run each on a
   PC where users, server and database share 4 cores: the cause was not looked for. Repeat it on the chosen hosting, and look at the slow pages there before a second site goes live.
+
+## Stage SM — Masters common, per location or for several locations (rules, 26 Dec 2026)
+
+**Asked (user, 26 Dec):** every master can be common or made for chosen locations; one, several or all locations can be selected; where a location has its own version, that one
+applies (example: one specification for locations 1 to 3, another for 4 to 6). Replaces rule 18 of E2 (*no local versions yet*). Works where several facilities work (PostgreSQL,
+`HMS_MULTI_FACILITY=yes`); with one location no screen changes.
+
+**What the code holds today:** 85 master tables, read in about 1107 places, about 254 of them pickers (`active = 1`).
+
+### How it works for the user
+
+1. Every master form has **Applies to:** *All locations* (as today) or *Selected locations* with tick boxes, *Select all / none*, and saved **location groups** (e.g. "Branches 1–3")
+   that tick several at once. A group is a shortcut: the ticked locations are stored.
+2. **Make a version for other locations** on a common record copies it with everything below it (lines, questions, prices) and asks which locations it is for. Example: common price 100;
+   version for 1, 2, 3: 120; version for 4, 5, 6: 90; location 7 keeps 100.
+3. **The location's version wins; without one the common record applies.** Two versions of one record can't both hold the same location: refused, naming the other version.
+4. *All locations* includes hospitals added later. *Selected* doesn't: the Facilities page lists such records for a new hospital and can copy the choices of an existing one.
+5. The list of every master shows a *Locations* column and filters: all, common only, one location *as its staff see it*.
+6. A selected-only record without a common one is allowed (a service offered only at 2 and 5); elsewhere it isn't offered.
+
+### Rules for the engine
+
+7. `master_sites` (table, row, facility): no row = all locations. `based_on_id` on the B tables links a version to its common record.
+8. **Four kinds**, each table in exactly one (checked by a test, like `facility_map`):
+
+| Kind | Tables | Which |
+|---|---|---|
+| **A – one record, values per location** | 27 | `services`, `service_categories`, `service_subcategories`, `departments`, `doctors`, `encounter_types`, `lab_parameters`, `drug_generics`, `drug_items`, `vendors`, `waste_contractors`, `corporate_accounts`, `ip_bed_categories`, `ot_anaesthesia_types`, `vital_params`, `vital_categories`, `chief_complaints`, `lookups`, `dental_diagnoses`, `dental_treatments`, `diet_types`, `micro_organisms`, `micro_antibiotics`, `linen_items`, `cssd_sets`, `cssd_packaging`, `bb_bag_types` |
+| **B – a version of its own per location** | 25 | `price_lists`, `payer_contracts`, `vendor_contracts`, `vendor_prices`, `ivf_packages`, `dental_lab_rates`, `form_templates`, `form_headings`, `order_sets`, `vital_templates`, `path_templates`, `path_tat_targets`, `onc_regimens`, `ivf_consent_templates`, `ot_consent_templates`, `ob_anc_tests`, `drug_doses`, `med_frequency_times`, `micro_panels`, `micro_incubation`, `rad_drl`, `cssd_checklist_items`, `hc_bag_items`, `amb_checklist_items`, `bi_reports` |
+| **C – common always applies, a location can only add** | 4 | `drug_interactions`, `bb_questions`, `bb_tti_tests`, `micro_cascade` |
+| **D – common only** | 9 | `code_catalogue`, `icd10_codes`, `tax_groups`, `micro_intrinsic`, `bb_isbt_products`, `nphies_payers`, `acc_standards`, `practitioner_licences`, `discount_authority` |
+| **Child rows, follow their parent** | 20 | `tax_components`, `vital_category_params`, `vital_template_questions`, `vital_template_bands`, `order_set_lines`, `path_template_fields`, `onc_regimen_drugs`, `cssd_set_items`, `cssd_set_versions`, `cssd_service_sets`, `payer_contract_rules`, `payer_contract_shares`, `price_list_items`, `price_list_beds`, `price_list_consultations`, `price_list_packages`, `price_list_surgery_packages`, `ivf_package_items`, `doctor_fees`, `vendor_evaluations` |
+
+9. **Kind A keeps one identity.** A medicine, service or doctor stays one record, because stock, allergies, interactions, results and history hang on it. What may differ is stored per set
+   of locations (`master_values`): offered or not, price, minutes, reorder level, reference range and critical limits, doctor's fee. A second record for the same medicine would split its stock and hide duplicate therapy.
+10. **Kind B** versions are full records with their own lines. Reports for the group count a version with its common record.
+11. **Kind C:** a location can add an interaction or a donor question, never switch a common one off. **Kind D** is fixed by law or a standard, or belongs to a person.
+12. **Price:** one list is chosen, first match: the insurer's list for the location → the insurer's common list → the payer type's list for the location → the payer type's common list.
+    A service the list doesn't name, or no list at all: the service's price at the location, else its common price. One function decides (`price_lists.resolve`), as today.
+13. **Pickers and searches** offer only what applies here; joins that show old records never filter, so nothing disappears from history. A test reads the code: a picker of a scoped master
+    without the location condition fails.
+14. **The server checks again on saving** (order, prescription, bill, booking, template): a record that doesn't apply here is refused, also when its id is sent by hand.
+15. A change applies to new records only: names, prices and texts are copied into the record when it is saved, as today. A visit uses its own facility, not the user's.
+16. **Who may change:** common records and versions covering locations outside the user's own need *May change what all facilities share*; a version for the user's own locations needs the
+    menu's normal right there. Every change is audited with the locations before and after.
+17. Mixed pages (Diagnostics Setup, Stores & Taxes, OT Tariff, CSSD and Blood Bank Setup) are split: local rooms and stores need only the local right.
+18. Names and codes stay unique in the whole group: a version of a price list gets its own name (e.g. "Cash – Branches 1-3"). Kind A has no second record, so its code stays one.
+19. Records already there stay *All locations*. Backup, `pg-copy`, retention and the audit check cover the new tables.
+
+### Order of building, each part tested on both databases
+
+| Part | Content | Proof |
+|---|---|---|
+| **SM-1** | Selection box, location groups, `master_sites`, `master_values`, `based_on_id`; services, doctor's fees, price lists and payer contracts | Six locations: 1–3, 4–6 and a seventh get three different prices for one service, on order, bill and claim |
+| **SM-2** | Templates, vital templates, consents, order sets, doses and dose times, dropdown lists, chief complaints, encounter types, departments | The doctor of each location sees its own version; an old note still shows its old one |
+| **SM-3** | Medicines, items, vendors, laboratory, radiology, microbiology, pathology, blood bank, CSSD, OT, dental, IVF, oncology, dietary, ambulance, home care | Stock and safety checks stay whole across locations |
+| **SM-4** | Split of the mixed pages, new-hospital copy, lists per location, the acceptance test over **every** master of kinds A to C | Switched off once, the test fails |
+
+### SM-1, built 26 Dec 2026: decisions on the way
+
+- `hms/site_masters.py`; pages *Location groups* (Facilities), *Prices per location* (services), *Fees per location* (doctors), *Version for other locations* (price lists, payer contracts);
+  *Applies to* and the location filter on services, price lists and contracts.
+- One row per location in `master_values`, so the key itself refuses two amounts for one location; the pages show equal amounts together.
+- Doctor's fees hang on doctor and encounter type, not on the `doctor_fees` row, which every save replaces. Without the group right the common fees are read-only.
+- Two versions clash by payer (and plan), dates and a shared location, not by the record they came from: a list for 2027 may stand beside the one of 2026. Common contracts keep the old rule (the newest applies).
+- *Selected* with nothing ticked is refused: it would otherwise mean *everywhere*.
+- A version copies everything: rules **and** patient shares of a contract (a missing rule would let orders through unchecked), all five kinds of price of a list.
+- Whoever makes a version needs the menu's right at every location it covers; a common record, or one reaching further, is read-only for them.
+- **Found:** *Copy prices from* on a new price list left out consultation fees, bed charges and what a surgery package covers. Corrected, also for one hospital.
+- **Limits:** bed charges and IVF packages differ per location through a price list only; whether a doctor works somewhere follows from the sessions, not from this stage.
 
 ## Number series — every document number configurable (built 25 Dec 2026)
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ tr('New price list') if new else tr('Edit price list') }}{% endblock %}
 {% block content %}
 <div class="head">
@@ -34,6 +35,7 @@
     <label>{{ tr("Adjust copied prices by (%)") }} <input type="number" name="adjust" step="0.01" min="-90" max="500" value="{{ adjust }}" placeholder="0"></label>
   </div>
   {% endif %}
+  {{ sites_field(site_box('price_lists', none if new else lid, 'price_lists', 'create' if new else 'edit')) }}
   <label>{{ tr("Notes") }} <textarea name="notes" rows="2" maxlength="300">{{ d.notes or '' }}</textarea></label>
   <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if d.active }}> {{ tr("Active") }}</label>
   <div class="form-actions"><button class="btn primary">{{ tr('Create price list') if new else tr('Save') }}</button></div>

@@ -16,6 +16,7 @@ from .diagnostics import next_no
 from .encounters import open_visit
 from .ews import CONSCIOUSNESS, OXYGEN, news2
 from .modules import can, require, requires
+from . import site_masters
 
 bp = Blueprint("homecare", __name__, url_prefix="/homecare")
 
@@ -312,7 +313,8 @@ def enrolment(eid):
     h = _enrolment(db, eid)
     plan = _active_plan(db, eid)
     visits = _visits(db, eid)
-    services = db.execute("SELECT id, name FROM services WHERE active = 1 ORDER BY name LIMIT 500").fetchall()
+    services = db.execute(f"""SELECT v.id, v.name FROM services v WHERE v.active = 1
+                              AND {site_masters.applies('services', 'v', site_masters.place(db))} ORDER BY v.name LIMIT 500""").fetchall()
     staff = db.execute("SELECT id, full_name FROM users WHERE active = 1 ORDER BY full_name").fetchall()
     pharmacy_bills = db.execute("""SELECT b.*, (SELECT d.id FROM hc_deliveries d WHERE d.bill_id = b.id
                                         AND d.status != 'Cancelled' ORDER BY d.id DESC LIMIT 1) AS delivery_id
@@ -342,7 +344,8 @@ def save_plan(eid):
     service_id = request.form.get("service_id", type=int) or None
     service_name = None
     if service_id:
-        s = db.execute("SELECT * FROM services WHERE id = ? AND active = 1", (service_id,)).fetchone()
+        s = db.execute(f"""SELECT v.* FROM services v WHERE v.id = ? AND v.active = 1
+                           AND {site_masters.applies('services', 'v', site_masters.place(db))}""", (service_id,)).fetchone()
         if s is None:
             errors.append("Choose a valid service.")
         else:

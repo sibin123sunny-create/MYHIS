@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "master/_sites.html" import sites_field with context %}
+{% block title %}{{ tr("Version for other locations") }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr("Version for other locations") }}</h1><a class="btn ghost" href="{{ back }}">{{ tr("Back") }}</a></div>
+<p class="muted"><strong>{{ title }}</strong></p>
+<p class="muted">{{ tr("It is copied with everything in it. At the locations you choose, the copy applies instead of the common one; then change what differs.") }}</p>
+<form class="card form narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  {% if with_name %}<label><span>{{ tr("Name of the version") }}<b class="star">*</b></span><input name="name" value="{{ request.form.name or '' }}" required maxlength="80" placeholder="{{ title }} – {{ tr('Branches 1–3') }}"></label>{% endif %}
+  {% set box = site_box(table, none, menu, "create") %}
+  <input type="hidden" name="sites_shown" value="1"><input type="hidden" name="sites_mode" value="selected">
+  {% from "master/_sites.html" import site_ticks with context %}
+  <h3>{{ tr("Locations") }}</h3>
+  {{ site_ticks(box.places, box.chosen, box.sets, box.mine) }}
+  {% if with_adjust %}<label>{{ tr("Adjust copied prices by (%)") }} <input type="number" name="adjust" step="0.01" min="-90" max="500" value="{{ request.form.adjust or '' }}" placeholder="0"></label>{% endif %}
+  <div class="form-actions"><button class="btn primary">{{ tr("Create version") }}</button></div>
+</form>
+{% endblock %}

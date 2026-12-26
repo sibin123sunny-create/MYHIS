@@ -13,7 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .errors import json_endpoint
 from .db import audit, get_db
-from . import price_lists
+from . import price_lists, site_masters
 from .holds import saves_for
 from .modules import PICKER_MENUS, requires
 from .services import SERVICE_SQL, categories_list
@@ -39,8 +39,9 @@ def patient_orders(db, pid):
                          WHERE o.patient_id = ? ORDER BY o.ordered_at DESC, o.id DESC""", (pid,)).fetchall()
 
 
-def search_services(db, q="", category_id=None, limit=30):
+def search_services(db, q="", category_id=None, limit=30, facility=None):
     where, params = ["v.active = 1", "c.active = 1", "(s.id IS NULL OR s.active = 1)", "c.name != 'Surgery'"], []
+    where.append(site_masters.applies("services", "v", facility or site_masters.place(db)))
     for w in q.split():
         where.append("(v.code LIKE ? OR v.name LIKE ? OR s.name LIKE ?)")
         params += [w + "%", f"%{w}%", f"{w}%"]
@@ -74,22 +75,25 @@ def services_json():
     rows = search_services(db, request.args.get("q", ""), request.args.get("category_id", type=int))
     eid = request.args.get("eid", type=int)
     e = db.execute("SELECT * FROM encounters WHERE id = ?", (eid,)).fetchone() if eid else None
+    own = site_masters.values(db, "services", site_masters.place(db, e), "price")
     special = price_lists.service_prices(db, price_lists.for_encounter(db, e), [r["id"] for r in rows])
     return {"results": [{"id": r["id"], "code": r["code"], "name": r["name"], "category": r["category"],
                          "subcategory": r["subcategory"], "department": r["department"],
-                         "price": special.get(r["id"], r["price"]), "instructions": r["instructions"]} for r in rows]}
+                         "price": special.get(r["id"], own.get((r["id"], "price"), r["price"])), "instructions": r["instructions"]} for r in rows]}
 
 
-def service_lines(db, rows, already=()):
+def service_lines(db, rows, already=(), facility=None):
     """Validated services from (service id, qty, priority, note) rows: ([(service, qty, priority, note)], errors)."""
     lines, seen, errors = [], set(), []
+    here = site_masters.applies("services", "v", facility or site_masters.place(db))
     for sid, qty, prio, note in rows:
         sid = str(sid or "")
         if not sid.isdigit() or int(sid) in seen:
             continue
-        s = db.execute(f"{SERVICE_SQL} WHERE v.id = ? AND v.active = 1", (int(sid),)).fetchone()
+        s = db.execute(f"{SERVICE_SQL} WHERE v.id = ? AND v.active = 1 AND {here}", (int(sid),)).fetchone()
         if s is None:
-            errors.append("A chosen service is no longer available.")
+            elsewhere = db.execute("SELECT name FROM services WHERE id = ? AND active = 1", (int(sid),)).fetchone()
+            errors.append(f"{elsewhere['name']} isn't offered at this location." if elsewhere else "A chosen service is no longer available.")
             continue
         seen.add(s["id"])
         if s["category"] == "Surgery":
@@ -112,14 +116,14 @@ def place_services(db, e, rows, repeat=False):
     db.must_hold("patient", ("patients", e["patient_id"]))
     already = set() if repeat else {r[0] for r in db.execute("SELECT service_id FROM service_orders WHERE encounter_id = ? "
                                                              "AND status != 'Cancelled'", (e["id"],))}
-    lines, errors = service_lines(db, rows, already)
+    lines, errors = service_lines(db, rows, already, site_masters.place(db, e))
     if errors or not lines:
         return None, [], errors
     order_no = next_order_no(db)
     placed = []
     pl = price_lists.for_encounter(db, e)
     for s, qty, prio, note in lines:
-        rate, list_id = price_lists.service_price(db, pl, s)
+        rate, list_id = price_lists.service_price(db, pl, s, site_masters.place(db, e))
         amount = round(rate * qty, 2)
         oid = db.execute("""INSERT INTO service_orders (order_no, encounter_id, patient_id, service_id, service_code,
                                 service_name, category_name, subcategory_name, department_id, qty, rate, amount,
