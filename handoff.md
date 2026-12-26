@@ -4251,3 +4251,10 @@ Don't start these until the user says so.
   out of date (33 columns without regard to capitals since SM-1; a number is taken inside the application context since E2-4; the new database notes its own upgrade step). Only the tests were
   corrected; all 27 checks against the server pass. The SQLite suite was not repeated.
 - **Lesson:** set `HMS_TEST_DATABASE_URL` for the SQLite suite too, else these checks are skipped (SM-1 missed them).
+
+## 116 · `--keep-admin`, and the user's HIS cleared – 26 Dec 2026 (Claude Code)
+
+- **Asked (user):** "Delete the patients and user details other than admin user", confirmed with the counts shown (5 patients, 2 doctor logins, 4 doctors, trial stock, old audit trail).
+- **Built:** `clear-client-data --keep-admin` (the login `admin` keeps its password; refused with `--keep-staff` and `--to-file`), test `test_clear_keeps_only_the_admin_login`, 594 in all.
+- **Done on the user's HIS** (`instance/hms.sqlite`) after a trial on a copy: 306 rows cleared, 1,780 kept, database check clean. Backup with its key: `instance/backups/hms-20261226-155148`.
+- **PostgreSQL on this PC:** `pg-copy --check` found nothing in the way; the steps were rehearsed on the test server. Never set `HMS_DATABASE_URL` for the whole Windows account: `create_app` in the tests would use it.

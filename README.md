@@ -647,6 +647,7 @@ before that, nothing has changed.
 | | Stock, purchasing, finance entries, bank accounts, equipment, vehicles, audit trail, messages |
 
 - `--dry-run` only shows the table counts. `--keep-staff` keeps logins, doctors and HR: use it to remove the training patients before go-live.
+- `--keep-admin` clears everything as above, but the login `admin` keeps its password: for starting again at the same hospital.
 - `--to-file master.sqlite` writes a cleared database to a new file and changes nothing here: a template to install at other clients (as `instance/hms.sqlite`). On PostgreSQL this is the
   only way; put the file into a new, empty database with `pg-copy`.
 - Numbers start again, the look of each number stays. The new client gets a key of its own (`instance/secret_key`).

@@ -130,7 +130,7 @@ def old_copies():
                                                                        dr.bundle_folder(), dr.store_folder())) if os.path.isdir(p) and os.listdir(p)]
 
 
-def clear_file(path, keep_staff=False, password_hash=None):
+def clear_file(path, keep_staff=False, password_hash=None, keep_admin=False):
     """Clears the client data of a database file that nobody uses. Returns {"cleared": {table: rows}, "kept": {table: rows}}. Raises RuntimeError
     when a kept table changed its number of rows or something still points at a cleared row; the file is then to be thrown away."""
     from .numbering import NEW_MRN, SERIES
@@ -141,6 +141,13 @@ def clear_file(path, keep_staff=False, password_hash=None):
         kept = [t for t in tables if t not in set(clear)]
         rows = lambda names: {t: con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in names}
         before = rows(tables)
+        admin = None
+        if keep_admin:  # the login itself: password, two-step sign-in, language; not the employee's other records
+            cur = con.execute("SELECT * FROM users WHERE username = 'admin' AND role = 'admin' AND active = 1")
+            names, row = [c[0] for c in cur.description], cur.fetchone()
+            if not row:
+                raise RuntimeError("there is no active login 'admin' to keep")
+            admin = {**dict(zip(names, row)), "id": 1, "doctor_id": None}
 
         def after():
             for t in ("master_sites", "master_values", "master_texts"):  # a doctor's fee per location, …
@@ -152,7 +159,9 @@ def clear_file(path, keep_staff=False, password_hash=None):
                     first = NEW_MRN[-1] if tuple(look) == NEW_MRN[:-1] and letter == "Longer" else 1
                     con.execute("UPDATE number_series SET next_value = ?, period = NULL WHERE key = ?", (first, key))
             con.execute("UPDATE compliance_settings SET audit_key_fp = NULL")  # the audit trail starts again
-            if not keep_staff:
+            if admin:
+                con.execute(f"INSERT INTO users ({', '.join(admin)}) VALUES ({', '.join('?' * len(admin))})", list(admin.values()))
+            elif not keep_staff:
                 con.execute("""INSERT INTO users (id, username, full_name, password_hash, role, user_type, modules)
                                VALUES (1, 'admin', 'System Administrator', ?, 'admin', 'Normal User', 'front_office,master,personnel')""", (password_hash,))
 
@@ -183,9 +192,10 @@ def register_cli(app):
     @app.cli.command("clear-client-data")
     @click.option("--dry-run", is_flag=True, help="Only show what is kept and what would be cleared.")
     @click.option("--keep-staff", is_flag=True, help="Keep logins, employees, doctors and HR (clears the test patients before go-live).")
+    @click.option("--keep-admin", is_flag=True, help="The login 'admin' keeps its password (same hospital, starting again).")
     @click.option("--backup-to", default=None, help="Folder for the backup made first (default: instance/backups).")
     @click.option("--to-file", default=None, help="Write the cleared database to this new file and change nothing here (a template for new clients).")
-    def clear_command(dry_run, keep_staff, backup_to, to_file):
+    def clear_command(dry_run, keep_staff, keep_admin, backup_to, to_file):
         """Clear patient and user data, keep the masters (new client, or go-live after training)."""
         from . import db as database
         from .auth import password_problem
@@ -209,8 +219,10 @@ def register_cli(app):
         busy = None if to_file else in_use(db)
         if busy:
             raise click.ClickException(f"{busy}. Stop the HIS and the worker; wait 5 minutes, or sign out before you stop it. Nothing was changed.")
+        if keep_admin and (keep_staff or to_file):
+            raise click.ClickException("--keep-admin goes neither with --keep-staff (it keeps every login) nor with --to-file (other clients would get this hospital's password).")
         password = None
-        if not keep_staff:
+        if not keep_staff and not keep_admin:
             password = os.environ.get("HMS_ADMIN_PASSWORD") or click.prompt("Password for the new admin account", hide_input=True, confirmation_prompt=True,
                                                                             default="", show_default=False)
             problem = password_problem(password, "admin")
@@ -231,7 +243,7 @@ def register_cli(app):
                 folder, _n = database.backup(backup_to or os.path.join(current_app.instance_path, "backups"), keep=0)
                 work = folder + "-clearing.sqlite"
                 shutil.copyfile(os.path.join(folder, "hms.sqlite"), work)
-            result = clear_file(work, keep_staff, generate_password_hash(password) if password else None)
+            result = clear_file(work, keep_staff, generate_password_hash(password) if password else None, keep_admin)
             if to_file:
                 click.echo(f"\nCleared database written to {work}. Nothing was changed here.\n\nBefore this goes to a client:")
                 if not keep_staff:
@@ -270,7 +282,7 @@ def register_cli(app):
         database.audit("clear_client_data", "database", None, f"{sum(result['cleared'].values())} rows cleared, staff {'kept' if keep_staff else 'cleared'}")
         database.get_db().commit()
         click.echo(f"\nDone. {sum(result['cleared'].values()):,} rows and {gone} files cleared, {sum(result['kept'].values()):,} rows kept."
-                   + ("" if keep_staff else " Sign in as 'admin' with the new password."))
+                   + ("" if keep_staff else f" Sign in as 'admin' with {'the same' if keep_admin else 'the new'} password."))
         if not alone:
             click.echo("Another program still has the old database open: close it, then start the HIS once and stop it again.")
         click.echo("If the HIS or its worker still runs, restart both now.")

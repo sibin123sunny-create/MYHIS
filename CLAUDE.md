@@ -1,6 +1,6 @@
 # Ḥayāh – project guide
 
-> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **115**) is the last one, and sections 02 / 06 hold the current state and next step.
+> **Agent handover:** Read [`handoff.md`](handoff.md) at the start of every new session (current state, recent session log, errors fixed, decisions, and next steps) before modifying code. Dated sections are appended; the newest (currently **116**) is the last one, and sections 02 / 06 hold the current state and next step.
 
 <!-- doc-map:start -->
 > **Document map** – the same block is at the top of every project document (change it with
@@ -80,7 +80,7 @@ The module list further down is the full target roadmap; this section records wh
   `lookups` with SQL). `fields.COMMON_LISTS` are the same everywhere; a shared record's default uses `common_lookups()`. Dose times / usual dose: `site_masters.texts`; consent texts:
   `consent_versions.local_text`. A form that replaces all its rows (doctor's fees) is never filtered.
 - **Data types / new client (26 Dec):** `hms/data_types.py` puts every table into master, setup, staff, business, system or patient; **a new table must be entered there** (else it counts as patient
-  data; test `test_every_table_has_a_data_type`). `flask --app hms clear-client-data [--dry-run] [--keep-staff] [--to-file F]` keeps master + setup and clears the rest: backup → clear a copy → check →
+  data; test `test_every_table_has_a_data_type`). `flask --app hms clear-client-data [--dry-run] [--keep-staff | --keep-admin] [--to-file F]` keeps master + setup and clears the rest: backup → clear a copy → check →
   put in place (`dbapi.empty_tables`, `put_in_place`). Never run it on the user's HIS unless asked for exactly that. README → *New client*.
 - **Several facilities (E2, 25 Dec):** never write a facility filter in SQL: the database does it (row-level security, PostgreSQL only; SQLite holds one facility). **A new table** goes into
   `hms/facility_map.py` (shared, with the reason) **or** gets `facility_id INTEGER NOT NULL DEFAULT 1` in `schema.sql`, plus `PER_FACILITY` when a name or code is unique per facility. One patient's
@@ -172,7 +172,7 @@ The module list further down is the full target roadmap; this section records wh
   in `modules.ACTIONS` (tests check both).
 - Testing rule (user, changed 20 Dec – "Use the faster option from next part"): for each part, run the changed module's
   tests **plus the app-wide checks** before its push – `-k "<module words> or i18n or arabic or every_route or route_catalogue or menu_action or inline_code or json_helpers or merge or privilege"`
-  (about 3–4 minutes); the **full** suite (~60–90 min, 593 tests) runs once before a group of parts is pushed or once a
+  (about 3–4 minutes); the **full** suite (~60–90 min, 594 tests) runs once before a group of parts is pushed or once a
   day, and whenever shared code changes widely. (Until 20 Dec the rule was the full suite before every push.)
 
 ### Built so far

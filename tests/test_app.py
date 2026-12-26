@@ -27125,6 +27125,28 @@ def test_clear_makes_a_template_for_postgresql(client, app, tmp_path, empty_pg):
         db.close()
 
 
+def test_clear_keeps_only_the_admin_login(client, app, tmp_path):
+    """--keep-admin: every patient and other login goes, `admin` signs in with the password it had; never into a template."""
+    if app.config.get("DATABASE_URL"):
+        pytest.skip("SQLite: on PostgreSQL the command writes a file")
+    login(client)
+    admit_for_test(client, app)
+    in_db(app, "UPDATE users SET language = 'ar' WHERE username = 'admin'", save=True)
+    in_db(app, "UPDATE user_sessions SET last_seen = '2026-01-01 08:00:00'", save=True)
+    name = in_db(app, "SELECT name FROM facilities ORDER BY id LIMIT 1")[0][0]
+    run = lambda *a, text="": app.test_cli_runner().invoke(args=["clear-client-data", "--keep-admin", *a], input=text)
+    for other in (["--keep-staff"], ["--to-file", str(tmp_path / "other.sqlite")]):
+        assert "goes neither with" in run(*other).output
+    before = in_db(app, "SELECT password_hash FROM users WHERE username = 'admin'")
+    r = run("--backup-to", str(tmp_path / "safe"), text=f"CLEAR {name}\n")
+    assert r.exit_code == 0 and "the same password" in r.output, (r.output, r.exception)
+    assert in_db(app, "SELECT id, username, language FROM users") == [(1, "admin", "ar")] and in_db(app, "SELECT password_hash FROM users") == before
+    assert in_db(app, "SELECT COUNT(*) FROM patients") == in_db(app, "SELECT COUNT(*) FROM doctors") == [(0,)]
+    again = app.test_client()
+    login(again)
+    assert again.get("/patients/").status_code == 200
+
+
 def test_clear_keeps_the_staff_for_go_live(client, app, tmp_path):
     """--keep-staff: the test patients go, logins and doctors with their fees stay."""
     if app.config.get("DATABASE_URL"):
