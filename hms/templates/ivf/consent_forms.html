@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ tr("Consent Forms") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ tr("IVF Consent Forms") }}</h1></div>
+<div class="head"><h1>{{ tr("IVF Consent Forms") }}</h1>{% if several_places %}<a class="btn" href="{{ url_for('consentver.index', area='ivf') }}">{{ tr("Texts per location") }}</a>{% endif %}</div>
 <p class="muted">{{ tr("The text printed for each consent. Placeholders are filled in when a consent is prepared: {female}, {female_mrn}, {male}, {male_mrn}, {couple_no}, {cycle_no}, {cycle_type}, {doctor}, {donors}, {sperm}, {embryos_max}, {storage_years}, {donor_code}, {gamete}, {date}. A") }} <em>{{ tr("required") }}</em> {{ tr("consent must be signed before its step (retrieval, transfer, freezing, thaw, insemination, donor eligibility). Changing the text raises the version; consents already prepared keep their text.") }}</p>
 <div class="list-form">
   <section class="card"><div class="table-wrap"><table>

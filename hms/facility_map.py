@@ -8,7 +8,7 @@ SHARED = {
     # the structure itself, sign-in, technical tables
     "org_groups legal_entities facilities user_facilities users user_sessions login_attempts mfa_recovery_codes nafath_requests upgrade_steps "
     "audit_log compliance_settings scheduled_jobs job_runs job_worker dr_bundles dr_copies hl7_messages field_settings number_series "
-    "master_sites master_values facility_sets facility_set_members":
+    "master_sites master_values master_texts facility_sets facility_set_members":
         "one system",
     # the person: one identity, one set of safety facts (rules 12, 13)
     "patients patient_allergies allergy_reactions patient_documents patient_photos patient_insurance patient_family_links patient_merges "
@@ -18,10 +18,10 @@ SHARED = {
     # code sets and standards: changed under group governance (rule 18; local versions come with E2-4)
     "code_catalogue icd10_codes lookups chief_complaints departments services service_categories service_subcategories lab_parameters "
     "drug_generics drug_items drug_doses drug_interactions med_frequency_times encounter_types tax_groups tax_components "
-    "vital_params vital_categories vital_category_params vital_templates vital_template_questions vital_template_bands "
+    "vital_params vital_categories vital_category_params vital_templates vital_template_questions vital_template_answers vital_template_bands "
     "form_templates form_headings order_sets order_set_lines dental_diagnoses dental_treatments diet_types "
     "micro_organisms micro_antibiotics micro_panels micro_intrinsic micro_cascade micro_incubation path_templates path_template_fields "
-    "path_tat_targets onc_regimens onc_regimen_drugs ivf_consent_templates ot_consent_templates ot_anaesthesia_types ob_anc_tests "
+    "path_tat_targets onc_regimens onc_regimen_drugs ivf_consent_templates ot_consent_templates consent_versions ot_anaesthesia_types ob_anc_tests "
     "bb_isbt_products bb_questions bb_bag_types bb_tti_tests cssd_sets cssd_set_items cssd_set_versions cssd_packaging "
     "cssd_checklist_items cssd_service_sets acc_standards bi_reports hc_bag_items linen_items rad_drl amb_checklist_items ip_bed_categories":
         "group standard",

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "master/_sites.html" import sites_field with context %}
+{% block title %}{{ tr(title) }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ tr(title) }}</h1><a class="btn ghost" href="{{ back }}">{{ tr("Back") }}</a></div>
+<p class="muted">{{ tr("At these locations a consent is prepared with the text below; everywhere else with the common one. Consents already prepared keep their own text.") }}</p>
+<section class="card"><div class="table-wrap"><table>
+  <thead><tr><th>{{ tr("Consent") }}</th><th>{{ tr("Locations") }}</th><th>{{ tr("Version") }}</th><th>{{ tr("Status") }}</th><th></th></tr></thead>
+  <tbody>{% for r in rows %}<tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == vid }}"><td>{{ r.title }}{% if commons[r.kind] is defined and commons[r.kind].title != r.title %}<div class="muted small">{{ commons[r.kind].title }}</div>{% endif %}</td>
+    <td>{{ site_names('consent_versions', r.id) }}</td><td>{{ r.version }}</td><td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
+    <td class="right">{% if site_may_change('consent_versions', r.id, menu) %}<a class="btn small ghost" href="{{ url_for('consentver.index', area=area, vid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">{{ tr("No texts per location yet: the common ones apply everywhere.") }}</td></tr>{% endfor %}</tbody>
+</table></div>
+{% if site_may_add(menu, 'edit') %}<form method="get" class="toolbar"><select name="kind" aria-label="{{ tr('Consent') }}">{% for k, c in commons.items() %}<option value="{{ k }}" {{ 'selected' if k == kind }}>{{ c.title }}</option>{% endfor %}</select>
+  <button class="btn">{{ tr("New text for other locations") }}</button></form>{% endif %}
+</section>
+{% if current and may %}
+<form class="card form" method="post" action="{{ url_for('consentver.index', area=area, vid=vid) if vid else url_for('consentver.index', area=area) }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="kind" value="{{ kind }}">
+  <h2>{{ commons[kind].title }} <span class="muted small">{{ tr("version") }} {{ current.version }}</span></h2>
+  <label><span>{{ tr("Title") }}<b class="star">*</b></span><input name="title" value="{{ current.title }}" required maxlength="150"></label>
+  <label><span>{{ tr("Text") }}<b class="star">*</b></span><textarea name="body" rows="12" maxlength="8000" required>{{ current.body }}</textarea></label>
+  <label>{{ tr("Arabic text") }} <span class="small muted">{{ tr("(printed under the English; same {placeholders})") }}</span><textarea name="body_ar" rows="12" maxlength="8000" dir="rtl" lang="ar">{{ current.body_ar or '' }}</textarea></label>
+  {% if area == 'ivf' %}<label>{{ tr("Valid for (days)") }} <input type="number" name="valid_days" min="1" max="3650" value="{{ current.valid_days or '' }}" placeholder="{{ tr('no end') }}"></label>
+  <label class="check"><input type="checkbox" name="required" value="1" {{ 'checked' if current.required }}> {{ tr("Required before its step") }}</label>{% endif %}
+  {{ sites_field(site_box('consent_versions', vid, menu, 'edit')) }}
+  <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+  <div class="form-actions"><a class="btn ghost" href="{{ url_for('consentver.index', area=area) }}">{{ tr("Cancel") }}</a><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

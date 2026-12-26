@@ -4232,3 +4232,22 @@ Don't start these until the user says so.
 - **The user's HIS** still runs the version before this one: the main folder was left as it was, because new templates under a running HIS break pages. Update the folder (`git pull`), copy the
   database, then restart.
 - **Next:** SM-2 (templates, consents, order sets, dropdown lists, departments), SM-3 (medicines, laboratory and the rest), SM-4 (mixed pages, new-hospital copy).
+
+## 114 · Masters per location: SM-2 – 26 Dec 2026 (Claude Code)
+
+- **Asked (user):** "Yes, update my HIS now, then start part 2". **The user's HIS** was updated to `042d86a` first (backup `D:\HIS-before-update-2`; database check clean, 543 → 547 tables, no row lost).
+- **Built** on branch `feat/site-masters-2` (worktree `.pytest_cache/wt`): versions of note templates, scored assessments and order sets; consent texts, dose times and usual doses per location; dropdown
+  values, complaints, visit types and departments for chosen locations. Decisions and what was found: `IMPLEMENTATION_PLAN.md` → *SM-2, built 26 Dec 2026*.
+- **Tests:** 6 new (`test_masters_*`, `test_other_pickers_ask_for_the_location`); with `site_masters.current` switched off the template and order set tests fail.
+- **Next:** SM-3 (medicines, items, vendors, laboratory and the rest), SM-4 (mixed pages, new-hospital copy).
+
+## 115 · Master data and client data separated, `clear-client-data` – 26 Dec 2026 (Claude Code)
+
+- **Asked (user):** "Need to seperate Master datas and Patient Datas (For easy implementation, … with one command implementation team should be able to clear the existing data)".
+- **Built:** `hms/data_types.py` (every table in one group, the command), `dbapi.empty_tables` / `put_in_place`. Rules: `IMPLEMENTATION_PLAN.md` → *Data types and the clear command*; for the team: `README.md` → *New client*.
+- **What failed on the way:** Python's `Connection.backup` waits for ever while another program is saving → the command first takes the write lock (5 s) and gives up after 30 s with nothing changed.
+- **Tests:** 6 new, 593 in all, only on made-up databases. **It was never run on the user's HIS.**
+- **Results of the full suites (26 Dec, SM-2 and this together):** PostgreSQL 491 passed, 102 skipped (0:30:27). SQLite 562 passed, 28 skipped, 3 failed (1:30:11): three `test_pg_*` checks were
+  out of date (33 columns without regard to capitals since SM-1; a number is taken inside the application context since E2-4; the new database notes its own upgrade step). Only the tests were
+  corrected; all 27 checks against the server pass. The SQLite suite was not repeated.
+- **Lesson:** set `HMS_TEST_DATABASE_URL` for the SQLite suite too, else these checks are skipped (SM-1 missed them).

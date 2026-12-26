@@ -2,6 +2,7 @@ import json
 import glob
 import collections
 import os
+import pathlib
 import re
 from datetime import date, datetime, timedelta
 
@@ -24279,7 +24280,7 @@ def test_pg_catalogue_matches_sqlite(app, pg_server):
         lite_uniques[t, old, False] -= 1
         lite_uniques[t, ("facility_id", *old), False] += 1
     lite_uniques = +lite_uniques
-    assert blind == 32 and cols == lite_cols and fks == lite_fks and uniques == lite_uniques
+    assert blind == 33 and cols == lite_cols and fks == lite_fks and uniques == lite_uniques
     plain = {r[0] for r in lite.execute("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")}
     assert plain <= {r[0] for r in pg.execute("SELECT indexname FROM pg_indexes WHERE schemaname = current_schema()")}
     lite.close()
@@ -24800,7 +24801,7 @@ def test_existing_hospital_keeps_its_mrn_format(app):
         assert take(db, "mrn") == f"MRN{y}00042"
 
 
-def test_pg_two_users_never_get_one_number(pg_two):
+def test_pg_two_users_never_get_one_number(app, pg_two):
     """57d-4 rules 10, 24: the series' own row is enough, also without the one-writer lock (which this test leaves out)."""
     import threading
     from hms.numbering import seed, take
@@ -24811,10 +24812,11 @@ def test_pg_two_users_never_get_one_number(pg_two):
 
     def work(con):
         try:
-            for _ in range(15):
-                con._run("BEGIN")
-                got.append(take(con, "order"))
-                con.commit()
+            with app.app_context():  # like every request: the group's facilities are remembered there
+                for _ in range(15):
+                    con._run("BEGIN")
+                    got.append(take(con, "order"))
+                    con.commit()
         except Exception as e:  # shown by the assertion below
             problems.append(e)
     threads = [threading.Thread(target=work, args=(pg_two(),)) for _ in range(4)]
@@ -25873,7 +25875,9 @@ def test_pg_export_gives_the_same_file_back(client, app, empty_pg, tmp_path):
     file = tmp_path / "back.sqlite"
     with app.app_context():
         counts = data.export(empty_pg, str(file))
-    assert counts == {t: x["rows"] + (t == "audit_log") for t, x in first["tables"].items()}
+    from hms.pg import STEPS  # the new database notes its own upgrade steps, the copy its audit row
+    own = {"audit_log": 1, "upgrade_steps": len(STEPS)}
+    assert counts == {t: x["rows"] + own.get(t, 0) for t, x in first["tables"].items()}
     db = dbapi.open_file(file)
     try:
         assert len(dbapi.triggers(db)) == 4
@@ -26502,13 +26506,35 @@ def test_service_pickers_ask_for_the_location():
     assert not extra, extra
 
 
+def test_other_pickers_ask_for_the_location():
+    """SM rule 13 for SM-2: code that offers an active template, order set, complaint, visit type, dropdown value or department takes the location's."""
+    everywhere = {("encounter_types", "doctors.py"): "a doctor's page lists every type", ("encounter_types", "encounter_types.py"): "the doctor form replaces every fee",
+                  ("lookups", "mar.py"): "setup of the dose times", ("departments", "doctors.py"): "a doctor works at several locations",
+                  ("departments", "order_sets.py"): "setup", ("departments", "cssd/masters.py"): "setup", ("departments", "ipd/__init__.py"): "wards and lists",
+                  ("consent_versions", "consent_versions.py"): "the clash check"}
+    found = set()
+    for table in ("form_templates", "vital_templates", "order_sets", "chief_complaints", "encounter_types", "lookups", "departments", "consent_versions"):
+        for p in pathlib.Path("hms").rglob("*.py"):
+            name, text = p.relative_to("hms").as_posix(), p.read_text(encoding="utf-8")
+            if name in ("site_masters.py",):
+                continue
+            for m in re.finditer(rf"FROM {table}\b(.{{0,420}}?)(?:\"\"\"|\"[,)]|\.fetch)", text, re.S):
+                if re.search(r"\bactive = 1", m[1]) and not re.search(r"applies\(|\{here\}|current\(", m[1]):
+                    found.add((table, name))
+    assert found <= set(everywhere), found - set(everywhere)
+
+
 def test_one_facility_has_no_location_choice(client, app):
     """SM: with one location no screen changes, and the pages of the choice don't exist."""
     login(client)
-    for path in ("/master/services/", "/master/price-lists/", "/master/price-lists/new", "/master/payer-contracts/", "/doctors/1/edit"):
+    for path in ("/master/services/", "/master/price-lists/", "/master/price-lists/new", "/master/payer-contracts/", "/doctors/1/edit", "/master/templates/", "/master/templates/1",
+                 "/master/vital-templates", "/master/vital-templates/1", "/master/order-sets/new", "/master/complaints", "/master/departments", "/master/encounter-types/",
+                 "/settings/lookups?cat=er_bay", "/master/dose-times/", "/master/drugs/doses"):
         page = client.get(path).get_data(as_text=True)
-        assert "sites_mode" not in page and "Every version" not in page and "per location" not in page, path
-    assert client.get("/master/services/1/locations").status_code == client.get("/doctors/1/local-fees").status_code == 404
+        assert "sites_mode" not in page and "Every version" not in page and "per location" not in page.lower(), path
+    for path in ("/master/services/1/locations", "/doctors/1/local-fees", "/master/templates/1/version", "/master/vital-templates/1/version", "/master/dose-times/1/locations",
+                 "/master/drugs/doses/1/locations", "/master/consent-texts/ot"):
+        assert client.get(path).status_code == 404, path
     client.post("/master/price-lists/new", data={"_csrf": token(client, "/master/price-lists/new"), "name": "Cash", "payer_type": "Self pay", "active": "1",
                                                  "sites_shown": "1", "sites_mode": "selected", "site_ids": "1"})
     assert in_db(app, "SELECT COUNT(*) FROM price_lists WHERE name = 'Cash'") == [(1,)] and in_db(app, "SELECT COUNT(*) FROM master_sites") == [(0,)]
@@ -26730,8 +26756,393 @@ def test_masters_who_may_change(client, app, two_sites):
     assert in_db(app, "SELECT encounter_type_id, fee FROM doctor_fees WHERE doctor_id = 1 ORDER BY 1") == fees
 
 
+def url_in(app, endpoint, **kw):
+    with app.test_request_context():
+        from flask import url_for
+        return url_for(endpoint, **kw)
+
+
+def at_place(db, fid):
+    from hms import sites
+    return sites.one_facility(db, db.execute("SELECT * FROM facilities WHERE id = ?", (fid,)).fetchone())
+
+
+def version_of(client, url, name, ids, **d):
+    return client.post(url, data={"_csrf": token(client, url), "name": name, "sites_shown": "1", "sites_mode": "selected", "site_ids": [str(i) for i in ids], **d}, follow_redirects=True).get_data(as_text=True)
+
+
+def test_masters_one_template_per_location(client, app, seven_sites):
+    """SM-2: locations 1-3, 4-6 and the seventh each see one version; an old note keeps its words; clashes are refused, also when switched on again."""
+    s = seven_sites
+    src = in_db(app, "SELECT id FROM form_templates WHERE visit_type IN ('ALL', 'OP') AND template_type = 'doctor' AND active = 1 ORDER BY id LIMIT 1")[0][0]
+    in_db(app, "UPDATE form_templates SET copy_note = 1, genders = NULL, age_from = NULL, age_to = NULL WHERE id = ?", (src,), save=True)
+    url = f"/master/templates/{src}/version"
+    assert "Version created" in version_of(client, url, "Note A", s[:3]) and "Version created" in version_of(client, url, "Note B", s[3:6])
+    assert "Note A already applies at" in version_of(client, url, "Note C", [s[0], s[6]]) and "own name" in version_of(client, url, "note a", [s[6]])
+    a, b = (in_db(app, "SELECT id FROM form_templates WHERE name = ?", (n,))[0][0] for n in ("Note A", "Note B"))
+    heads = "SELECT heading, layout FROM form_headings WHERE template_id = ? ORDER BY sort_order"
+    assert in_db(app, heads, (a,)) == in_db(app, heads, (src,)) != []
+    eids = {}
+    for n, (fid, want) in enumerate(((s[1], a), (s[4], b), (s[6], src))):
+        eid = eids[want] = visit_at(client, app, fid, n + 1)
+        page = client.get(f"/notes/encounter/{eid}?kind=emr").get_data(as_text=True)
+        offered = {int(x) for x in re.findall(r"template_id=(\d+)", page)} | {int(x) for x in re.findall(r'<option value="(\d+)"', page)}
+        assert offered & {src, a, b} == {want}, (fid, offered)
+        for other in {src, a, b} - {want}:  # an id sent by hand
+            assert client.get(f"/emr/encounter/{eid}/note-form?template_id={other}").status_code == 404
+    work_at(client, 1)
+    # switched off, the common one comes back; switched on again beside another version of the same location: refused
+    in_db(app, "UPDATE form_templates SET active = 0 WHERE id = ?", (a,), save=True)
+    assert "Version created" in version_of(client, url, "Note D", [s[1]])
+    edit = f"/master/templates/{a}"
+    t = {"_csrf": token(client, edit), "name": "Note A", "template_type": "doctor", "visit_type": "ALL", "active": "1", "action": "save"}
+    assert "Note D already applies at" in client.post(edit, data={**t, **ticks(s[:3])}).get_data(as_text=True)
+    assert in_db(app, "SELECT active FROM form_templates WHERE id = ?", (a,)) == [(0,)]
+    with app.test_request_context():
+        from hms import sites
+        from hms.form_templates import available
+        db = get_db()
+        sites.apply(db)
+        e = {"encounter_type": "OP", "gender": "Male", "date_of_birth": "1990-01-01"}
+        names = lambda fid: {x["name"] for x in available(db, "emr", {**e, "facility_id": fid})} & {"Note A", "Note B", "Note D"}
+        assert (names(s[0]), names(s[1]), names(s[4]), names(s[6])) == (set(), {"Note D"}, {"Note B"}, set())
+
+
+def test_masters_assessment_and_order_set_versions(client, app, seven_sites):
+    s = seven_sites
+    vt = in_db(app, "SELECT id FROM vital_templates ORDER BY id LIMIT 1")[0][0]
+    assert "Version created" in version_of(client, f"/master/vital-templates/{vt}/version", "Fall risk branch", s[3:6])
+    own = in_db(app, "SELECT id FROM vital_templates WHERE name = 'Fall risk branch'")[0][0]
+    count = "SELECT COUNT(*), SUM(a.score) FROM vital_template_answers a JOIN vital_template_questions q ON q.id = a.question_id WHERE q.template_id = ?"
+    assert in_db(app, count, (own,)) == in_db(app, count, (vt,))
+    svc = in_db(app, "SELECT id FROM services WHERE active = 1 ORDER BY id LIMIT 1")[0][0]
+    oset = in_db(app, "INSERT INTO order_sets (name) VALUES ('Admission bundle')", save=True)
+    in_db(app, "INSERT INTO order_set_lines (set_id, kind, service_id) VALUES (?, 'service', ?)", (oset, svc), save=True)
+    assert "Version created" in version_of(client, f"/master/order-sets/{oset}/version", "Bundle branch", s[3:6])
+    mine = in_db(app, "SELECT id FROM order_sets WHERE name = 'Bundle branch'")[0][0]
+    line = {x: in_db(app, "SELECT id FROM order_set_lines WHERE set_id = ?", (x,))[0][0] for x in (oset, mine)}
+    for n, (fid, want_t, want_s, wrong) in enumerate(((s[4], own, mine, oset), (s[6], vt, oset, mine))):
+        eid = visit_at(client, app, fid, n + 1)
+        page = client.get(url_in(app, "assessments.record", eid=eid)).get_data(as_text=True)
+        assert ("Fall risk branch" in page) == (want_t == own) and ("Morse Fall Scale" in page) == (want_t == vt)
+        apply = url_in(app, "ordersetuse.apply", eid=eid)
+        csrf = token(client, url_in(app, "ordersetuse.pick", eid=eid, set_id=want_s))
+        r = client.post(apply, data={"_csrf": csrf, "set_id": wrong, "line_id": line[wrong]}, follow_redirects=True).get_data(as_text=True)
+        assert "is not used at this location" in r and in_db(app, "SELECT COUNT(*) FROM service_orders WHERE encounter_id = ?", (eid,)) == [(0,)]
+        client.post(apply, data={"_csrf": csrf, "set_id": want_s, "line_id": line[want_s]})
+        assert in_db(app, "SELECT order_set_id FROM service_orders WHERE encounter_id = ?", (eid,)) == [(want_s,)]
+
+
+def test_masters_consents_and_dose_times_per_location(client, app, seven_sites):
+    s = seven_sites
+    url = "/master/consent-texts/ot?kind=surgery"
+    kind = in_db(app, "SELECT kind, body FROM ot_consent_templates ORDER BY id LIMIT 1")[0]
+    url = f"/master/consent-texts/ot?kind={kind[0]}"
+    save = lambda ids, body, title="Branch consent": client.post("/master/consent-texts/ot", data={"_csrf": token(client, url), "kind": kind[0], "title": title, "body": body, "active": "1", **ticks(ids)}, follow_redirects=True).get_data(as_text=True)
+    assert "Tick at least one" in save([], "Text") and "Consent text saved" in save(s[3:6], "Branch words") and "already applies at" in save([s[4]], "Again")
+    times = in_db(app, "SELECT id, frequency, times FROM med_frequency_times WHERE frequency LIKE 'BD%'")[0]
+    page = f"/master/dose-times/{times[0]}/locations"
+    assert "write times as HH:MM" in client.post(page, data={"_csrf": token(client, page), "kind": "Scheduled", "times": "9 am", "every_days": "1", "site_ids": s[3:6]}).get_data(as_text=True)
+    client.post(page, data={"_csrf": token(client, page), "kind": "Scheduled", "times": "9:00, 21:00", "every_days": "1", "site_ids": s[3:6]})
+    dose = in_db(app, "SELECT id, generic_id, default_dose FROM drug_doses WHERE default_dose IS NOT NULL ORDER BY id LIMIT 1")[0]
+    page = f"/master/drugs/doses/{dose[0]}/locations"
+    client.post(page, data={"_csrf": token(client, page), "dose": "2 tablets", "duration": "3 days", "site_ids": s[3:6]})
+    with app.test_request_context():
+        from hms import sites
+        from hms.consent_versions import local_text
+        from hms.mar import frequency_specs
+        db = get_db()
+        sites.apply(db)
+        at = lambda fid: {"facility_id": fid}
+        assert local_text(db, "OT", kind[0], at(s[4]))["body"] == "Branch words" and local_text(db, "OT", kind[0], at(s[6])) is None
+        assert frequency_specs(db, at(s[4]))[times[1]]["times"] == "09:00|21:00" and frequency_specs(db, at(s[6]))[times[1]]["times"] == times[2]
+    for fid, want in ((s[4], ("2 tablets", "3 days")), (s[6], (dose[2], None))):
+        work_at(client, fid)
+        client.get("/patients/new")  # a page of this location
+        r = client.get(f"/emr/drugs/generic/{dose[1]}").get_json()
+        assert "doses" in r, r
+        got = next(d for d in r["doses"] if d["id"] == dose[0])
+        assert got["dose"] == want[0] and (want[1] is None or got["duration"] == want[1])
+
+
+def test_masters_lists_per_location(client, app, seven_sites):
+    """SM-2: dropdown values, complaints, visit types and departments only where they apply; nothing shared is lost by saving elsewhere."""
+    s = seven_sites
+    page = "/settings/lookups?cat=er_bay"
+    add = lambda cat, value, **d: client.post("/settings/lookups", data={"_csrf": token(client, f"/settings/lookups?cat={cat}"), "cat": cat, "action": "add", "value": value, **d}, follow_redirects=True)
+    add("er_bay", "Tent 1", **ticks([s[3]])), add("er_bay", "tent 1", **ticks([s[4]])), add("language", "Swahili", **ticks([s[3]]))
+    assert "same at all locations" in client.get("/settings/lookups?cat=gender").get_data(as_text=True)
+    add("gender", "Unknown", **ticks([s[3]]))  # a common list takes no locations
+    lid = in_db(app, "SELECT id FROM lookups WHERE value = 'Tent 1'")[0][0]
+    assert in_db(app, "SELECT facility FROM master_sites WHERE table_name = 'lookups' AND row_id = ? ORDER BY facility", (lid,)) == [(s[3],), (s[4],)]
+    assert in_db(app, "SELECT COUNT(*) FROM master_sites m JOIN lookups l ON l.id = m.row_id WHERE m.table_name = 'lookups' AND l.category = 'gender'") == [(0,)]
+    with app.test_request_context():
+        from flask import g as g_
+        from hms import sites
+        from hms.fields import common_lookups, lookups
+        db = get_db()
+        sites.apply(db)
+        assert "Tent 1" not in common_lookups()["er_bay"]
+        for fid in (s[3], s[6]):  # one request that changes location (a job) reads the right list each time
+            with at_place(db, fid):
+                assert ("Tent 1" in lookups()["er_bay"]) == (fid == s[3])
+    # a shared patient registered with a value of another location: saving here keeps it
+    in_db(app, "UPDATE patients SET preferred_language = 'Swahili' WHERE id = 1", save=True)
+    work_at(client, s[6])
+    assert re.search(r"<option selected>Swahili</option>", client.get("/patients/1/edit").get_data(as_text=True))
+    # a visit type only at one location isn't offered elsewhere, and saving the doctor there keeps its fee
+    work_at(client, 1)
+    tid = in_db(app, "SELECT encounter_type_id FROM doctor_fees WHERE doctor_id = 1 ORDER BY encounter_type_id LIMIT 1")[0][0]
+    row = in_db(app, "SELECT name, base_type, follow_up, couple_visit FROM encounter_types WHERE id = ?", (tid,))[0]
+    form = {"name": row[0], "base_type": row[1], "active": "1", **({"follow_up": "1"} if row[2] else {}), **({"couple_visit": "1"} if row[3] else {})}
+    client.post(f"/master/encounter-types/{tid}", data={"_csrf": token(client, f"/master/encounter-types/{tid}"), **form, **ticks([s[3]])})
+    cid = in_db(app, "SELECT id FROM chief_complaints WHERE active = 1 ORDER BY id LIMIT 1")[0][0]
+    url = f"/master/complaints/{cid}"
+    client.post(url, data={"_csrf": token(client, url), "name": "Sea sickness", "active": "1", **ticks([s[3]])})
+    url = "/master/departments"
+    client.post(url, data={"_csrf": token(client, url), "name": "Harbour clinic", "active": "1", **ticks([s[3]])})
+    from hms.clinical_master import complaint_options
+    from hms.encounter_types import offered
+    from hms.master import departments_here
+    with app.test_request_context():
+        db = get_db()
+        sites.apply(db)
+        for fid, here in ((s[3], True), (s[6], False)):
+            with at_place(db, fid):
+                assert (tid in {t["id"] for t in offered(db, 1)[1]}) == here
+                assert (cid in {c["id"] for c in complaint_options(db)}) == here
+                assert ("Harbour clinic" in {d["name"] for d in departments_here(db)}) == here
+    work_at(client, s[6])
+    assert f'name="et_{tid}"' in client.get("/doctors/1/edit").get_data(as_text=True)
+
+
+def test_masters_location_staff_change_only_their_versions(client, app, two_sites):
+    """SM rule 16 for SM-2, on every route below a record."""
+    tid = in_db(app, "SELECT id FROM form_templates ORDER BY id LIMIT 1")[0][0]
+    hid = in_db(app, "SELECT id FROM form_headings WHERE template_id = ? ORDER BY id LIMIT 1", (tid,))[0][0]
+    oset = in_db(app, "INSERT INTO order_sets (name) VALUES ('Common set')", save=True)
+    line = in_db(app, "INSERT INTO order_set_lines (set_id, kind, drug) VALUES (?, 'medicine', 'X')", (oset,), save=True)
+    menus = ("form_templates", "vital_templates", "order_sets", "settings", "chief_complaints", "departments", "encounter_types", "ot_tariff", "mar_times", "drug_doses")
+    work_at(client, two_sites)
+    make_user(client, app, "bravo.sm2", privs=[f"{m}:{a}" for m in menus for a in ("view", "create", "edit")])
+    uid = in_db(app, "SELECT id FROM users WHERE username = 'bravo.sm2'")[0][0]
+    in_db(app, "INSERT OR IGNORE INTO user_facilities (user_id, facility) VALUES (?, ?)", (uid, two_sites), save=True)
+    client = app.test_client()
+    login(client, "bravo.sm2", "secret-pass-1")
+    csrf = token(client, "/account")
+    for path, data in ((f"/master/templates/{tid}/heading/{hid}", {"heading": "X"}), (f"/master/templates/{tid}/heading/{hid}/delete", {}), (f"/master/templates/{tid}/heading/{hid}/move", {"dir": "up"}),
+                       (f"/master/templates/{tid}", {"name": "X"}), (f"/master/order-sets/{oset}/services", {}), (f"/master/order-sets/{oset}/medicine", {}),
+                       (f"/master/order-sets/line/{line}/remove", {}), (f"/master/order-sets/{oset}/edit", {"name": "X"}), ("/master/vital-templates/1", {"name": "X"}),
+                       ("/master/complaints/1", {"name": "X"}), ("/master/departments/1", {"name": "X"}), ("/master/encounter-types/1", {"name": "X"}),
+                       ("/settings/lookups", {"cat": "er_bay", "action": "toggle", "id": in_db(app, "SELECT id FROM lookups WHERE category = 'er_bay' LIMIT 1")[0][0]}),
+                       ("/settings/lookups", {"cat": "gender", "action": "add", "value": "X", **ticks([two_sites])}), ("/master/complaints", {"name": "Y", "active": "1", "sites_shown": "1", "sites_mode": "all"})):
+        assert client.post(path, data={"_csrf": csrf, **data}).status_code == 403, path
+    assert "Version created" in version_of(client, f"/master/templates/{tid}/version", "Branch note", [two_sites])
+    assert "you have this right yourself" in version_of(client, f"/master/order-sets/{oset}/version", "Everywhere", [1, two_sites])
+    own = in_db(app, "SELECT h.id, h.template_id FROM form_headings h JOIN form_templates t ON t.id = h.template_id WHERE t.name = 'Branch note' ORDER BY h.id LIMIT 1")[0]
+    assert client.post(f"/master/templates/{own[1]}/heading/{own[0]}/delete", data={"_csrf": csrf}).status_code == 302
+
+
 def test_masters_pages_in_arabic(client, app, two_sites):
     client.post("/language", data={"_csrf": token(client, "/account"), "language": "ar", "next": "/"})
-    for path in ("/master/services/", "/master/services/1/locations", "/doctors/1/local-fees", "/admin/facilities/groups", "/master/price-lists/new"):
+    for path in ("/master/services/", "/master/services/1/locations", "/doctors/1/local-fees", "/admin/facilities/groups", "/master/price-lists/new", "/master/templates/1/version",
+                 "/master/templates/1", "/master/vital-templates/1", "/master/order-sets/new", "/master/consent-texts/ot?kind=surgery", "/master/consent-texts/ivf", "/master/dose-times/1/locations",
+                 "/master/drugs/doses/1/locations", "/settings/lookups?cat=er_bay", "/master/complaints", "/master/departments", "/master/encounter-types/"):
         page = client.get(path)
         assert page.status_code == 200 and "المواقع" in page.get_data(as_text=True), path
+
+
+# ---------------------------------------------------------------- data types: masters stay, patient and user data go
+
+def test_every_table_has_a_data_type(app):
+    """A new table is master, setup, staff, business, system or patient data: written down, never guessed."""
+    from hms import data_types as d
+    with app.app_context():
+        from hms import dbapi
+        tables = {t for t in dbapi.table_names(get_db()) if not t.startswith("sqlite_")}
+    named = [*d.MASTER, *d.SETUP, *d.STAFF, *d.BUSINESS, *d.SYSTEM, *d.PATIENT]
+    assert len(named) == len(set(named)) and set(named) == tables, (set(named) ^ tables)
+    from hms.merge import MOVE
+    assert not {m[0] for m in MOVE} & set(d.KEPT), "a table with a patient's id is never kept"
+
+
+def fill_every_table(path):
+    """One more row (id 9001) in every table of a SQLite file, pointing at each other; its texts say KEEPMARK or CLEARMARK."""
+    from hms import dbapi
+    from hms.data_types import kind_of
+    db = dbapi.open_file(path)
+    db.execute("PRAGMA foreign_keys = OFF")
+    db.execute("PRAGMA ignore_check_constraints = ON")
+    word = lambda t, col: f"{'KEEPMARK' if kind_of(t) in ('master', 'setup') else 'STAFFMARK' if kind_of(t) == 'staff' else 'CLEARMARK'} {t} {col}"
+    for t in dbapi.table_names(db):
+        if t.startswith("sqlite_"):
+            continue
+        row = {}
+        info = db.execute(f"PRAGMA table_info({t})").fetchall()
+        links = {r[3]: (r[2], r[4] or "id") for r in db.execute(f"PRAGMA foreign_key_list({t})")}
+        for _n, col, typ, _nn, _d, pk in info:
+            if col in links and typ == "TEXT":
+                row[col] = word(*links[col])
+            elif col in links or (pk and typ == "INTEGER"):
+                row[col] = 9001
+            elif typ == "TEXT":
+                row[col] = {"table_name": "doctors"}.get(col) or word(t, col)
+            else:
+                row[col] = 1
+        if t == "facilities":
+            row["id"] = 9001
+        db.execute(f"INSERT OR IGNORE INTO {t} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+    db.commit()
+    db.close()
+
+
+@pytest.mark.parametrize("keep_staff", [False, True])
+def test_clear_leaves_nothing_of_the_client(app, tmp_path, monkeypatch, keep_staff):
+    """A row in every table first. Afterwards cleared tables are empty, kept ones hold every row, nothing points nowhere, and no word is left in the file."""
+    from hms import dbapi
+    from hms.data_types import clear_file, kind_of
+    path = str(tmp_path / "all.sqlite")
+    with app.app_context():
+        from hms.db import copy_database
+        copy_database(path)
+    fill_every_table(path)
+    monkeypatch.setattr(dbapi, "integrity_problem", lambda db: None)  # the made-up values break CHECK rules on purpose; the command's own test keeps the check
+    assert b"CLEARMARK" in open(path, "rb").read()
+    result = clear_file(path, keep_staff, "hash")
+    db = dbapi.open_file(path)
+    n = {t: db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in dbapi.table_names(db) if not t.startswith("sqlite_")}
+    keep = {"master", "setup"} | ({"staff"} if keep_staff else set())
+    assert {t for t, c in n.items() if c and kind_of(t) not in keep} == (set() if keep_staff else {"users"})
+    assert not {t for t, c in n.items() if not c and kind_of(t) in ("master", "setup")} - {"master_sites", "master_values", "master_texts",
+        "cssd_par_levels", "cssd_service_sets"}, "kept tables keep their rows (the two: lines of row 9001, the made-up loaner's set, which goes)"
+    assert db.execute("SELECT COUNT(*) FROM master_values").fetchone()[0] == (1 if keep_staff else 0)  # a doctor's fee at one location
+    if not keep_staff:
+        assert [tuple(r) for r in db.execute("SELECT id, username, role FROM users")] == [(1, "admin", "admin")]
+    assert dbapi.broken_references(db) == [] and {x[0] for x in dbapi.triggers(db)} >= {"audit_log_no_delete", "einvoices_no_delete"}
+    assert sum(result["cleared"].values()) > 300 and result["kept"]["services"] == n["services"] > 1
+    db.close()
+    left = open(path, "rb").read()
+    assert b"CLEARMARK" not in left and b"KEEPMARK" in left and (b"STAFFMARK" in left) == keep_staff
+
+
+def test_clear_client_data_command(client, app, tmp_path):
+    """The whole command: confirmation, backup, new admin, numbers from the start, files, audit trail; the HIS works afterwards."""
+    from hms import dbapi
+    if app.config.get("DATABASE_URL"):
+        pytest.skip("SQLite; the way on PostgreSQL: test_clear_makes_a_template_for_postgresql")
+    login(client)
+    pid, _eid, _a = admit_for_test(client, app)
+    up = pathlib.Path(app.config["UPLOAD_DIR"])
+    up.mkdir(exist_ok=True)
+    (up / "scan.pdf").write_bytes(b"patient"), (up / "contract.pdf").write_bytes(b"vendor")
+    ven = in_db(app, "INSERT INTO vendors (code, name) VALUES ('KV1', 'Kept vendor')", save=True)
+    in_db(app, "INSERT INTO vendor_contracts (vendor_id, contract_no, title, start_date, end_date, file) VALUES (?, 'V1', 'Kept', '2026-01-01', '2027-01-01', 'contract.pdf')", (ven,), save=True)
+    in_db(app, "UPDATE number_series SET digits = 8, prefix = '', date_part = '', separator = '', reset_every = 'Never', overflow = 'Letter' WHERE key = 'mrn'", save=True)
+    # an instrument set made for a loaner carries the loaner's number, a vehicle has its own stock
+    sid = in_db(app, "INSERT INTO cssd_sets (code, name) VALUES ('LN-OLD', 'Lent set')", save=True)
+    in_db(app, "INSERT INTO cssd_set_items (set_id, name, qty) VALUES (?, 'Clamp', 2)", (sid,), save=True)
+    cop = in_db(app, "INSERT INTO cssd_copies (set_id, barcode) VALUES (?, 'LN-OLD-01')", (sid,), save=True)
+    in_db(app, "INSERT INTO cssd_loaners (loaner_no, vendor_id, set_id, copy_id, name, received_by) VALUES ('LN-OLD', ?, ?, ?, 'Lent set', 1)", (ven, sid, cop), save=True)
+    sets = in_db(app, "SELECT COUNT(*) FROM cssd_sets")[0][0]
+    words = in_db(app, "SELECT mrn, last_name FROM patients")
+    in_db(app, "UPDATE patients SET notes = 'SECRETPATIENTNOTE' WHERE id = ?", (pid,), save=True)
+    count = lambda t: in_db(app, f"SELECT COUNT(*) FROM {t}")[0][0]
+    masters = {t: count(t) for t in ("services", "drug_items", "icd10_codes", "form_templates", "departments", "price_lists", "ip_beds", "lookups")}
+    name, before = in_db(app, "SELECT name FROM facilities ORDER BY id LIMIT 1")[0][0], count("patients")
+    run = lambda *args, text="": app.test_cli_runner().invoke(args=["clear-client-data", "--backup-to", str(tmp_path / "safe"), *args], input=text)
+    pw = "new-client-pass-9\n" * 2
+    assert "Nothing was changed" in run("--dry-run").output
+    r = run(text=pw + f"CLEAR {name}\n")
+    assert r.exit_code and "in the last 5 minutes" in r.output and count("patients") == before, "the HIS is in use"
+    in_db(app, "UPDATE user_sessions SET last_seen = '2026-01-01 08:00:00'", save=True)
+    assert "Not confirmed" in run(text=pw + "yes\n").output and "not accepted" in run(text="short\nshort\n").output
+    assert count("patients") == before > 0 and not (tmp_path / "safe").exists()
+    # a template for other clients: this database stays as it is
+    out = tmp_path / "template.sqlite"
+    r = run("--to-file", str(out), text=pw)
+    assert "Nothing was changed here" in r.output and "same admin password" in r.output and "NPHIES" in r.output and count("patients") == before
+    assert "exists already" in run("--to-file", str(out), text=pw).output
+    # someone is saving: refused, all of it still there
+    busy = dbapi.open_file(app.config["DATABASE"])
+    busy.execute("BEGIN IMMEDIATE")
+    r = run(text=pw + f"CLEAR {name}\n")
+    busy.rollback(), busy.close()
+    assert r.exit_code and "Nothing was changed" in r.output and count("patients") == before and (up / "scan.pdf").exists()
+    r = run(text=pw + f"CLEAR {name}\n")
+    assert r.exit_code == 0 and "Done." in r.output, (r.output, r.exception)
+    assert "new-client-pass" not in r.output
+    assert count("patients") == count("encounters") == count("bills") == count("doctors") == 0 and count("users") == 1
+    assert {t: count(t) for t in masters} == masters
+    assert count("cssd_sets") == sets - 1 and not in_db(app, "SELECT 1 FROM cssd_sets WHERE code = 'LN-OLD'") and words
+    for f in pathlib.Path(app.config["DATABASE"]).parent.glob(pathlib.Path(app.config["DATABASE"]).name + "*"):
+        assert b"SECRETPATIENTNOTE" not in f.read_bytes(), f.name
+    assert str(tmp_path / "safe") in r.output and "restart both" in r.output
+    assert not (up / "scan.pdf").exists() and (up / "contract.pdf").exists()
+    assert not list((tmp_path / "safe").glob("*.sqlite"))
+    saved = sorted((tmp_path / "safe").iterdir())[-1]
+    old = dbapi.open_file(str(saved / "hms.sqlite"))
+    assert old.execute("SELECT COUNT(*) FROM patients").fetchone()[0] == before and (saved / "uploads" / "scan.pdf").exists()
+    old.close()
+    assert in_db(app, "SELECT action FROM audit_log ORDER BY id LIMIT 1") == [("clear_client_data",)] and "intact" in app.test_cli_runner().invoke(args=["verify-audit"]).output
+    # the next hospital starts: first sign-in, first patient
+    new = app.test_client()
+    assert "Invalid" in login(new, "admin", "admin-pass-123").get_data(as_text=True) or new.get("/patients/").status_code == 302
+    login(new, "admin", "new-client-pass-9")
+    assert new.get("/patients/").status_code == 200
+    with app.app_context():
+        from hms.numbering import peek
+        assert (peek(get_db(), "mrn"), peek(get_db(), "visit_op")) == ("00000001", f"OP{date.today().year}000001")
+
+
+def test_clear_makes_a_template_for_postgresql(client, app, tmp_path, empty_pg):
+    """--to-file, then pg-copy into an empty database: the whole way of a new client on PostgreSQL, from either engine."""
+    from hms.pg import connection, data
+    from hms.security import chain_key
+    from werkzeug.security import check_password_hash
+    login(client)
+    admit_for_test(client, app)
+    run = lambda *args, text="": app.test_cli_runner().invoke(args=["clear-client-data", *args], input=text)
+    total = in_db(app, "SELECT COUNT(*) FROM icd10_codes")[0][0]
+    if app.config.get("DATABASE_URL"):
+        r = run(text="x\n")
+        assert r.exit_code and "never cleared" in r.output
+        assert re.search(r"Patient data.*: [1-9]", r.output), "the rows of every facility are counted"
+    out = tmp_path / "template.sqlite"
+    r = run("--to-file", str(out), text="new-client-pass-9\n" * 2)
+    assert r.exit_code == 0 and out.exists(), (r.output, r.exception)
+    assert in_db(app, "SELECT COUNT(*) FROM patients")[0][0] > 0, "the database in use is never cleared"
+    with app.app_context():
+        found, report = data.run(str(out), empty_pg, chain_key())
+    assert found == [] and report["audit"]["ok"]
+    db = connection.connect(empty_pg)
+    db.see(1, [1])
+    try:
+        one = lambda q: db.execute(q).fetchone()[0]
+        assert one("SELECT COUNT(*) FROM patients") == one("SELECT COUNT(*) FROM bills") == 0 and one("SELECT COUNT(*) FROM icd10_codes") == total > 0
+        assert check_password_hash(one("SELECT password_hash FROM users WHERE username = 'admin'"), "new-client-pass-9") and one("SELECT COUNT(*) FROM users") == 1
+        assert one("SELECT next_value FROM number_series WHERE key = 'visit_op'") == 1
+    finally:
+        db.close()
+
+
+def test_clear_keeps_the_staff_for_go_live(client, app, tmp_path):
+    """--keep-staff: the test patients go, logins and doctors with their fees stay."""
+    if app.config.get("DATABASE_URL"):
+        pytest.skip("SQLite: on PostgreSQL the command writes a file")
+    login(client)
+    admit_for_test(client, app)
+    keep = {t: in_db(app, f"SELECT COUNT(*) FROM {t}")[0][0] for t in ("users", "doctors", "doctor_fees", "user_privileges")}
+    name = in_db(app, "SELECT name FROM facilities ORDER BY id LIMIT 1")[0][0]
+    up = pathlib.Path(app.config["UPLOAD_DIR"])
+    (up / "old").mkdir(parents=True, exist_ok=True)
+    for f in ("licence.pdf", "xray.pdf", "old/scan.pdf"):
+        (up / f).write_bytes(b"x")
+    in_db(app, "UPDATE users SET designation = 'licence.pdf' WHERE id = 1", save=True)
+    in_db(app, "UPDATE user_sessions SET last_seen = '2026-01-01 08:00:00'", save=True)
+    r = app.test_cli_runner().invoke(args=["clear-client-data", "--keep-staff", "--backup-to", str(tmp_path / "safe")], input=f"CLEAR {name}\n")
+    assert r.exit_code == 0, (r.output, r.exception)
+    assert {t: in_db(app, f"SELECT COUNT(*) FROM {t}")[0][0] for t in keep} == keep and in_db(app, "SELECT COUNT(*) FROM patients") == [(0,)]
+    assert {f.name for f in up.rglob("*") if f.is_file()} == {"licence.pdf"}, "a file named by a kept record stays, a patient's goes from every folder"
+    again = app.test_client()
+    login(again)
+    assert again.get("/patients/").status_code == 200

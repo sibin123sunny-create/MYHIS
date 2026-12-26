@@ -6,6 +6,7 @@ from flask import abort, flash, g, redirect, render_template, request, url_for
 
 from ..db import audit, get_db
 from ..hl7 import emit as hl7_emit
+from ..master import departments_here
 from ..modules import require, requires
 
 from . import (ADM_TYPES, BED_ORDER, BED_SQL, CURRENT, DISCHARGE_TYPES, LOC_COLS, REQ_SQL, _flash_errors, adt,
@@ -205,7 +206,7 @@ def admit():
     return render_template("ip/admit.html", req=req, patient=patient, patients=patients, q=q, form=form, ins=ins,
                            adm_orders=request_orders_of(db, rid) if rid else [],
                            beds=beds_for(db, available_beds(db), patient["gender"] if patient else None),
-                           doctors=doctors(db), departments=departments(db),
+                           doctors=doctors(db), departments=departments_here(db, form.get("department_id")),
                            adm_types=ADM_TYPES, payers=lk["payer_type"], modes=lk["payment_mode"], cats=categories(db))
 
 

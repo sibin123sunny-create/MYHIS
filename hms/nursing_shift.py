@@ -29,8 +29,8 @@ SHIFT_RE = re.compile(r"^\s*(.*?)\s*\(\s*(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):
 def shifts(db):
     """[{name, start, end}] from the `nursing_shift` list; start / end in minutes after midnight (None: no times)."""
     out = []
-    for (value,) in db.execute("""SELECT value FROM lookups WHERE category = 'nursing_shift' AND active = 1
-                                  ORDER BY sort, id"""):
+    from .fields import lookups
+    for value in lookups()["nursing_shift"]:
         m = SHIFT_RE.match(value)
         if m:
             out.append({"name": m[1], "label": value, "start": int(m[2]) * 60 + int(m[3]), "end": int(m[4]) * 60 + int(m[5])})

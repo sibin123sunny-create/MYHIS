@@ -165,6 +165,9 @@ def nursing():
                            is_today=day == date.today().isoformat())
 
 
+FAMILY_OF = "(SELECT id FROM form_templates WHERE COALESCE(based_on_id, id) = ?)"  # the common template and its versions per location
+
+
 @bp.route("/encounter/<int:eid>", methods=("GET", "POST"))
 def fill(eid):
     """Write a new note on the encounter (kind=emr or nursing picks the templates offered)."""
@@ -185,8 +188,8 @@ def fill(eid):
     if t is not None:
         structure = structure_for(db, t, e["gender"], e["date_of_birth"])
         if t["copy_note"] and request.method == "GET" and request.args.get("copy"):
-            copied = db.execute(f"{NOTE_SQL} WHERE n.patient_id = ? AND n.template_id = ? AND n.deleted = 0 "
-                                "ORDER BY n.recorded_at DESC, n.id DESC LIMIT 1", (e["patient_id"], t["id"])).fetchone()
+            copied = db.execute(f"{NOTE_SQL} WHERE n.patient_id = ? AND n.template_id IN {FAMILY_OF} AND n.deleted = 0 "
+                                "ORDER BY n.recorded_at DESC, n.id DESC LIMIT 1", (e["patient_id"], t["based_on_id"] or t["id"])).fetchone()
             if copied:
                 vals = json.loads(copied["vals"])
     if request.method == "POST":
@@ -209,9 +212,9 @@ def fill(eid):
                 return redirect(next_url or url_for("notes.view", nid=nid))
     previous = None
     if t is not None and t["copy_note"]:
-        previous = db.execute("SELECT id, recorded_at FROM clinical_notes WHERE patient_id = ? AND template_id = ? "
-                              "AND deleted = 0 ORDER BY recorded_at DESC, id DESC LIMIT 1",
-                              (e["patient_id"], t["id"])).fetchone()
+        previous = db.execute("SELECT id, recorded_at FROM clinical_notes WHERE patient_id = ? "
+                              f"AND template_id IN {FAMILY_OF} AND deleted = 0 ORDER BY recorded_at DESC, id DESC LIMIT 1",
+                              (e["patient_id"], t["based_on_id"] or t["id"])).fetchone()
     return render_template("notes/fill.html", e=e, t=t, templates=templates, structure=structure, vals=vals,
                            kind=kind, next_url=next_url, previous=previous, copied=copied, types=TYPES,
                            notes=patient_notes(db, e["patient_id"], limit=20))

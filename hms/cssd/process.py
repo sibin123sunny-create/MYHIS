@@ -16,6 +16,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from ..db import audit, get_db
 from ..errors import RuleError
+from ..master import departments_here
 from ..modules import require, requires
 from . import (
     BI_RESULTS, PASS_FAIL, STERILIZERS, WASHERS, checklist, cssd_stores, current_version, leave_store, log, next_load_no,
@@ -93,7 +94,7 @@ def index():
                            washers=[m for m in machines if m["kind"] in WASHERS],
                            sterilizers=[m for m in machines if m["kind"] in STERILIZERS],
                            packagings=db.execute("SELECT * FROM cssd_packaging WHERE active = 1 ORDER BY name").fetchall(),
-                           departments=db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall(),
+                           departments=departments_here(db),
                            locations=db.execute("SELECT * FROM cssd_locations WHERE active = 1 ORDER BY kind, name").fetchall(),
                            users=db.execute("""SELECT id, full_name FROM users WHERE active = 1 AND id != ? AND username IS NOT NULL
                                                ORDER BY full_name""", (g.user["id"],)).fetchall(),

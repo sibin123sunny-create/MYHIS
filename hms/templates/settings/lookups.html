@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ tr("Dropdown lists") }}{% endblock %}
 {% block content %}
 <div class="head">
@@ -17,26 +18,37 @@
   <section class="card">
     <h2>{{ tr(categories[cat][0]) }}</h2>
     <p class="muted small">{{ tr("Used by:") }} {{ used_by|join(', ') }}</p>
-    <form method="post" class="toolbar">
+    {% if several_places %}{% if common %}<p class="muted small">{{ tr("This list is the same at all locations.") }}</p>
+    {% else %}<form method="get" class="toolbar"><input type="hidden" name="cat" value="{{ cat }}">{{ at_select(at) }}</form>{% endif %}{% endif %}
+    {% if can('settings', 'edit') or (not common and site_may_add('settings', 'edit')) %}<form method="post" class="{{ 'form' if several_places and not common else 'toolbar' }}">
       <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
       <input type="hidden" name="cat" value="{{ cat }}">
       <input name="value" placeholder="{{ tr('New value') }}" maxlength="100" required autofocus>
       <button class="btn primary" name="action" value="add">{{ tr("Add") }}</button>
-    </form>
+      {% if not common and not loc %}{{ sites_field(site_box('lookups', none, 'settings', 'edit')) }}{% endif %}
+    </form>{% endif %}
+    {% if loc and not common %}{% for it in items if it.id == loc and site_may_change('lookups', it.id, 'settings') %}
+    <form method="post" class="form">
+      <input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="cat" value="{{ cat }}"><input type="hidden" name="id" value="{{ it.id }}">
+      <h3>{{ it.value }}</h3>
+      {{ sites_field(site_box('lookups', it.id, 'settings', 'edit')) }}
+      <div class="form-actions"><a class="btn ghost" href="{{ url_for('settings.lookups', cat=cat) }}">{{ tr("Cancel") }}</a><button class="btn primary" name="action" value="locations">{{ tr("Save") }}</button></div>
+    </form>{% endfor %}{% endif %}
     <div class="table-wrap">
     <table>
       <tbody>
       {% for it in items %}
         <tr class="{{ 'inactive' if not it.active }}">
-          <td>{{ it.value }}{% if not it.active %} <span class="badge">{{ tr("Disabled") }}</span>{% endif %}</td>
+          <td>{{ it.value }}{% if not it.active %} <span class="badge">{{ tr("Disabled") }}</span>{% endif %}{% if several_places and site_names('lookups', it.id) %}<div class="small">{{ tr("Only at") }} {{ site_names('lookups', it.id) }}</div>{% endif %}</td>
           <td class="right nowrap">
+            {% if site_may_change('lookups', it.id, 'settings') %}{% if several_places and not common %}<a class="btn small ghost" href="{{ url_for('settings.lookups', cat=cat, loc=it.id) }}">{{ tr("Locations") }}</a>{% endif %}
             <form method="post" class="inline">
               <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
               <input type="hidden" name="cat" value="{{ cat }}"><input type="hidden" name="id" value="{{ it.id }}">
               <button class="btn small ghost" name="action" value="up" {{ 'disabled' if loop.first }} title="{{ tr('Move up') }}">↑</button>
               <button class="btn small ghost" name="action" value="down" {{ 'disabled' if loop.last }} title="{{ tr('Move down') }}">↓</button>
               <button class="btn small" name="action" value="toggle">{{ tr('Disable') if it.active else tr('Enable') }}</button>
-            </form>
+            </form>{% endif %}
           </td>
         </tr>
       {% endfor %}

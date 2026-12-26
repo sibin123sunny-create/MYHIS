@@ -83,12 +83,12 @@ def shown_fee(db, doctor_id, common):
 
 
 def offered(db, doctor_id=None):
-    """Active types mapped to active doctors: {doctor_id: [{id, name, base, follow_up, fee}]}; the fee is this location's."""
-    out, own = {}, local_fees(db)
+    """Active types used at this location, mapped to doctors: {doctor_id: [{id, name, base, follow_up, fee}]}; the fee is this location's."""
+    out, own, here = {}, local_fees(db), site_masters.applies("encounter_types", "t", site_masters.place(db))
     for r in db.execute(
             f"""SELECT f.doctor_id, t.id, t.name, t.base_type, t.follow_up, t.couple_visit, f.fee FROM doctor_fees f
                 JOIN encounter_types t ON t.id = f.encounter_type_id
-                WHERE t.active = 1 {'AND f.doctor_id = ?' if doctor_id else ''}
+                WHERE t.active = 1 AND {here} {'AND f.doctor_id = ?' if doctor_id else ''}
                 ORDER BY t.sort_order, t.name""", [doctor_id] if doctor_id else []):
         out.setdefault(r["doctor_id"], []).append(
             {"id": r["id"], "name": r["name"], "base": r["base_type"], "follow_up": r["follow_up"],
@@ -159,14 +159,15 @@ def index(tid=None):
         if current is None:
             abort(404)
     if request.method == "POST":
-        require("encounter_types", "edit" if tid else "create")
+        if not (site_masters.may_change(db, "encounter_types", tid, "encounter_types") if tid else site_masters.may_add(db, "encounter_types")):
+            abort(403)
+        ids, errors = site_masters.read_sites(db, "encounter_types", tid, "encounter_types", "edit" if tid else "create")
         f = request.form
         data = {"name": f.get("name", "").strip()[:60], "base_type": f.get("base_type", ""),
                 "follow_up": 1 if f.get("follow_up") else 0, "active": 1 if f.get("active") else 0,
                 "couple_visit": 1 if f.get("couple_visit") else 0,
                 "sort_order": f.get("sort_order", 0, type=int) or 0}
         from .codesets import check as code_check
-        errors = []
         data["sbs_code"], err = code_check(db, "SBS", f.get("sbs_code"))
         if err:
             errors.append(err)
@@ -199,11 +200,13 @@ def index(tid=None):
                 tid = db.execute(f"INSERT INTO encounter_types ({', '.join(data)}) VALUES ({', '.join('?' * len(data))})",
                                  list(data.values())).lastrowid
                 audit("create", "encounter_type", tid)
+            site_masters.save_sites(db, "encounter_types", tid, ids, "encounter_type")
             db.commit()
             flash("Encounter type saved. Set each doctor's fee for it in Personnel → Doctors.", "success")
             return redirect(url_for("enctypes.index"))
-    rows = db.execute("""SELECT t.*, (SELECT COUNT(*) FROM doctor_fees f JOIN doctors d ON d.id = f.doctor_id
+    cond, at = site_masters.at_filter(db, "encounter_types", "t")
+    rows = db.execute(f"""SELECT t.*, (SELECT COUNT(*) FROM doctor_fees f JOIN doctors d ON d.id = f.doctor_id
                                       WHERE f.encounter_type_id = t.id AND d.active = 1) AS doctor_count
-                         FROM encounter_types t ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
+                         FROM encounter_types t {'WHERE ' + cond if cond else ''} ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
     return render_template("master/encounter_types.html", rows=rows, current=current or {"active": 1, "base_type": "OP"},
-                           tid=tid, base_types=BASE_TYPES)
+                           tid=tid, base_types=BASE_TYPES, at=at)

@@ -256,9 +256,9 @@ def doses(did=None):
             errors.append("Strength is required (e.g. 500 MG).")
         if d["dosage_form"] not in lk["dosage_form"] and not (current and d["dosage_form"] == current["dosage_form"]):
             errors.append("Choose the dosage form.")
-        if d["route"] and d["route"] not in lk["med_route"]:
+        if d["route"] and d["route"] not in lk["med_route"] and not (current and d["route"] == current["route"]):
             errors.append("Choose a valid route.")
-        if d["default_frequency"] and d["default_frequency"] not in lk["med_frequency"]:
+        if d["default_frequency"] and d["default_frequency"] not in lk["med_frequency"] and not (current and d["default_frequency"] == current["default_frequency"]):
             errors.append("Choose a valid frequency.")
         if not errors and db.execute("""SELECT 1 FROM drug_doses WHERE generic_id = ? AND strength = ? AND dosage_form = ?
                                         AND id != ?""", (d["generic_id"], d["strength"], d["dosage_form"],
@@ -286,6 +286,37 @@ def doses(did=None):
     return render_template("master/drug_doses.html", rows=doses_list(db, gen_filter), current=current, did=did,
                            gen_filter=gen_filter, generics=generics_list(db), forms=lk["dosage_form"],
                            routes=lk["med_route"], frequencies=lk["med_frequency"])
+
+
+@bp.route("/doses/<int:did>/locations", methods=("GET", "POST"))
+@requires("drug_doses", "view")
+def dose_locations(did):
+    """What is filled in for this dose at chosen locations (stage SM-2). The dose stays one record: brands, stock and charts hang on it."""
+    from . import site_masters
+    from .fields import lookups
+    from .i18n import tr
+    db = get_db()
+    d = db.execute(f"{DOSE_SQL} WHERE d.id = ?", (did,)).fetchone()
+    if d is None:
+        abort(404)
+    lk = lookups()
+
+    def read(f):
+        v = {"route": f.get("route") or None, "dose": f.get("dose", "").strip()[:60] or None, "frequency": f.get("frequency") or None,
+             "duration": f.get("duration", "").strip()[:60] or None}
+        errors = []
+        if v["route"] and v["route"] not in lk["med_route"]:
+            errors.append("Choose a valid route.")
+        if v["frequency"] and v["frequency"] not in lk["med_frequency"]:
+            errors.append("Choose a valid frequency.")
+        return v, errors
+    common = {"route": d["route"], "dose": d["default_dose"], "frequency": d["default_frequency"], "duration": d["default_duration"]}
+    inputs = [{"name": "route", "label": "Route", "options": [""] + lk["med_route"], "value": d["route"]}, {"name": "dose", "label": "Default dose", "value": d["default_dose"]},
+              {"name": "frequency", "label": "Default frequency", "options": [""] + lk["med_frequency"], "value": d["default_frequency"]},
+              {"name": "duration", "label": "Default duration", "value": d["default_duration"]}]
+    return site_masters.texts_page(db, "drug_doses", did, inputs, read, common, lambda v: " · ".join(x for x in v.values() if x) or "—", "drug_doses",
+                                   tr("Usual dose per location: %(name)s", name=d["label"]),
+                                   tr("Filled in when a doctor of the location picks this dose; it can still be changed on the prescription."), url_for("drugs.doses"), "drug_dose")
 
 
 # ---------------- Item Master ----------------
@@ -438,13 +469,14 @@ def generic_doses(gid):
     g = db.execute("SELECT * FROM drug_generics WHERE id = ? AND active = 1", (gid,)).fetchone()
     if g is None:
         abort(404)
-    doses_ = []
+    from . import site_masters
+    doses_, own = [], site_masters.texts(db, "drug_doses", site_masters.place(db))
     for d in db.execute(f"{DOSE_SQL} WHERE d.generic_id = ? AND d.active = 1 ORDER BY d.sort_order, d.id", (gid,)):
         brands = [{"id": i["id"], "name": i["brand_name"], "manufacturer": i["manufacturer"], "pack": i["pack"],
                    "price": i["price"]} for i in db.execute(
             "SELECT * FROM drug_items WHERE dose_id = ? AND active = 1 ORDER BY brand_name", (d["id"],))]
-        doses_.append({"id": d["id"], "label": d["label"], "route": d["route"], "dose": d["default_dose"],
-                       "frequency": d["default_frequency"], "duration": d["default_duration"], "brands": brands})
+        doses_.append({"id": d["id"], "label": d["label"], "brands": brands,
+                       **own.get(d["id"], {"route": d["route"], "dose": d["default_dose"], "frequency": d["default_frequency"], "duration": d["default_duration"]})})
     return {"id": g["id"], "name": g["name"], "drug_class": g["drug_class"], "doses": doses_}
 
 

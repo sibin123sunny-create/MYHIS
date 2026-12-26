@@ -6530,6 +6530,63 @@
     "pk_compliance_settings": "PRIMARY KEY (id)"
    }
   },
+  "consent_versions": {
+   "columns": {
+    "id": {
+     "type": "bigint",
+     "identity": true,
+     "required": true
+    },
+    "area": {
+     "type": "text",
+     "required": true
+    },
+    "kind": {
+     "type": "text",
+     "required": true
+    },
+    "title": {
+     "type": "text",
+     "required": true
+    },
+    "body": {
+     "type": "text",
+     "required": true
+    },
+    "body_ar": {
+     "type": "text"
+    },
+    "version": {
+     "type": "bigint",
+     "required": true,
+     "default": "1"
+    },
+    "required": {
+     "type": "bigint",
+     "required": true,
+     "default": "1"
+    },
+    "valid_days": {
+     "type": "bigint"
+    },
+    "active": {
+     "type": "bigint",
+     "required": true,
+     "default": "1"
+    },
+    "updated_at": {
+     "type": "text"
+    },
+    "updated_by": {
+     "type": "bigint"
+    }
+   },
+   "constraints": {
+    "ck_consent_versions_461ec41b": "CHECK (area IN ('IVF', 'OT'))",
+    "fk_consent_versions_updated_by": "FOREIGN KEY (updated_by) REFERENCES \"users\" (id)",
+    "pk_consent_versions": "PRIMARY KEY (id)"
+   }
+  },
   "corporate_accounts": {
    "columns": {
     "id": {
@@ -12495,11 +12552,15 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "based_on_id": {
+     "type": "bigint"
     }
    },
    "constraints": {
     "uq_form_templates_name": "UNIQUE (name)",
     "fk_form_templates_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
+    "fk_form_templates_based_on_id": "FOREIGN KEY (based_on_id) REFERENCES \"form_templates\" (id)",
     "pk_form_templates": "PRIMARY KEY (id)"
    }
   },
@@ -20087,6 +20148,34 @@
     "pk_master_sites": "PRIMARY KEY (table_name, row_id, facility)"
    }
   },
+  "master_texts": {
+   "columns": {
+    "table_name": {
+     "type": "text",
+     "required": true
+    },
+    "row_id": {
+     "type": "bigint",
+     "required": true
+    },
+    "field": {
+     "type": "text",
+     "required": true
+    },
+    "facility": {
+     "type": "bigint",
+     "required": true
+    },
+    "value": {
+     "type": "text",
+     "required": true
+    }
+   },
+   "constraints": {
+    "fk_master_texts_facility": "FOREIGN KEY (facility) REFERENCES \"facilities\" (id)",
+    "pk_master_texts": "PRIMARY KEY (table_name, row_id, field, facility)"
+   }
+  },
   "master_values": {
    "columns": {
     "table_name": {
@@ -24642,12 +24731,16 @@
     },
     "updated_at": {
      "type": "text"
+    },
+    "based_on_id": {
+     "type": "bigint"
     }
    },
    "constraints": {
     "uq_order_sets_name": "UNIQUE (name)",
     "fk_order_sets_department_id": "FOREIGN KEY (department_id) REFERENCES \"departments\" (id)",
     "fk_order_sets_created_by": "FOREIGN KEY (created_by) REFERENCES \"users\" (id)",
+    "fk_order_sets_based_on_id": "FOREIGN KEY (based_on_id) REFERENCES \"order_sets\" (id)",
     "pk_order_sets": "PRIMARY KEY (id)"
    }
   },
@@ -32926,11 +33019,6 @@
      "type": "bigint",
      "required": true,
      "default": "0"
-    },
-    "facility_id": {
-     "type": "bigint",
-     "required": true,
-     "default": "here()"
     }
    },
    "constraints": {
@@ -33019,10 +33107,14 @@
      "type": "bigint",
      "required": true,
      "default": "1"
+    },
+    "based_on_id": {
+     "type": "bigint"
     }
    },
    "constraints": {
     "uq_vital_templates_name": "UNIQUE (name)",
+    "fk_vital_templates_based_on_id": "FOREIGN KEY (based_on_id) REFERENCES \"vital_templates\" (id)",
     "pk_vital_templates": "PRIMARY KEY (id)"
    }
   },

@@ -16,9 +16,10 @@ import re
 from .db import finite_float
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from . import site_masters
 from .auth import login_required
 from .db import audit, get_db
-from .modules import require
+from .modules import require, requires
 from .nursing import ENCOUNTER_TYPES, opts
 
 bp = Blueprint("vitalmaster", __name__, url_prefix="/master")
@@ -242,21 +243,27 @@ def templates(tid=None):
     from .assessments import FLAGS, load_template, save_template
     db = get_db()
     if tid is None and request.method == "GET":
-        rows = db.execute("""SELECT t.*,
+        cond, at = site_masters.at_filter(db, "vital_templates", "t")
+        rows = db.execute(f"""SELECT t.*,
                                 (SELECT COUNT(*) FROM vital_template_questions q WHERE q.template_id = t.id) AS questions,
                                 (SELECT group_concat(b.result, ' · ') FROM
                                    (SELECT result FROM vital_template_bands WHERE template_id = t.id ORDER BY id) b) AS results,
                                 (SELECT COUNT(*) FROM assessments a WHERE a.template_id = t.id AND a.deleted = 0) AS used
-                             FROM vital_templates t ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
-        return render_template("master/vital_templates.html", rows=rows)
+                             FROM vital_templates t {'WHERE ' + cond if cond else ''} ORDER BY t.active DESC, t.sort_order, t.name""").fetchall()
+        return render_template("master/vital_templates.html", rows=rows, at=at)
     if tid is None:
         abort(405)
     t = load_template(db, tid) if tid else None
     if tid and t is None:
         abort(404)
     if request.method == "POST":
-        require("vital_templates", "edit" if tid else "create")
+        if not can_save_template(tid):
+            abort(403)
         head, questions, bands, errors = _template_from_form(request.form)
+        ids, site_errors = site_masters.read_sites(db, "vital_templates", tid or None, "vital_templates", "edit" if tid else "create")
+        errors += site_errors
+        if head["active"] and not errors:
+            errors += site_masters.clashes(db, "vital_templates", tid or None, ids)
         if head["name"] and db.execute("SELECT 1 FROM vital_templates WHERE lower(name) = lower(?) AND id != ?",
                                        (head["name"], tid or -1)).fetchone():
             errors.append("A template with this name already exists.")
@@ -267,6 +274,7 @@ def templates(tid=None):
         else:
             new_id = save_template(db, tid or None, head, questions, bands)
             audit("update" if tid else "create", "vital_template", new_id)
+            site_masters.save_sites(db, "vital_templates", new_id, ids, "vital_template")
             db.commit()
             flash("Vital template saved.", "success")
             return redirect(url_for("vitalmaster.templates"))
@@ -280,5 +288,21 @@ def templates(tid=None):
 
 
 def can_save_template(tid):
-    from .modules import can
-    return can("vital_templates", "edit" if tid else "create")
+    if tid:
+        return site_masters.may_change(get_db(), "vital_templates", tid, "vital_templates")
+    return site_masters.may_add(get_db(), "vital_templates")
+
+
+@bp.route("/vital-templates/<int:tid>/version", methods=("GET", "POST"))
+@requires("vital_templates", "view")
+def template_version(tid):
+    """The scored template again for some locations, with its questions, answers and score ranges (stage SM-2)."""
+    from .assessments import load_template, save_template
+    db = get_db()
+    t = load_template(db, tid)
+    if t is None:
+        abort(404)
+    copy = lambda name: save_template(db, None, {"name": name, "description": t["description"], "sort_order": t["sort_order"], "active": 1},
+                                      t["questions"], t["bands"])
+    return site_masters.version_page(db, "vital_templates", "vital_templates", t, url_for("vitalmaster.templates", tid=tid), copy, "vital_template",
+                                     lambda new: url_for("vitalmaster.templates", tid=new))

@@ -145,8 +145,8 @@ def helpers():
 
 
 def _categories(db, team):
-    return [r["value"] for r in db.execute("SELECT value FROM lookups WHERE category = ? AND active = 1 ORDER BY sort, value",
-                                           (TEAM_LIST[team],))]
+    from .fields import lookups
+    return lookups()[TEAM_LIST[team]]
 
 
 def _assets_for_user(db):

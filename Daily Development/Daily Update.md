@@ -5180,3 +5180,5 @@ No development commits on 12 and 13 Dec.
 - **MRN:** starts at 00000001; after 99999999 comes A00000001. Every number series can now be set to go on with a letter.
 - **Masters per location, part 1:** a service, price list or insurer contract can apply to all hospitals or to chosen ones, and a service's price or doctor's fee can differ per hospital
   (for example 1 to 3 one price, 4 to 6 another). Shown only when several hospitals are in use. Copying a price list now also copies consultation fees, bed charges and package details.
+- **Masters per location, part 2:** note templates, scored assessments, order sets, consent texts, dose times, usual doses, dropdown values, complaints, visit types and departments can differ per hospital.
+- **New client in one command:** `clear-client-data` keeps the masters and clears patient, user and running data, after a checked backup. It can also write a clean template file for other clients.

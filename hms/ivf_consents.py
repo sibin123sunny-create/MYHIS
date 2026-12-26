@@ -73,7 +73,13 @@ def seed_templates(db):
         db.execute("INSERT OR IGNORE INTO ivf_consent_templates (kind, title, body) VALUES (?, ?, ?)", (kind, title, body))
 
 
-def template(db, kind):
+def template(db, kind, row=None):
+    """The text in force: the version of the record's location (stage SM-2), else the common one."""
+    from .consent_versions import local_text
+    return local_text(db, "IVF", kind, row) or common_template(db, kind)
+
+
+def common_template(db, kind):
     return db.execute("SELECT * FROM ivf_consent_templates WHERE kind = ?", (kind,)).fetchone()
 
 
@@ -105,7 +111,7 @@ def valid_until(db, x, signed_on):
             return signed_on.replace(year=signed_on.year + x["storage_years"]).isoformat()
         except ValueError:  # 29 Feb
             return signed_on.replace(year=signed_on.year + x["storage_years"], day=28).isoformat()
-    t = template(db, x["kind"])
+    t = template(db, x["kind"], x)
     if t is not None and t["valid_days"]:
         from datetime import timedelta
         return (signed_on + timedelta(days=t["valid_days"])).isoformat()
@@ -341,7 +347,7 @@ def forms(kind=None):
         abort(404)
     if request.method == "POST":
         require("ivf_consent_forms", "edit")
-        t = template(db, kind)
+        t = common_template(db, kind)
         f = request.form
         title, body = f.get("title", "").strip()[:150], f.get("body", "").strip()[:8000]
         body_ar = f.get("body_ar", "").strip()[:8000] or None
@@ -362,5 +368,5 @@ def forms(kind=None):
         flash(f"Consent form saved (version {version}). Consents already prepared keep their own text.", "success")
         return redirect(url_for("ivfconsentforms.forms"))
     rows = db.execute("SELECT * FROM ivf_consent_templates ORDER BY id").fetchall()
-    return render_template("ivf/consent_forms.html", rows=rows, current=template(db, kind) if kind else None, kind=kind,
+    return render_template("ivf/consent_forms.html", rows=rows, current=common_template(db, kind) if kind else None, kind=kind,
                            kinds=KINDS, signers=SIGNERS)

@@ -39,7 +39,7 @@ fields of `hms/fields.py` exactly. Regenerate it whenever the schema changes.
 | Integrity | `PRAGMA foreign_keys = ON` on every connection |
 | Concurrency | 10-second busy timeout; one connection per request; one commit per request |
 | Access | Python `sqlite3`, hand-written parameterised SQL, rows as `sqlite3.Row` |
-| Size today | 546 tables, 41 domains |
+| Size today | 548 tables, 41 domains |
 | Growth path | PostgreSQL, decided 23 Dec 2026 for the multi-facility target (`ARCHITECTURE.md` §14.3, phase 57d; adapter, SQL port, schema and connection built; real use after the steps in `README.md`, *Moving to PostgreSQL*). Facility ownership is added after the port; types map TEXT → text / timestamp, REAL → numeric(12,2), INTEGER flags → boolean |
 
 ---
@@ -6377,6 +6377,14 @@ created there, not in `schema.sql`).
 (`table_name`, `row_id`, `field`, `facility`, `value`): one location's own amount – `services` / `price`, `doctors` / `fee:<encounter type id>`. `facility_sets` (`name`) and
 `facility_set_members` (`set_id`, `facility`): named groups that tick several locations at once. `price_lists.based_on_id` and `payer_contracts.based_on_id`: the common record
 a version was made from. Engine: `hms/site_masters.py`.
+SM-2: `based_on_id` also on `form_templates`, `vital_templates`, `order_sets`. `master_texts` (`table_name`, `row_id`, `field`, `facility`, `value` JSON): a location's dose times
+(`med_frequency_times`) or its usual route / dose / frequency / duration (`drug_doses`). `consent_versions` (`area` OT / IVF, `kind`, `title`, `body`, `body_ar`, `version`, `required`,
+`valid_days`, `active`): a consent text worded for chosen locations; the common ones stay in `ot_consent_templates` / `ivf_consent_templates`.
+`vital_template_answers` is shared like its questions (it carried `facility_id` by mistake until 26 Dec).
+
+**Data types (what stays for a new client):** `hms/data_types.py` puts every table into one of six groups. Kept: *master* (lists, prices, templates), *setup* (structure, settings).
+Cleared by `flask --app hms clear-client-data`: *patient*, *staff* (logins, employees, doctors, HR), *business* (stock, purchasing, finance, equipment), *system* (audit trail, sessions,
+messages). A new table must be entered there (test `test_every_table_has_a_data_type`).
 `patient_identifiers` (`patient_id`, `issuer`, `identifier`, `deleted`): numbers in earlier systems, searchable.
 
 **Ownership:** `hms/facility_map.py` lists the tables the group shares, with the reason; **every other table carries `facility_id`** (SQLite: always 1; PostgreSQL: default

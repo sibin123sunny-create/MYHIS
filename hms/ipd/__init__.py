@@ -22,6 +22,7 @@ from datetime import datetime, timedelta
 from flask import Blueprint, abort, flash, g
 
 from ..db import finite_float, get_db
+from ..master import departments_here
 
 ipsetup = Blueprint("ipsetup", __name__, url_prefix="/master/ip")
 adt = Blueprint("adt", __name__, url_prefix="/adt")
@@ -426,6 +427,7 @@ def doctors(db):
 
 
 def departments(db):
+    """Every active department, for wards and lists; a request for admission offers this location's (`departments_here`)."""
     return db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall()
 
 
@@ -456,7 +458,7 @@ def chart_context(db, p, e):
                                          (adm["id"],)).fetchone()[0] if adm else 0,
             "adm_request": req, "adm_current": current_admission(db, p["id"]),
             "adm_request_counts": order_counts(db, [req["id"]]).get(req["id"], (0, 0)) if req else (0, 0),
-            "ip_doctors": doctors(db), "ip_departments": departments(db), "ip_categories": categories(db),
+            "ip_doctors": doctors(db), "ip_departments": departments_here(db), "ip_categories": categories(db),
             "adm_priorities": PRIORITIES, "discharge_types": DISCHARGE_TYPES}
 
 

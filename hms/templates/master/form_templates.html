@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ tr("Templates") }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ tr("Templates") }}</h1>
   <p class="muted">{{ tr("Forms for doctor EMR entry, nurses notes, discharge summaries, procedure notes and consent forms. Each template has main headings laid out in the designer.") }}</p></div>
-  {% if can('form_templates', 'create') %}<a class="btn primary" href="{{ url_for('formtemplates.edit', tid=0) }}">{{ tr("+ New template") }}</a>{% endif %}
+  {% if several_places %}<form method="get" class="toolbar">{{ at_select(at) }}</form>{% endif %}
+  {% if site_may_add('form_templates') %}<a class="btn primary" href="{{ url_for('formtemplates.edit', tid=0) }}">{{ tr("+ New template") }}</a>{% endif %}
 </div>
 <section class="card">
   <div class="table-wrap">
@@ -12,7 +14,7 @@
     <tbody>
     {% for r in rows %}
       <tr class="{{ 'inactive' if not r.active }}">
-        <td><strong>{{ r.name }}</strong>{% set lim = limits_text(r) %}{% if lim %}<div class="muted small">{{ lim }}</div>{% endif %}</td>
+        <td><strong>{{ r.name }}</strong>{% set lim = limits_text(r) %}{% if lim %}<div class="muted small">{{ lim }}</div>{% endif %}{% if several_places %}<div class="muted small">{{ site_names('form_templates', r.id) or tr('All locations') }}</div>{% endif %}</td>
         <td>{{ types.get(r.template_type, r.template_type) }}</td>
         <td>{{ visit_types.get(r.visit_type, r.visit_type) }}</td>
         <td>{{ r.heads }}</td>
@@ -20,7 +22,7 @@
         <td>{{ r.used }}</td>
         <td>{{ tr('Valid') if r.active else tr('Not valid') }}</td>
         <td class="right nowrap"><a class="btn small ghost" href="{{ url_for('formtemplates.preview', tid=r.id) }}">{{ tr("Preview") }}</a>
-          <a class="btn small ghost" href="{{ url_for('formtemplates.edit', tid=r.id) }}">{{ tr('Edit') if can('form_templates', 'edit') else tr('View') }}</a></td>
+          <a class="btn small ghost" href="{{ url_for('formtemplates.edit', tid=r.id) }}">{{ tr('Edit') if site_may_change('form_templates', r.id, 'form_templates') else tr('View') }}</a></td>
       </tr>
     {% else %}
       <tr><td colspan="8" class="muted">{{ tr("No templates yet.") }}</td></tr>

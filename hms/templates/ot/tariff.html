@@ -72,7 +72,7 @@
   {% else %}<tr><td colspan="5" class="muted">{{ tr("No active services in the Surgery category.") }}</td></tr>{% endfor %}</tbody></table></div>
   {% if edit %}<div class="form-actions"><button class="btn">{{ tr("Save procedures") }}</button></div>{% endif %}
 </form>
-<section class="card" id="consent"><h2>{{ tr("Consent texts") }}</h2>
+<section class="card" id="consent"><h2>{{ tr("Consent texts") }}</h2>{% if several_places %}<p><a class="btn small" href="{{ url_for('consentver.index', area='ot') }}">{{ tr("Texts per location") }}</a></p>{% endif %}
   <p class="small muted">{{ tr("Placeholders: {patient} {mrn} {procedures} {surgeon} {anaesthesia} {request_no} {date} {signer}. Changing the text raises the version; consents already prepared keep the text they were printed with.") }}</p>
   <table class="compact"><tbody>{% for c in consents %}<tr><td>{{ c.title }}</td><td class="small muted">{{ tr("version") }} {{ c.version }}</td>
     <td>{% if edit %}<a class="btn small ghost" href="{{ url_for('ottariff.index', consent=c.kind) }}#consent">{{ tr("Edit") }}</a>{% endif %}</td></tr>{% endfor %}</tbody></table>

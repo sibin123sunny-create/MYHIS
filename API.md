@@ -1364,6 +1364,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET,POST | `/master/diagnostics/settings` | `diagmaster.settings` | diag_setup | Settings |
 | GET,POST | `/master/drugs/doses` | `drugs.doses` | drug_doses | Doses |
 | GET,POST | `/master/drugs/doses/<int:did>` | `drugs.doses` | drug_doses | Doses |
+| GET,POST | `/master/drugs/doses/<int:did>/locations` | `drugs.dose_locations` | drug_doses | The usual route, dose, frequency and duration at chosen locations (edit there; several facilities only). |
 | GET,POST | `/master/drugs/generics` | `drugs.generics` | drug_generics | Generics |
 | GET,POST | `/master/drugs/generics/<int:gid>` | `drugs.generics` | drug_generics | Generics |
 | GET,POST | `/master/drugs/interactions/` | `interactions.index` | drug_interactions | Index |
@@ -1403,6 +1404,11 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | GET | `/master/price-lists/<int:lid>` | `pricelists.view` | price_lists | Service / item prices of a list; `?tab=` services / items / packages (IVF) / surgery (flat operation packages) |
 | GET,POST | `/master/price-lists/<int:lid>/edit` | `pricelists.edit` | price_lists | Edit list details |
 | GET,POST | `/master/price-lists/<int:lid>/version` | `pricelists.version` | price_lists | The list copied with every price for chosen locations (create there; several facilities only). |
+| GET,POST | `/master/templates/<int:tid>/version` | `formtemplates.version` | form_templates | The note template with its headings copied for chosen locations (create there; several facilities only). |
+| GET,POST | `/master/vital-templates/<int:tid>/version` | `vitalmaster.template_version` | vital_templates | The scored template copied for chosen locations (create there; several facilities only). |
+| GET,POST | `/master/order-sets/<int:sid>/version` | `ordersets.version` | order_sets | The order set with its lines copied for chosen locations (create there; several facilities only). |
+| GET,POST | `/master/consent-texts/<area>` | `consentver.index` | self-checked | Consent texts per location (`ot` or `ivf`): list, new text (ot_tariff / ivf_consent_forms edit there; several facilities only). |
+| GET,POST | `/master/consent-texts/<area>/<int:vid>` | `consentver.index` | self-checked | Change one location's consent text. |
 | POST | `/master/price-lists/<int:lid>/prices` | `pricelists.save_prices` | price_lists | Save prices (empty = remove) `tab=packages`: IVF package stage prices (`price_list_packages`); `tab=surgery`: flat operation prices of Surgery services (`price_list_surgery_packages`, other services ignored). |
 | GET, POST | `/master/payer-contracts/` | `contracts.index` | payer_contracts (view; POST create) | Payer contracts per insurer (and plan) and a new contract (PC). |
 | GET, POST | `/master/payer-contracts/<int:cid>` | `contracts.view` | payer_contracts (view; POST edit) | Contract rules: service / sub-category / category / all medicines / inpatient admission, optional amount threshold, OP / IP / ER, *Approval required* or *Not covered*; activate / deactivate (PC). |
@@ -1485,6 +1491,7 @@ serve several menus (e.g. notes for EMR and Nursing) and decide access from the 
 | POST | `/nursing/verbal/<int:aid>/medicine` | `verbal.medicine` | nursing_verbal | Add a medicine on the doctor's verbal order (allergy / interaction checks), to the Inpatient Panel, pending verification (create). |
 | GET | `/master/dose-times/` | `martimes.index` | mar_times | Dose Times: administration times per medication frequency (Scheduled / PRN / STAT, every N days). |
 | POST | `/master/dose-times/` | `martimes.save` | mar_times | Save the dose times (edit). |
+| GET,POST | `/master/dose-times/<int:rid>/locations` | `martimes.locations` | mar_times | A frequency's dose times at chosen locations (edit there; several facilities only). |
 
 #### Personnel
 

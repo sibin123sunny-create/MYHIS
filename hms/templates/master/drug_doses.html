@@ -25,7 +25,7 @@
           <td class="small">{{ [r.default_dose, r.default_frequency, r.default_duration]|select|join(' · ') or '—' }}</td>
           <td><a href="{{ url_for('drugs.items', dose_id=r.id) }}">{{ r.item_count }}</a></td>
           <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
-          <td class="right">{% if can('drug_doses', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.doses', did=r.id, generic_id=gen_filter) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+          <td class="right">{% if several_places %}<a class="btn small ghost" href="{{ url_for('drugs.dose_locations', did=r.id) }}">{{ tr("Per location") }}</a> {% endif %}{% if can('drug_doses', 'edit') %}<a class="btn small ghost" href="{{ url_for('drugs.doses', did=r.id, generic_id=gen_filter) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
         <tr><td colspan="6" class="muted">{{ tr('No recommended doses for this generic.') if gen_filter else tr('No recommended doses.') }}</td></tr>
@@ -48,9 +48,9 @@
         {% for v in forms %}<option {{ 'selected' if v == current.dosage_form }}>{{ v }}</option>{% endfor %}
         {% if current.dosage_form and current.dosage_form not in forms %}<option selected>{{ current.dosage_form }}</option>{% endif %}
       </select></label>
-    <label>{{ tr("Route") }} <select name="route"><option value=""></option>{% for v in routes %}<option {{ 'selected' if v == current.route }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Route") }} <select name="route"><option value=""></option>{% for v in routes %}<option {{ 'selected' if v == current.route }}>{{ v }}</option>{% endfor %}{% if current.route and current.route not in routes %}<option selected>{{ current.route }}</option>{% endif %}</select></label>
     <label>{{ tr("Default dose") }} <input name="default_dose" value="{{ current.default_dose or '' }}" maxlength="60" placeholder="{{ tr('e.g. 1 tablet') }}"></label>
-    <label>{{ tr("Default frequency") }} <select name="default_frequency"><option value=""></option>{% for v in frequencies %}<option {{ 'selected' if v == current.default_frequency }}>{{ v }}</option>{% endfor %}</select></label>
+    <label>{{ tr("Default frequency") }} <select name="default_frequency"><option value=""></option>{% for v in frequencies %}<option {{ 'selected' if v == current.default_frequency }}>{{ v }}</option>{% endfor %}{% if current.default_frequency and current.default_frequency not in frequencies %}<option selected>{{ current.default_frequency }}</option>{% endif %}</select></label>
     <label>{{ tr("Default duration") }} <input name="default_duration" value="{{ current.default_duration or '' }}" maxlength="60" placeholder="{{ tr('e.g. 5 days') }}"></label>
     <label>{{ tr("Order") }} <input name="sort_order" type="number" value="{{ current.sort_order or 0 }}"></label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>

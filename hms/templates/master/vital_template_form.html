@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ t.name or tr('New vital template') }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ t.name if tid else tr('New vital template') }}</h1>
   <p class="muted">{{ tr("The nurse chooses one answer per question; the scores are added up and the score range the total falls in gives the result.") }}</p></div>
-  <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">{{ tr("← All templates") }}</a></div>
+  <div class="actions">{% if tid and several_places and site_may_add('vital_templates') %}<a class="btn ghost" href="{{ url_for('vitalmaster.template_version', tid=tid) }}">{{ tr("Version for other locations") }}</a>{% endif %}
+  <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">{{ tr("← All templates") }}</a></div></div>
 <form method="post" class="card form tpl-form" action="{{ url_for('vitalmaster.templates', tid=tid) }}">
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <div class="fgrid">
@@ -45,6 +47,7 @@
     {% endfor %}
     </tbody></table>
   <button type="button" class="btn small ghost" data-add-band>{{ tr("+ Score range") }}</button>
+  {{ sites_field(site_box('vital_templates', tid or none, 'vital_templates', 'edit' if tid else 'create')) }}
 
   <div class="form-actions">
     <a class="btn ghost" href="{{ url_for('vitalmaster.templates') }}">{{ tr("Cancel") }}</a>

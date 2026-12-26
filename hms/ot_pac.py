@@ -107,7 +107,8 @@ def prepare(db, r, kind, back):
     if db.execute("SELECT 1 FROM ot_consents WHERE request_id = ? AND kind = ? AND status IN ('Pending', 'Signed')",
                   (r["id"], kind)).fetchone():
         raise RuleError(f"{KINDS[kind]} is already prepared or signed: withdraw it first to prepare a new one.", back=back)
-    t = db.execute("SELECT * FROM ot_consent_templates WHERE kind = ?", (kind,)).fetchone()
+    from .consent_versions import local_text
+    t = local_text(db, "OT", kind, r) or db.execute("SELECT * FROM ot_consent_templates WHERE kind = ?", (kind,)).fetchone()
     procs = ", ".join(p["name"] + (f" ({p['side'].lower()})" if p["side"] != "N/A" else "") for p in procedures(db, r["id"]))
     an = db.execute("SELECT name FROM ot_anaesthesia_types WHERE id = ?", (r["anaesthesia_type_id"],)).fetchone() \
         if r["anaesthesia_type_id"] else None

@@ -193,14 +193,26 @@ def section_visible(section, cfg):
 
 
 def lookups():
-    """All active dropdown values: {category: [values]}."""
-    if "lookups" in g:
-        return g.lookups
+    """The active dropdown values of this location: {category: [values]}."""
+    from .site_masters import place
+    db = get_db()
+    fid, cache = place(db), g.setdefault("lookups", {})
+    if fid not in cache:
+        cache[fid] = _read_lookups(db, fid)
+    return cache[fid]
+
+
+def common_lookups():
+    """The values every location has: what all of them share (a field's default) may only use these."""
+    return _read_lookups(get_db(), None)
+
+
+def _read_lookups(db, fid):
+    from .site_masters import applies
     out = {}
-    for r in get_db().execute("SELECT category, value FROM lookups WHERE active = 1 ORDER BY category, sort, value"):
+    for r in db.execute(f"SELECT l.category, l.value FROM lookups l WHERE l.active = 1 AND {applies('lookups', 'l', fid)} ORDER BY l.category, l.sort, l.value"):
         out.setdefault(r["category"], []).append(r["value"])
-    g.lookups = _Missing(out)
-    return g.lookups
+    return _Missing(out)
 
 
 class _Missing(dict):
@@ -296,6 +308,10 @@ LOOKUP_CATEGORIES = {
                                              "Discharge summary", "Other"]),
     "hc_zone": ("Home care zone", ["North", "South", "East", "West", "Central"]),
 }
+
+# The code, one shared patient record or a safety rule relies on these: the same everywhere (stage SM-2).
+COMMON_LISTS = {"gender", "patient_status", "document_type", "relation", "insurance_company", "policy_order", "blood_group", "payer_type", "payment_mode",
+                "ivf_donor_test"}
 
 FIELD_DEFAULTS = {"ins_order": "Primary", "patient_status": "Valid"}
 

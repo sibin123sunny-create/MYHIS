@@ -64,8 +64,11 @@ def duration_days(text):
     return int(m[1]) * (7 if unit == "w" else 30 if unit == "m" else 1)
 
 
-def frequency_specs(db):
-    return {r["frequency"]: r for r in db.execute("SELECT * FROM med_frequency_times WHERE active = 1")}
+def frequency_specs(db, a=None):
+    """{frequency: dose times}; a location's own times (stage SM-2) replace the common ones for the patients admitted there."""
+    from . import site_masters
+    own = site_masters.texts(db, "med_frequency_times", site_masters.place(db, a))
+    return {r["frequency"]: {**dict(r), **own.get(r["id"], {})} for r in db.execute("SELECT * FROM med_frequency_times WHERE active = 1 ORDER BY id")}
 
 
 def spec_for(specs, frequency):
@@ -339,7 +342,7 @@ def state(at, rec, now_):
 
 def chart(db, a, frm, to):
     """[{med, spec, kind, doses: [{at, rec, state}], prn: [records]}] for [frm, to)."""
-    specs = frequency_specs(db)
+    specs = frequency_specs(db, a)
     recs = {}
     for r in records(db, a["id"], frm, to):
         recs.setdefault(r["medication_id"], []).append(r)
@@ -385,7 +388,8 @@ def patient(aid):
     day = _day(request.args.get("date"))
     frm = datetime.combine(day, time())
     rows = chart(db, a, frm, frm + timedelta(days=1))
-    routes = [r[0] for r in db.execute("SELECT value FROM lookups WHERE category = 'med_route' AND active = 1 ORDER BY sort, id")]
+    from .fields import lookups
+    routes = lookups()["med_route"]
     return render_template("mar/patient.html", a=a, rows=rows, day=day, prev=day - timedelta(days=1),
                            next=day + timedelta(days=1), today=date.today(), days=stay_days, statuses=STATUSES,
                            routes=routes, allergies=patient_allergies(db, a["patient_id"]),
@@ -573,7 +577,7 @@ def record(aid):
     if status not in STATUSES:
         raise RuleError("Choose what happened: given, held, refused or missed.", back=back)
     now_ = datetime.now()
-    spec = spec_for(frequency_specs(db), m["frequency"])
+    spec = spec_for(frequency_specs(db, a), m["frequency"])
     given_time = (f.get("given_time") or "").strip()
     if f.get("scheduled_at"):  # a scheduled dose: it must be one of the medicine's dose times
         try:
@@ -776,6 +780,46 @@ def index():
     return render_template("mar/times.html", freqs=freqs, specs=specs, kinds=KINDS)
 
 
+def _read_times(freq, kind, text, every):
+    """(times 'HH:MM|HH:MM' or None, every N days, error or None)."""
+    raw = [t.strip() for t in re.split(r"[|,; ]+", text or "") if t.strip()]
+    every = max(min(every or 1, 31), 1)
+    bad = [t for t in raw if not TIME_RE.match(t)]
+    if bad:
+        return None, every, f"{freq}: write times as HH:MM (not {', '.join(bad)})."
+    if kind == "Scheduled" and not raw:
+        return None, every, f"{freq}: enter at least one time, or make it PRN."
+    return "|".join(sorted({f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in raw})) if kind == "Scheduled" else None, every, None
+
+
+@times_bp.route("/<int:rid>/locations", methods=("GET", "POST"))
+@requires("mar_times", "view")
+def locations(rid):
+    """One frequency's times at chosen locations (stage SM-2)."""
+    from . import site_masters
+    from .i18n import tr
+    db = get_db()
+    r = db.execute("SELECT * FROM med_frequency_times WHERE id = ?", (rid,)).fetchone()
+    if r is None:
+        abort(404)
+
+    def read(f):
+        kind = f.get("kind") if f.get("kind") in KINDS else "Scheduled"
+        times, every, error = _read_times(r["frequency"], kind, f.get("times", ""), f.get("every_days", type=int))
+        return {"kind": kind, "times": times, "every_days": every}, [error] if error else []
+
+    def show(v):
+        text = (v["times"] or "").replace("|", ", ") if v["kind"] == "Scheduled" else v["kind"]
+        return text + (" · " + tr("every %(n)s days", n=v["every_days"]) if v["every_days"] > 1 else "")
+    inputs = [{"name": "kind", "label": "Kind", "options": KINDS, "value": r["kind"]},
+              {"name": "times", "label": "Times", "value": (r["times"] or "").replace("|", ", "), "placeholder": "08:00, 20:00"},
+              {"name": "every_days", "label": "Every … days", "type": "number", "value": r["every_days"]}]
+    return site_masters.texts_page(db, "med_frequency_times", rid, inputs, read, dict(r), show, "mar_times",
+                                   tr("Dose times per location: %(name)s", name=r["frequency"]),
+                                   tr("The chart of a patient follows the times of the location of the admission. Doses already recorded stay as they are."),
+                                   url_for("martimes.index"), "med_frequency_times")
+
+
 @times_bp.route("/", methods=("POST",))
 @requires("mar_times", "edit")
 def save():
@@ -785,19 +829,14 @@ def save():
     for i, freq in enumerate(request.form.getlist("frequency")):
         freq = freq.strip()[:80]
         kind = request.form.get(f"kind_{i}", "Scheduled")
-        raw = [t.strip() for t in re.split(r"[|,; ]+", request.form.get(f"times_{i}", "")) if t.strip()]
-        every = request.form.get(f"every_{i}", type=int) or 1
         if not freq or kind not in KINDS:
             continue
-        bad = [t for t in raw if not TIME_RE.match(t)]
-        if bad:
-            raise RuleError(f"{freq}: write times as HH:MM (not {', '.join(bad)}).", back=back)
-        if kind == "Scheduled" and not raw:
-            raise RuleError(f"{freq}: enter at least one time, or make it PRN.", back=back)
-        times = "|".join(sorted({f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in raw})) if kind == "Scheduled" else None
+        times, every, error = _read_times(freq, kind, request.form.get(f"times_{i}", ""), request.form.get(f"every_{i}", type=int))
+        if error:
+            raise RuleError(error, back=back)
         db.execute("""INSERT INTO med_frequency_times (frequency, kind, times, every_days, active) VALUES (?, ?, ?, ?, 1)
                       ON CONFLICT (frequency) DO UPDATE SET kind = excluded.kind, times = excluded.times,
-                      every_days = excluded.every_days, active = 1""", (freq, kind, times, max(min(every, 31), 1)))
+                      every_days = excluded.every_days, active = 1""", (freq, kind, times, every))
         n += 1
     audit("update", "med_frequency_times")
     db.commit()

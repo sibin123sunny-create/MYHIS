@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% import "master/_limits.html" as lm %}
 {% import "notes/_form.html" as nf %}
 {% block title %}{{ t.name or tr('New template') }} {{ tr("· Templates") }}{% endblock %}
 {% block content %}
 <div class="head"><div><h1>{{ tr("Template Creation") }}</h1>
   <p class="muted">{{ tr("Set up the template, then add its main headings and design each one.") }}</p></div>
-  <div class="actions">{% if tid %}<a class="btn ghost" href="{{ url_for('formtemplates.preview', tid=tid) }}" target="_blank">{{ tr("Preview") }}</a>{% endif %}
+  <div class="actions">{% if tid %}<a class="btn ghost" href="{{ url_for('formtemplates.preview', tid=tid) }}" target="_blank">{{ tr("Preview") }}</a>
+    {% if several_places and site_may_add('form_templates') %}<a class="btn ghost" href="{{ url_for('formtemplates.version', tid=tid) }}">{{ tr("Version for other locations") }}</a>{% endif %}{% endif %}
   <a class="btn ghost" href="{{ url_for('formtemplates.index') }}">{{ tr("← All templates") }}</a></div></div>
 
 <div class="tc-layout">
@@ -25,6 +27,7 @@
   <label>{{ tr("Template Visit Type") }}
     <select name="visit_type">{% for k, l in visit_types.items() %}<option value="{{ k }}" {{ 'selected' if t.visit_type == k }}>{{ l }}</option>{% endfor %}</select></label>
   {{ lm.limits(t, genders, age_units) }}
+  {{ sites_field(site_box('form_templates', tid or none, 'form_templates', 'edit' if tid else 'create')) }}
 
   <h2>{{ tr("Main headings") }}</h2>
   <ol class="tc-heads">

@@ -1054,6 +1054,30 @@ CREATE TABLE IF NOT EXISTS master_values (
     value      REAL    NOT NULL,
     PRIMARY KEY (table_name, row_id, field, facility)
 );
+-- the same for texts (SM-2): one JSON value holds the location's dose times, or its usual route / dose / frequency / duration
+CREATE TABLE IF NOT EXISTS master_texts (
+    table_name TEXT    NOT NULL,
+    row_id     INTEGER NOT NULL,
+    field      TEXT    NOT NULL,
+    facility   INTEGER NOT NULL REFERENCES facilities(id),
+    value      TEXT    NOT NULL,
+    PRIMARY KEY (table_name, row_id, field, facility)
+);
+-- a location's own consent text (SM-2); the common ones stay in ivf_consent_templates / ot_consent_templates, one per kind
+CREATE TABLE IF NOT EXISTS consent_versions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    area       TEXT    NOT NULL CHECK (area IN ('IVF', 'OT')),
+    kind       TEXT    NOT NULL,
+    title      TEXT    NOT NULL,
+    body       TEXT    NOT NULL,
+    body_ar    TEXT,
+    version    INTEGER NOT NULL DEFAULT 1,
+    required   INTEGER NOT NULL DEFAULT 1,
+    valid_days INTEGER,
+    active     INTEGER NOT NULL DEFAULT 1,
+    updated_at TEXT,
+    updated_by INTEGER REFERENCES users(id)
+);
 -- named groups of locations ("Branches 1-3"): a shortcut on the selection box, the ticked locations are what is stored
 CREATE TABLE IF NOT EXISTS facility_sets (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1289,7 +1313,8 @@ CREATE TABLE IF NOT EXISTS vital_templates (
     name         TEXT    NOT NULL UNIQUE,
     description  TEXT,
     sort_order   INTEGER NOT NULL DEFAULT 0,
-    active       INTEGER NOT NULL DEFAULT 1
+    active       INTEGER NOT NULL DEFAULT 1,
+    based_on_id INTEGER REFERENCES vital_templates(id)  -- a version for some locations (SM-2): of this common record
 );
 CREATE TABLE IF NOT EXISTS vital_template_questions (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1302,8 +1327,7 @@ CREATE TABLE IF NOT EXISTS vital_template_answers (
     question_id  INTEGER NOT NULL REFERENCES vital_template_questions(id),
     answer       TEXT    NOT NULL,
     score        REAL    NOT NULL DEFAULT 0,
-    sort_order   INTEGER NOT NULL DEFAULT 0,
-    facility_id INTEGER NOT NULL DEFAULT 1
+    sort_order   INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS vital_template_bands (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1357,7 +1381,8 @@ CREATE TABLE IF NOT EXISTS form_templates (
     active                INTEGER NOT NULL DEFAULT 1,
     created_by            INTEGER REFERENCES users(id),
     created_at            TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    updated_at            TEXT
+    updated_at            TEXT,
+    based_on_id INTEGER REFERENCES form_templates(id)  -- a version for some locations (SM-2): of this common record
 );
 CREATE TABLE IF NOT EXISTS form_headings (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2898,7 +2923,8 @@ CREATE TABLE IF NOT EXISTS order_sets (
     active          INTEGER NOT NULL DEFAULT 1,
     created_by      INTEGER REFERENCES users(id),
     created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
-    updated_at      TEXT
+    updated_at      TEXT,
+    based_on_id INTEGER REFERENCES order_sets(id)  -- a version for some locations (SM-2): of this common record
 );
 CREATE TABLE IF NOT EXISTS order_set_lines (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -40,7 +40,7 @@
     <label><span>{{ tr("Department") }}<b class="star">*</b></span>
       <select name="department_id" required>
         <option value=""></option>
-        {% for d in departments if d.active or d.id == current.department_id %}
+        {% for d in departments if d.id in offered or d.id == current.department_id %}
           <option value="{{ d.id }}" {{ 'selected' if d.id == current.department_id or (not cid and d.id == dept_filter) }}>{{ d.name }}</option>
         {% endfor %}
       </select>

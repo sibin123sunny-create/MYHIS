@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ tr('Edit') if sid else tr('New') }} {{ tr("order set") }}{% endblock %}
 {% block content %}
 <div class="head"><h1>{{ tr('Edit order set') if sid else tr('New order set') }}</h1></div>
@@ -17,6 +18,7 @@
       <p class="small muted">{{ tr("Suggested first on visits with a matching diagnosis.") }}</p></div>
     <div class="fld"><label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if s.active }}> {{ tr("Active") }}</label></div>
   </div>
+  {{ sites_field(site_box('order_sets', sid or none, 'order_sets', 'edit' if sid else 'create')) }}
   <div class="form-actions">
     <button class="btn primary">{{ tr("Save") }}</button>
     <a class="btn ghost" href="{{ url_for('ordersets.view', sid=sid) if sid else url_for('ordersets.index') }}">{{ tr("Cancel") }}</a>

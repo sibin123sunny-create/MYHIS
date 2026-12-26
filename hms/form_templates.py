@@ -19,9 +19,10 @@ from html.parser import HTMLParser
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from . import site_masters
 from .auth import login_required
 from .db import audit, get_db
-from .modules import can, require
+from .modules import requires
 
 bp = Blueprint("formtemplates", __name__, url_prefix="/master/templates")
 
@@ -259,7 +260,8 @@ def structure_for(db, t, gender, dob):
 
 def available(db, kind, e):
     """Active templates of the kind ('emr' or 'nursing') for the encounter's patient and visit type."""
-    rows = db.execute("SELECT * FROM form_templates WHERE active = 1 AND visit_type IN ('ALL', ?) ORDER BY name",
+    here = site_masters.current("form_templates", "t", site_masters.place(db, e))
+    rows = db.execute(f"SELECT t.* FROM form_templates t WHERE t.active = 1 AND t.visit_type IN ('ALL', ?) AND {here} ORDER BY t.name",
                       (e["encounter_type"],)).fetchall()
     return [t for t in rows if FILLED_IN.get(t["template_type"]) == kind and applies(t, e["gender"], e["date_of_birth"])]
 
@@ -359,12 +361,30 @@ def seed_round_note(db):
 @bp.route("/")
 @login_required
 def index():
-    rows = get_db().execute("""SELECT t.*,
+    db = get_db()
+    cond, at = site_masters.at_filter(db, "form_templates", "t")
+    rows = db.execute(f"""SELECT t.*,
                                   (SELECT COUNT(*) FROM form_headings h WHERE h.template_id = t.id AND h.active = 1) AS heads,
                                   (SELECT COUNT(*) FROM clinical_notes n WHERE n.template_id = t.id AND n.deleted = 0) AS used
-                               FROM form_templates t ORDER BY t.active DESC, t.template_type, t.name""").fetchall()
+                               FROM form_templates t {'WHERE ' + cond if cond else ''} ORDER BY t.active DESC, t.template_type, t.name""").fetchall()
     return render_template("master/form_templates.html", rows=rows, types=TYPES, visit_types=VISIT_TYPES,
-                           limits_text=limits_text)
+                           limits_text=limits_text, at=at)
+
+
+@bp.route("/<int:tid>/version", methods=("GET", "POST"))
+@requires("form_templates", "view")
+def version(tid):
+    """The template again for some locations: there it is offered instead of the common one (stage SM-2)."""
+    db = get_db()
+    t = get_template(db, tid)
+
+    def copy(name):
+        new = site_masters.copy_row(db, "form_templates", tid, name=name, updated_at=None)
+        for h in db.execute("SELECT id FROM form_headings WHERE template_id = ? ORDER BY sort_order, id", (tid,)).fetchall():
+            site_masters.copy_row(db, "form_headings", h["id"], template_id=new)  # the element ids stay: *Copy previous note* works across versions
+        return new
+    return site_masters.version_page(db, "form_templates", "form_templates", t, url_for("formtemplates.edit", tid=tid), copy, "form_template",
+                                     lambda new: url_for("formtemplates.edit", tid=new))
 
 
 def _template_form(f, errors):
@@ -390,10 +410,13 @@ def edit(tid):
     db = get_db()
     t = dict(get_template(db, tid)) if tid else None
     if request.method == "POST":
-        require("form_templates", "edit" if tid else "create")
+        if not _may_save(db, tid):
+            abort(403)
         f = request.form
-        errors = []
+        ids, errors = site_masters.read_sites(db, "form_templates", tid or None, "form_templates", "edit" if tid else "create")
         d = _template_form(f, errors)
+        if d["active"] and not errors:
+            errors += site_masters.clashes(db, "form_templates", tid or None, ids)
         if d["name"] and db.execute("SELECT 1 FROM form_templates WHERE lower(name) = lower(?) AND id != ?",
                                     (d["name"], tid or -1)).fetchone():
             errors.append("A template with this name already exists.")
@@ -415,6 +438,7 @@ def edit(tid):
                 tid = db.execute(f"INSERT INTO form_templates ({', '.join(d)}) VALUES ({', '.join('?' * len(d))})",
                                  list(d.values())).lastrowid
                 audit("create", "form_template", tid)
+            site_masters.save_sites(db, "form_templates", tid, ids, "form_template")
             if adding:
                 nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 FROM form_headings WHERE template_id = ?",
                                  (tid,)).fetchone()[0]
@@ -431,7 +455,13 @@ def edit(tid):
     heads = headings(db, tid) if tid else []
     return render_template("master/form_template.html", t=t, tid=tid, heads=heads, types=TYPES,
                            visit_types=VISIT_TYPES, genders=GENDERS, age_units=AGE_UNITS, limits_text=limits_text,
-                           can_save=can("form_templates", "edit" if tid else "create"))
+                           can_save=_may_save(db, tid))
+
+
+def _may_save(db, tid):
+    if tid:
+        return site_masters.may_change(db, "form_templates", tid, "form_templates")
+    return site_masters.may_add(db, "form_templates")
 
 
 @bp.route("/<int:tid>/heading/<int:hid>", methods=("GET", "POST"))
@@ -445,7 +475,7 @@ def heading(tid, hid):
     h = dict(h)
     h["layout"] = json.loads(h["layout"] or "[]")
     if request.method == "POST":
-        require("form_templates", "edit")
+        site_masters.require_change(db, "form_templates", tid, "form_templates")
         f = request.form
         errors = []
         taken = {el["id"] for other in headings(db, tid) if other["id"] != hid for el in elements(other["layout"])}
@@ -479,14 +509,14 @@ def heading(tid, hid):
             return redirect(url_for("formtemplates.heading", tid=tid, hid=hid))
     return render_template("master/form_heading.html", t=t, h=h, elements=ELEMENTS, genders=GENDERS,
                            age_units=AGE_UNITS, max_cols=MAX_COLS, types=TYPES,
-                           can_save=can("form_templates", "edit"))
+                           can_save=_may_save(db, tid))
 
 
 @bp.route("/<int:tid>/heading/<int:hid>/delete", methods=("POST",))
 @login_required
 def delete_heading(tid, hid):
-    require("form_templates", "edit")
     db = get_db()
+    site_masters.require_change(db, "form_templates", tid, "form_templates")
     h = db.execute("SELECT * FROM form_headings WHERE id = ? AND template_id = ?", (hid, tid)).fetchone()
     if h is None:
         abort(404)
@@ -500,8 +530,8 @@ def delete_heading(tid, hid):
 @bp.route("/<int:tid>/heading/<int:hid>/move", methods=("POST",))
 @login_required
 def move_heading(tid, hid):
-    require("form_templates", "edit")
     db = get_db()
+    site_masters.require_change(db, "form_templates", tid, "form_templates")
     ids = [h["id"] for h in headings(db, tid)]
     if hid not in ids:
         abort(404)

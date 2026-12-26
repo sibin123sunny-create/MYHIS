@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "master/_sites.html" import site_ticks with context %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="head"><h1>{{ title }}</h1><a class="btn ghost" href="{{ back }}">{{ tr("Back") }}</a></div>
+<p class="muted">{{ note }}</p>
+<section class="card">
+  <div class="table-wrap"><table>
+    <thead><tr><th>{{ tr("Locations") }}</th><th>{{ tr("Value") }}</th><th></th></tr></thead>
+    <tbody>
+      <tr><td>{{ tr("All other locations") if lines else tr("All locations") }}</td><td>{{ common }}</td><td></td></tr>
+      {% for l in lines %}<tr><td>{{ l.names }}</td><td>{{ l.text }}</td>
+        <td class="right">{% if l.mine %}<form method="post" class="inline"><input type="hidden" name="_csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="remove">
+          {% for i in l.ids %}<input type="hidden" name="site_ids" value="{{ i }}">{% endfor %}<button class="btn small ghost">{{ tr("Use the common one") }}</button></form>{% endif %}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% if places %}
+<form class="card form narrow" method="post">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <h2>{{ tr("Set for locations") }}</h2>
+  {{ site_ticks(places, typed.getlist('site_ids')|map('int', -1)|list if typed else [], sets, mine) }}
+  {% for x in inputs %}<label>{{ tr(x.label) }}
+    {% if x.options is defined %}<select name="{{ x.name }}">{% for v in x.options %}<option value="{{ v }}" {{ 'selected' if v == (typed.get(x.name) if typed else x.value) }}>{{ tr(v) if x.translate else v }}</option>{% endfor %}</select>
+    {% else %}<input name="{{ x.name }}" type="{{ x.type or 'text' }}" maxlength="80" value="{{ typed.get(x.name) if typed else (x.value if x.value is not none else '') }}" placeholder="{{ x.placeholder or '' }}">{% endif %}</label>{% endfor %}
+  <div class="form-actions"><button class="btn primary">{{ tr("Save") }}</button></div>
+</form>
+{% endif %}
+{% endblock %}

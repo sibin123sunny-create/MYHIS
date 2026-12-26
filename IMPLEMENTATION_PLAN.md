@@ -3222,11 +3222,11 @@ applies (example: one specification for locations 1 to 3, another for 4 to 6). R
 
 | Kind | Tables | Which |
 |---|---|---|
-| **A – one record, values per location** | 27 | `services`, `service_categories`, `service_subcategories`, `departments`, `doctors`, `encounter_types`, `lab_parameters`, `drug_generics`, `drug_items`, `vendors`, `waste_contractors`, `corporate_accounts`, `ip_bed_categories`, `ot_anaesthesia_types`, `vital_params`, `vital_categories`, `chief_complaints`, `lookups`, `dental_diagnoses`, `dental_treatments`, `diet_types`, `micro_organisms`, `micro_antibiotics`, `linen_items`, `cssd_sets`, `cssd_packaging`, `bb_bag_types` |
-| **B – a version of its own per location** | 25 | `price_lists`, `payer_contracts`, `vendor_contracts`, `vendor_prices`, `ivf_packages`, `dental_lab_rates`, `form_templates`, `form_headings`, `order_sets`, `vital_templates`, `path_templates`, `path_tat_targets`, `onc_regimens`, `ivf_consent_templates`, `ot_consent_templates`, `ob_anc_tests`, `drug_doses`, `med_frequency_times`, `micro_panels`, `micro_incubation`, `rad_drl`, `cssd_checklist_items`, `hc_bag_items`, `amb_checklist_items`, `bi_reports` |
+| **A – one record, values per location** | 29 | `services`, `service_categories`, `service_subcategories`, `departments`, `doctors`, `encounter_types`, `lab_parameters`, `drug_generics`, `drug_items`, `vendors`, `waste_contractors`, `corporate_accounts`, `ip_bed_categories`, `ot_anaesthesia_types`, `vital_params`, `vital_categories`, `chief_complaints`, `lookups`, `dental_diagnoses`, `dental_treatments`, `diet_types`, `micro_organisms`, `micro_antibiotics`, `linen_items`, `cssd_sets`, `cssd_packaging`, `bb_bag_types`, `drug_doses`, `med_frequency_times` |
+| **B – a version of its own per location** | 23 | `price_lists`, `payer_contracts`, `vendor_contracts`, `vendor_prices`, `ivf_packages`, `dental_lab_rates`, `form_templates`, `order_sets`, `vital_templates`, `path_templates`, `path_tat_targets`, `onc_regimens`, `ivf_consent_templates`, `ot_consent_templates`, `consent_versions`, `ob_anc_tests`, `micro_panels`, `micro_incubation`, `rad_drl`, `cssd_checklist_items`, `hc_bag_items`, `amb_checklist_items`, `bi_reports` |
 | **C – common always applies, a location can only add** | 4 | `drug_interactions`, `bb_questions`, `bb_tti_tests`, `micro_cascade` |
 | **D – common only** | 9 | `code_catalogue`, `icd10_codes`, `tax_groups`, `micro_intrinsic`, `bb_isbt_products`, `nphies_payers`, `acc_standards`, `practitioner_licences`, `discount_authority` |
-| **Child rows, follow their parent** | 20 | `tax_components`, `vital_category_params`, `vital_template_questions`, `vital_template_bands`, `order_set_lines`, `path_template_fields`, `onc_regimen_drugs`, `cssd_set_items`, `cssd_set_versions`, `cssd_service_sets`, `payer_contract_rules`, `payer_contract_shares`, `price_list_items`, `price_list_beds`, `price_list_consultations`, `price_list_packages`, `price_list_surgery_packages`, `ivf_package_items`, `doctor_fees`, `vendor_evaluations` |
+| **Child rows, follow their parent** | 22 | `form_headings`, `vital_template_answers`, `tax_components`, `vital_category_params`, `vital_template_questions`, `vital_template_bands`, `order_set_lines`, `path_template_fields`, `onc_regimen_drugs`, `cssd_set_items`, `cssd_set_versions`, `cssd_service_sets`, `payer_contract_rules`, `payer_contract_shares`, `price_list_items`, `price_list_beds`, `price_list_consultations`, `price_list_packages`, `price_list_surgery_packages`, `ivf_package_items`, `doctor_fees`, `vendor_evaluations` |
 
 9. **Kind A keeps one identity.** A medicine, service or doctor stays one record, because stock, allergies, interactions, results and history hang on it. What may differ is stored per set
    of locations (`master_values`): offered or not, price, minutes, reorder level, reference range and critical limits, doctor's fee. A second record for the same medicine would split its stock and hide duplicate therapy.
@@ -3264,7 +3264,36 @@ applies (example: one specification for locations 1 to 3, another for 4 to 6). R
 - A version copies everything: rules **and** patient shares of a contract (a missing rule would let orders through unchecked), all five kinds of price of a list.
 - Whoever makes a version needs the menu's right at every location it covers; a common record, or one reaching further, is read-only for them.
 - **Found:** *Copy prices from* on a new price list left out consultation fees, bed charges and what a surgery package covers. Corrected, also for one hospital.
-- **Limits:** bed charges and IVF packages differ per location through a price list only; whether a doctor works somewhere follows from the sessions, not from this stage.
+- **Limits (SM-1):** bed charges and IVF packages differ per location through a price list only; whether a doctor works somewhere follows from the sessions, not from this stage.
+
+### SM-2, built 26 Dec 2026: decisions on the way
+
+- **Three kinds changed after reading the code:** headings follow their template; a recommended dose and a dose-time frequency are *one record with values per location* (A), not versions: brands, orders and
+  charts hang on a dose, a second one would have no brands. Their values are stored together per location (`master_texts`), so that they never mix with the common ones.
+- **Replace or add:** a version of a template, assessment or order set *replaces* the common one at its locations (`site_masters.current`); a dropdown value, complaint, visit type or department for a
+  location comes *beside* the common ones. To take a common one away somewhere, set it to *Selected locations*.
+- An inactive version lets the common one come back; switching it on again is checked for a clash like a new one. *All locations* and a version's locations count as one family (`based_on_id`).
+- Consent texts keep one common row per kind (the starter texts are found by it); a location's text is a row of `consent_versions`. A consent keeps the words it was prepared with.
+- The MAR follows the location of the **admission**, not of the user. *Copy previous note* finds a note written with another version.
+- **The same everywhere** (`fields.COMMON_LISTS`): gender, patient status, document type, relation, insurer names, policy order, blood group, payer type, payment mode, IVF donor tests. The code, the shared
+  patient record or a safety rule relies on them.
+- A shared patient keeps a value that only another location offers; the doctor form always lists every visit type, because saving replaces all fees.
+- **Found:** the answers of scored assessments were kept per facility while their questions are shared: a second hospital would have seen questions without answers. Corrected, also for existing databases.
+
+## Data types and the clear command for a new client (built 26 Dec 2026)
+
+**Asked (user):** "Need to seperate Master datas and Patient Datas (… with one command implementation team should be able to clear the existing data)".
+
+1. Every table is in exactly one group: master, setup (kept); patient, staff, business, system (cleared). A table nobody entered counts as patient data. Test over the whole schema.
+2. One command, `clear-client-data`; it shows both sides first and asks for `CLEAR <hospital name>`.
+3. Never inside the database in use: checked backup → a copy is cleared → kept tables must hold the same number of rows, nothing may point at a cleared row, integrity check → put in place at once.
+4. The file is rewritten afterwards: no word of a cleared record stays in its free space (test with a marked row in every table).
+5. Kept rows forget who made them; where a user is required it is the new `admin`. Numbers start again, their look stays. The audit trail starts again with the clearing as its first entry; a new
+   client gets a new secret key, the old one stays with the backup.
+   Kept rows that were made for one cleared record go too (`MADE_BY`): a loaner's instrument set, a vehicle's stock – else the new client's first loaner would meet a used number.
+6. Uploaded files go, except those a kept record names in any column (vendor contracts; with `--keep-staff` licences and HR letters). Refused while the HIS was used in the last 5 minutes.
+7. `--keep-staff` for go-live after training; `--to-file` makes a template and changes nothing. PostgreSQL: only `--to-file`, then `pg-copy` into an empty database.
+8. **Decided:** things that belong to one hospital go too: stock, assets, vehicles, instrument copies, bank accounts, ledger entries. Wards, beds, stores, chart of accounts and settings stay.
 
 ## Number series — every document number configurable (built 25 Dec 2026)
 

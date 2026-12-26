@@ -13,7 +13,10 @@ LOCK = 5702           # advisory lock: one upgrade at a time
 
 # Changes that adding can't express (type, NOT NULL, default, data): (name, SQL), oldest first, never changed afterwards.
 # They run before the missing parts are added. A new database starts with all of them recorded as done.
-STEPS = []
+STEPS = [
+    # the answers of a scored assessment are shared like its questions (they were kept per facility by mistake, SM-2)
+    ("shared_template_answers", "ALTER TABLE vital_template_answers DISABLE ROW LEVEL SECURITY; ALTER TABLE vital_template_answers DROP COLUMN IF EXISTS facility_id CASCADE"),
+]
 
 
 def load():

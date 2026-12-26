@@ -8,7 +8,7 @@
   <div class="table-wrap"><table>
     <thead><tr><th>{{ tr("Frequency") }}</th><th>{{ tr("Kind") }}</th><th>{{ tr("Times") }}</th><th>{{ tr("Every … days") }}</th></tr></thead>
     <tbody>{% for f in freqs %}{% set s = specs.get(f) %}
-    <tr><td><input type="hidden" name="frequency" value="{{ f }}"><strong>{{ f }}</strong>{% if not s %} <span class="badge s-checkedin">{{ tr("not set") }}</span>{% endif %}</td>
+    <tr><td><input type="hidden" name="frequency" value="{{ f }}"><strong>{{ f }}</strong>{% if not s %} <span class="badge s-checkedin">{{ tr("not set") }}</span>{% elif several_places %} <a class="btn small ghost" href="{{ url_for('martimes.locations', rid=s.id) }}">{{ tr("Per location") }}</a>{% endif %}</td>
       <td><select name="kind_{{ loop.index0 }}">{% for k in kinds %}<option {{ 'selected' if (s.kind if s else 'Scheduled') == k }}>{{ k }}</option>{% endfor %}</select></td>
       <td><input name="times_{{ loop.index0 }}" value="{{ (s.times or '')|replace('|', ', ') if s else '' }}" placeholder="08:00, 20:00" size="28"></td>
       <td><input name="every_{{ loop.index0 }}" type="number" min="1" max="31" value="{{ s.every_days if s else 1 }}" style="width:5rem"></td></tr>

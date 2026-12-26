@@ -11,6 +11,7 @@ import re
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from . import site_masters
 from .auth import login_required
 from .db import audit, get_db
 from .modules import require
@@ -125,13 +126,14 @@ def complaints(cid=None):
         if current is None:
             abort(404)
     if request.method == "POST":
-        require("chief_complaints", "edit" if cid else "create")
+        if not (site_masters.may_change(db, "chief_complaints", cid, "chief_complaints") if cid else site_masters.may_add(db, "chief_complaints")):
+            abort(403)
+        ids, errors = site_masters.read_sites(db, "chief_complaints", cid, "chief_complaints", "edit" if cid else "create")
         f = request.form
         name = " ".join(f.get("name", "").split())[:100]
         code = f.get("code", "").strip().upper()[:12] or None
         sort_order = f.get("sort_order", type=int) or 0
         active = 1 if f.get("active") else 0
-        errors = []
         if not name:
             errors.append("Name is required.")
         if db.execute("SELECT 1 FROM chief_complaints WHERE name = ? AND id != ?", (name, cid or -1)).fetchone():
@@ -150,15 +152,17 @@ def complaints(cid=None):
                 cid = db.execute("INSERT INTO chief_complaints (name, code, sort_order, active) VALUES (?, ?, ?, ?)",
                                  (name, code, sort_order, active)).lastrowid
                 audit("create", "chief_complaint", cid)
+            site_masters.save_sites(db, "chief_complaints", cid, ids, "chief_complaint")
             db.commit()
             flash("Chief complaint saved.", "success")
             return redirect(url_for("clinicalmaster.complaints"))
-    rows = db.execute("""SELECT c.*, (SELECT COUNT(*) FROM encounter_complaints x WHERE x.complaint_id = c.id) AS used
-                         FROM chief_complaints c ORDER BY c.active DESC, c.sort_order, c.name""").fetchall()
+    cond, at = site_masters.at_filter(db, "chief_complaints", "c")
+    rows = db.execute(f"""SELECT c.*, (SELECT COUNT(*) FROM encounter_complaints x WHERE x.complaint_id = c.id) AS used
+                         FROM chief_complaints c {'WHERE ' + cond if cond else ''} ORDER BY c.active DESC, c.sort_order, c.name""").fetchall()
     if current is None:
         nxt = db.execute("SELECT COALESCE(MAX(sort_order), 0) + 10 AS n FROM chief_complaints").fetchone()["n"]
         current = {"active": 1, "sort_order": nxt}
-    return render_template("master/complaints.html", rows=rows, current=current, cid=cid)
+    return render_template("master/complaints.html", rows=rows, current=current, cid=cid, at=at)
 
 
 # ---------------- ICD-10 ----------------
@@ -278,9 +282,13 @@ def icd10_import():
 
 # ---------------- EMR entry ----------------
 
-def complaint_options(db):
+def complaint_options(db, e=None):
+    """The complaints offered at the visit's location, and those already on the visit."""
+    here = site_masters.applies("chief_complaints", "c", site_masters.place(db, e))
     return [{"id": r["id"], "name": r["name"]} for r in
-            db.execute("SELECT id, name FROM chief_complaints WHERE active = 1 ORDER BY sort_order, name")]
+            db.execute(f"""SELECT c.id, c.name FROM chief_complaints c WHERE (c.active = 1 AND {here})
+                           OR c.id IN (SELECT complaint_id FROM encounter_complaints WHERE encounter_id = ?) ORDER BY c.sort_order, c.name""",
+                       (e["id"] if e is not None else 0,))]
 
 
 def search_icd(db, q, limit=20):
@@ -332,9 +340,9 @@ def complaint_summary(rows, text):
     return summary[:500] or None
 
 
-def read_complaints(db, f):
+def read_complaints(db, f, e):
     """Complaints picked in the EMR entry: [{complaint_id, name, duration, duration_unit}]."""
-    known = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM chief_complaints")}
+    known = {r["id"]: r["name"] for r in complaint_options(db, e)}
     rows, seen = [], set()
     for cid, dur, unit in zip(f.getlist("cc_id"), f.getlist("cc_dur"), f.getlist("cc_unit")):
         cid = int(cid) if cid.isdigit() else None
@@ -372,7 +380,7 @@ def read_diagnoses(db, f):
 def save_entry(db, e, f):
     """Replace the encounter's complaints and diagnoses with those in the form; returns the summary.
     Until the doctor picks or writes a complaint, the one noted at check-in is kept."""
-    complaints_ = read_complaints(db, f)
+    complaints_ = read_complaints(db, f, e)
     text = f.get("complaint_text", "").strip()[:500] or None
     had_entry = e["complaint_text"] or db.execute("SELECT 1 FROM encounter_complaints WHERE encounter_id = ?",
                                                   (e["id"],)).fetchone()

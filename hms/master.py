@@ -3,12 +3,19 @@ import re
 
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 
+from . import site_masters
 from .auth import login_required
 from .modules import require
 from .db import audit, get_db
 
 bp = Blueprint("master", __name__, url_prefix="/master")
 CODE_RE = re.compile(r"[A-Za-z0-9_-]{1,12}")
+
+
+def departments_here(db, keep=None):
+    """Active departments of this location, for forms that choose one; `keep`: the one already saved stays in the list."""
+    return db.execute(f"""SELECT dep.id, dep.name FROM departments dep WHERE (dep.active = 1 AND {site_masters.applies("departments", "dep", site_masters.place(db))})
+                          OR dep.id = ? ORDER BY dep.name""", (int(keep or 0),)).fetchall()
 
 
 def _common(f):
@@ -35,8 +42,11 @@ def departments(did=None):
         if current is None:
             abort(404)
     if request.method == "POST":
-        require("departments", "edit" if did else "create")
-        name, code, errors = _common(request.form)
+        if not (site_masters.may_change(db, "departments", did, "departments") if did else site_masters.may_add(db, "departments")):
+            abort(403)
+        ids, errors = site_masters.read_sites(db, "departments", did, "departments", "edit" if did else "create")
+        name, code, more = _common(request.form)
+        errors += more
         active = 1 if request.form.get("active") else 0
         dup = db.execute("SELECT 1 FROM departments WHERE lower(name) = lower(?) AND id != ?",
                          (name, did or -1)).fetchone()
@@ -55,16 +65,18 @@ def departments(did=None):
                 did = db.execute("INSERT INTO departments (name, code, active) VALUES (?, ?, ?)",
                                  (name, code, active)).lastrowid
                 audit("create", "department", did)
+            site_masters.save_sites(db, "departments", did, ids, "department")
             db.commit()
             flash("Department saved.", "success")
             return redirect(url_for("master.departments"))
+    cond, at = site_masters.at_filter(db, "departments", "dep")
     rows = db.execute(
-        """SELECT dep.*,
+        f"""SELECT dep.*,
                   (SELECT COUNT(*) FROM clinics c WHERE c.department_id = dep.id) AS clinic_count,
                   (SELECT COUNT(*) FROM doctors d WHERE d.department_id = dep.id AND d.active = 1) AS doctor_count
-           FROM departments dep ORDER BY dep.active DESC, dep.name"""
+           FROM departments dep {'WHERE ' + cond if cond else ''} ORDER BY dep.active DESC, dep.name"""
     ).fetchall()
-    return render_template("master/departments.html", rows=rows, current=current or {"active": 1}, did=did)
+    return render_template("master/departments.html", rows=rows, current=current or {"active": 1}, did=did, at=at)
 
 
 # ---------------- Clinics (Specialty) ----------------
@@ -119,5 +131,6 @@ def clinics(cid=None):
         [dept_filter] if dept_filter else [],
     ).fetchall()
     depts = db.execute("SELECT * FROM departments ORDER BY active DESC, name").fetchall()
+    offered = {d["id"] for d in departments_here(db, (current or {})["department_id"] if current and "department_id" in current.keys() else None)}
     return render_template("master/clinics.html", rows=rows, current=current or {"active": 1}, cid=cid,
-                           departments=depts, dept_filter=dept_filter)
+                           departments=depts, dept_filter=dept_filter, offered=offered)

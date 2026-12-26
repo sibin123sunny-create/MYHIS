@@ -694,7 +694,7 @@ MODULES = {
             {"key": "vital_categories", "label": "Vital Category", "endpoint": "vitalmaster.categories",
              "endpoints": ["vitalmaster.categories"], "actions": ["view", "create", "edit"]},
             {"key": "vital_templates", "label": "Vital Templates", "endpoint": "vitalmaster.templates",
-             "endpoints": ["vitalmaster.templates"], "actions": ["view", "create", "edit"]},
+             "endpoints": ["vitalmaster.templates", "vitalmaster.template_version"], "actions": ["view", "create", "edit"]},
             {"key": "form_templates", "label": "Templates", "endpoint": "formtemplates.index",
              "blueprints": ["formtemplates"], "actions": ["view", "create", "edit"]},
             {"key": "order_sets", "label": "Order Sets", "endpoint": "ordersets.index", "blueprints": ["ordersets"],
@@ -712,7 +712,7 @@ MODULES = {
             {"key": "drug_generics", "label": "Generic Master", "group": "Pharmacy", "endpoint": "drugs.generics",
              "endpoints": ["drugs.generics"], "actions": ["view", "create", "edit"]},
             {"key": "drug_doses", "label": "Recommended Dose", "group": "Pharmacy", "endpoint": "drugs.doses",
-             "endpoints": ["drugs.doses"], "actions": ["view", "create", "edit"]},
+             "endpoints": ["drugs.doses", "drugs.dose_locations"], "actions": ["view", "create", "edit"]},
             {"key": "drug_items", "label": "Item Master", "group": "Pharmacy", "endpoint": "drugs.items",
              "endpoints": ["drugs.items"], "actions": ["view", "create", "edit"]},
             {"key": "mar_times", "label": "Dose Times", "endpoint": "martimes.index", "blueprints": ["martimes"],
@@ -939,6 +939,7 @@ SIGNED_IN_ENDPOINTS = {"sites.switch", "auth.account", "auth.logout", "auth.tab_
 # Endpoints outside every menu that check permission on the record itself; the value says where. An endpoint that
 # is in none of these sets and in no menu is refused (403) – add it to a menu or classify it here, with its check.
 SELF_CHECKED_ENDPOINTS = {
+    "consentver.index": "ot_tariff view (surgery) or ivf_consent_forms view (IVF); saving: the menu's edit at every chosen location",
     "m.nurse": "nursing_mar view (@requires): staff mobile – my patients and doses due",
     "m.nurse_patient": "nursing_mar view (@requires): staff mobile – a patient's doses due (recorded through mar.record)",
     "m.doctor": "emr_patients view (@requires): staff mobile – my patient list",

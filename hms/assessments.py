@@ -12,6 +12,7 @@ from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
+from . import site_masters
 from .auth import safe_path
 from .db import audit, get_db
 from .modules import requires
@@ -124,8 +125,10 @@ def patient_assessments(db, patient_id, limit=30):
                                        (patient_id, limit)).fetchall())
 
 
-def active_templates(db):
-    return db.execute("SELECT * FROM vital_templates WHERE active = 1 ORDER BY sort_order, name").fetchall()
+def active_templates(db, e=None):
+    """The templates in force at the visit's location."""
+    here = site_masters.current("vital_templates", "t", site_masters.place(db, e))
+    return db.execute(f"SELECT t.* FROM vital_templates t WHERE t.active = 1 AND {here} ORDER BY t.sort_order, t.name").fetchall()
 
 
 @bp.route("/")
@@ -149,11 +152,9 @@ def record(eid):
     e = get_encounter(eid)
     db = get_db()
     src = request.form if request.method == "POST" else request.args
-    templates = active_templates(db)
+    templates = active_templates(db, e)
     tid = src.get("template_id", type=int)
-    t = load_template(db, tid) if tid else None
-    if t is not None and not t["active"]:
-        t = None
+    t = load_template(db, tid) if tid in {x["id"] for x in templates} else None
     chosen = {}
     if request.method == "POST":
         require("nursing_assessments", "create")

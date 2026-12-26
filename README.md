@@ -629,6 +629,33 @@ logins and privileges (**User Management → Users**).
 
 Tests: `.venv\Scripts\python -m pytest -q`
 
+### New client: keep the masters, clear patient and user data
+
+Stop the HIS, then run one command:
+
+```powershell
+.venv\Scripts\python -m flask --app hms clear-client-data
+```
+
+It shows what stays and what goes, asks for a new `admin` password and for `CLEAR <hospital name>`, makes a checked backup, clears a copy and puts that in place. If anything goes wrong
+before that, nothing has changed.
+
+| Kept | Cleared |
+|---|---|
+| Services, prices, insurer contracts, medicines, items, vendors, codes, templates, consents, order sets, dropdown lists | Patients, visits, results, bills, claims, documents, photos |
+| Departments, clinics, wards, beds, stores, theatres, settings, number formats, chart of accounts | Logins, employees, doctors with their fees, HR, payroll |
+| | Stock, purchasing, finance entries, bank accounts, equipment, vehicles, audit trail, messages |
+
+- `--dry-run` only shows the table counts. `--keep-staff` keeps logins, doctors and HR: use it to remove the training patients before go-live.
+- `--to-file master.sqlite` writes a cleared database to a new file and changes nothing here: a template to install at other clients (as `instance/hms.sqlite`). On PostgreSQL this is the
+  only way; put the file into a new, empty database with `pg-copy`.
+- Numbers start again, the look of each number stays. The new client gets a key of its own (`instance/secret_key`).
+- It refuses while the HIS or its worker was used in the last 5 minutes. Sign out, stop both, then run it; start both again afterwards.
+- **Undo:** stop the HIS and put back `hms.sqlite`, `uploads` **and** `secret_key` from the backup folder together (delete `hms.sqlite-wal` and `-shm` first).
+- **A template file** gives every client the same admin password: change it at each client on the first day.
+- **Before handing over:** backups, `instance/logs`, downtime sheets, recovery bundles, `instance/pg_copy` and off-site copies still hold the old data: the command lists the folders; move them away.
+  Facilities, NPHIES, e-invoicing, contracts, vendors and prices are still the old hospital's: check them.
+
 ## Going to production
 
 ### Security and ransomware checklist (from the 21 Dec security audit)

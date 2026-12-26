@@ -531,6 +531,9 @@ EXTRA_COLUMNS = [
     # Stage SM: a version for some locations and the common record it was made from
     ("price_lists", "based_on_id", "INTEGER REFERENCES price_lists(id)"),
     ("payer_contracts", "based_on_id", "INTEGER REFERENCES payer_contracts(id)"),
+    ("form_templates", "based_on_id", "INTEGER REFERENCES form_templates(id)"),
+    ("vital_templates", "based_on_id", "INTEGER REFERENCES vital_templates(id)"),
+    ("order_sets", "based_on_id", "INTEGER REFERENCES order_sets(id)"),
     # Insurer master: the address a Standard tax invoice prints (VAT number is already there).
     ("nphies_payers", "address", "TEXT"),
     # Dental Track B: the external lab invoice in Payables and the PACS link of an image.
@@ -832,6 +835,8 @@ def migrate():
         for table in dbapi.table_names(db):  # E2-1: everything there belongs to the one facility
             if owned(table) and not table.startswith("sqlite_") and "facility_id" not in dbapi.columns(db, table):
                 db.execute(f"ALTER TABLE {table} ADD COLUMN facility_id INTEGER NOT NULL DEFAULT 1")
+        if "facility_id" in dbapi.columns(db, "vital_template_answers"):  # shared like the questions (SM-2)
+            db.execute("ALTER TABLE vital_template_answers DROP COLUMN facility_id")
         rebuilt = _drop_not_null(db, "users", "username")  # employees without a login
         rebuilt |= _drop_not_null(db, "appointments", "patient_id")  # booked before registration
         rebuilt |= _drop_not_null(db, "encounters", "appointment_id", unique=True)  # re-check-in after cancel

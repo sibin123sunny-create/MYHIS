@@ -4,8 +4,9 @@
 <div class="head">
   <div><h1>{{ s.name }}{% if not s.active %} <span class="badge">{{ tr("Inactive") }}</span>{% endif %}</h1>
     <p class="muted">{{ s.description or '' }}{% if s.diagnosis_codes %} {{ tr("· suggested for") }} <span class="mono">{{ s.diagnosis_codes }}</span>{% endif %}{% if s.department %} · {{ s.department }}{% endif %}
-      · {{ tr('used once') if used == 1 else tr('used %(n)s times', n=used) }}</p></div>
+      · {{ tr('used once') if used == 1 else tr('used %(n)s times', n=used) }}{% if several_places %} · {{ site_names('order_sets', s.id) or tr('All locations') }}{% endif %}</p></div>
   <div class="actions"><a class="btn ghost" href="{{ url_for('ordersets.index') }}">{{ tr("All order sets") }}</a>
+    {% if several_places and site_may_add('order_sets') %}<a class="btn" href="{{ url_for('ordersets.version', sid=s.id) }}">{{ tr("Version for other locations") }}</a>{% endif %}
     {% if editable %}<a class="btn" href="{{ url_for('ordersets.edit', sid=s.id) }}">{{ tr("Edit details") }}</a>{% endif %}</div>
 </div>
 <section class="card">

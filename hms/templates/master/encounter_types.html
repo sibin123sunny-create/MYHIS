@@ -1,7 +1,8 @@
 {% extends "base.html" %}
+{% from "master/_sites.html" import sites_field, at_select with context %}
 {% block title %}{{ tr("Encounter Types") }}{% endblock %}
 {% block content %}
-<div class="head"><h1>{{ tr("Encounter Types") }}</h1></div>
+<div class="head"><h1>{{ tr("Encounter Types") }}</h1>{% if several_places %}<form method="get" class="toolbar">{{ at_select(at) }}</form>{% endif %}</div>
 <p class="muted">{{ tr("The kinds of visit the front office can open. Each doctor's types and fees are set on the doctor (Personnel → Doctors); the encounter form offers only the chosen doctor's types.") }}</p>
 <div class="list-form">
   <section class="card">
@@ -11,7 +12,7 @@
       <tbody>
       {% for r in rows %}
         <tr class="{{ 'inactive' if not r.active }}{{ ' selected' if r.id == tid }}">
-          <td>{{ r.name }}</td>
+          <td>{{ r.name }}{% if several_places and site_names('encounter_types', r.id) %}<div class="small">{{ tr("Only at") }} {{ site_names('encounter_types', r.id) }}</div>{% endif %}</td>
           <td>{{ base_types[r.base_type] }}</td>
           <td>{{ tr('Yes') if r.follow_up else '' }}</td>
           <td>{{ tr('Both partners') if r.couple_visit else '' }}</td>
@@ -19,7 +20,7 @@
           <td>{{ r.doctor_count }}</td>
           <td>{{ r.sort_order }}</td>
           <td>{{ tr('Active') if r.active else tr('Inactive') }}</td>
-          <td class="right">{% if can('encounter_types', 'edit') %}<a class="btn small ghost" href="{{ url_for('enctypes.index', tid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
+          <td class="right">{% if site_may_change('encounter_types', r.id, 'encounter_types') %}<a class="btn small ghost" href="{{ url_for('enctypes.index', tid=r.id) }}">{{ tr("Edit") }}</a>{% endif %}</td>
         </tr>
       {% else %}
         <tr><td colspan="9" class="muted">{{ tr("No encounter types yet.") }}</td></tr>
@@ -28,7 +29,7 @@
     </table>
     </div>
   </section>
-  {% if can('encounter_types', 'edit' if tid else 'create') %}
+  {% if (site_may_change('encounter_types', tid, 'encounter_types') if tid else site_may_add('encounter_types')) %}
   <form class="card form" method="post" action="{{ url_for('enctypes.index', tid=tid) if tid else url_for('enctypes.index') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <h2>{{ tr('Edit encounter type') if tid else tr('Add encounter type') }}</h2>
@@ -44,6 +45,7 @@
     <label>{{ tr("SBS code") }} <span class="muted small">{{ tr("(Saudi Billing System, for consultation billing)") }}</span><input name="sbs_code" value="{{ current.sbs_code or '' }}" maxlength="40" class="mono"></label>
     <label>{{ tr("Display order") }} <input type="number" name="sort_order" value="{{ current.sort_order or 0 }}" step="1"></label>
     <label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if current.active }}> {{ tr("Active") }}</label>
+    {{ sites_field(site_box('encounter_types', tid, 'encounter_types', 'edit' if tid else 'create')) }}
     <div class="form-actions">
       {% if tid %}<a class="btn ghost" href="{{ url_for('enctypes.index') }}">{{ tr("Cancel") }}</a>{% endif %}
       <button class="btn primary">{{ tr('Save') if tid else tr('Add encounter type') }}</button>

@@ -17,8 +17,9 @@ Orders and prescriptions placed from a set carry `order_set_id`. A set is never 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from werkzeug.datastructures import MultiDict
 
+from . import site_masters
 from .db import audit, get_db
-from .modules import can, requires
+from .modules import requires
 
 bp = Blueprint("ordersets", __name__, url_prefix="/master/order-sets")
 use = Blueprint("ordersetuse", __name__, url_prefix="/emr/order-sets")
@@ -67,13 +68,32 @@ def index():
     if q:
         where.append("(o.name LIKE ? OR o.diagnosis_codes LIKE ? OR d.name LIKE ?)")
         params += [f"%{q}%"] * 3
+    cond, at = site_masters.at_filter(db, "order_sets", "o")
+    if cond:
+        where.append(cond)
     rows = db.execute(f"""SELECT o.*, d.name AS department,
                                  (SELECT COUNT(*) FROM order_set_lines l WHERE l.set_id = o.id AND l.kind = 'service') AS n_svc,
                                  (SELECT COUNT(*) FROM order_set_lines l WHERE l.set_id = o.id AND l.kind = 'medicine') AS n_med
                           FROM order_sets o LEFT JOIN departments d ON d.id = o.department_id
                           {'WHERE ' + ' AND '.join(where) if where else ''}
                           ORDER BY o.active DESC, o.name""", params).fetchall()
-    return render_template("order_sets/index.html", rows=rows, q=q)
+    return render_template("order_sets/index.html", rows=rows, q=q, at=at)
+
+
+@bp.route("/<int:sid>/version", methods=("GET", "POST"))
+@requires("order_sets", "view")
+def version(sid):
+    """The set again for some locations: there it is offered instead of the common one (stage SM-2)."""
+    db = get_db()
+    s = get_set(db, sid)
+
+    def copy(name):
+        new = site_masters.copy_row(db, "order_sets", sid, name=name, updated_at=None)
+        for ln in db.execute("SELECT id FROM order_set_lines WHERE set_id = ? ORDER BY sort_order, id", (sid,)).fetchall():
+            site_masters.copy_row(db, "order_set_lines", ln["id"], set_id=new)
+        return new
+    return site_masters.version_page(db, "order_sets", "order_sets", s, url_for("ordersets.view", sid=sid), copy, "order_set",
+                                     lambda new: url_for("ordersets.view", sid=new))
 
 
 def _departments(db):
@@ -81,9 +101,11 @@ def _departments(db):
 
 
 @bp.route("/new", methods=("GET", "POST"))
-@requires("order_sets", "create")
+@requires("order_sets", "view")
 def new():
     db = get_db()
+    if not site_masters.may_add(db, "order_sets"):
+        abort(403)
     if request.method == "POST":
         sid = _save(db, None)
         if sid:
@@ -93,9 +115,10 @@ def new():
 
 
 @bp.route("/<int:sid>/edit", methods=("GET", "POST"))
-@requires("order_sets", "edit")
+@requires("order_sets", "view")
 def edit(sid):
     db = get_db()
+    site_masters.require_change(db, "order_sets", sid, "order_sets")
     s = get_set(db, sid)
     if request.method == "POST":
         if _save(db, sid):
@@ -117,6 +140,13 @@ def _save(db, sid):
         return None
     if dept and not db.execute("SELECT 1 FROM departments WHERE id = ?", (dept,)).fetchone():
         dept = None
+    ids, errors = site_masters.read_sites(db, "order_sets", sid, "order_sets", "edit" if sid else "create")
+    if f.get("active") and not errors:
+        errors += site_masters.clashes(db, "order_sets", sid, ids)
+    if errors:
+        for m in errors:
+            flash(m, "error")
+        return None
     vals = (name, f.get("description", "").strip()[:500] or None, dept, _codes(f.get("diagnosis_codes")) or None,
             1 if f.get("active") else 0)
     if sid:
@@ -127,6 +157,7 @@ def _save(db, sid):
         sid = db.execute("""INSERT INTO order_sets (name, description, department_id, diagnosis_codes, active, created_by)
                             VALUES (?, ?, ?, ?, ?, ?)""", (*vals, g.user["id"])).lastrowid
         audit("create", "order_set", sid, name)
+    site_masters.save_sites(db, "order_sets", sid, ids, "order_set")
     db.commit()
     flash(f"Order set {name} saved.", "success")
     return sid
@@ -143,7 +174,7 @@ def view(sid):
     return render_template("order_sets/view.html", s=s, lines=set_lines(db, sid), used=used_count(db, sid),
                            order_categories=categories_list(db, active_only=True), priorities=PRIORITIES,
                            routes=lk["med_route"], frequencies=lk["med_frequency"],
-                           editable=can("order_sets", "edit"))
+                           editable=site_masters.may_change(db, "order_sets", sid, "order_sets"))
 
 
 def _next_sort(db, sid):
@@ -151,10 +182,11 @@ def _next_sort(db, sid):
 
 
 @bp.route("/<int:sid>/services", methods=("POST",))
-@requires("order_sets", "edit")
+@requires("order_sets", "view")
 def add_services(sid):
     from .orders import service_lines
     db = get_db()
+    site_masters.require_change(db, "order_sets", sid, "order_sets")
     get_set(db, sid)
     f = request.form
     already = {r[0] for r in db.execute("SELECT service_id FROM order_set_lines WHERE set_id = ? AND kind = 'service'",
@@ -176,11 +208,12 @@ def add_services(sid):
 
 
 @bp.route("/<int:sid>/medicine", methods=("POST",))
-@requires("order_sets", "edit")
+@requires("order_sets", "view")
 def add_medicine(sid):
     from .drugs import from_master
     from .fields import lookups
     db = get_db()
+    site_masters.require_change(db, "order_sets", sid, "order_sets")
     get_set(db, sid)
     f = request.form
     data = {k: f.get(k, "").strip()[:200] or None for k in ("drug", "dose", "route", "frequency", "duration", "instructions")}
@@ -207,12 +240,13 @@ def add_medicine(sid):
 
 
 @bp.route("/line/<int:lid>/remove", methods=("POST",))
-@requires("order_sets", "edit")
+@requires("order_sets", "view")
 def remove_line(lid):
     db = get_db()
     line = db.execute("SELECT * FROM order_set_lines WHERE id = ?", (lid,)).fetchone()
     if line is None:
         abort(404)
+    site_masters.require_change(db, "order_sets", line["set_id"], "order_sets")
     db.execute("DELETE FROM order_set_lines WHERE id = ?", (lid,))  # a definition line, not a clinical record
     audit("edit", "order_set", line["set_id"], f"line removed: {line['drug'] or line['service_id']}")
     db.commit()
@@ -226,8 +260,9 @@ def suggested(db, e):
     """Active sets for the visit: [(set, reason)], those matching its diagnoses first, then its department."""
     dx = [r[0].upper() for r in db.execute("SELECT code FROM encounter_diagnoses WHERE encounter_id = ?", (e["id"],))]
     out = []
-    for s in db.execute("""SELECT o.*, d.name AS department FROM order_sets o LEFT JOIN departments d ON d.id = o.department_id
-                           WHERE o.active = 1 ORDER BY o.name"""):
+    here = site_masters.current("order_sets", "o", site_masters.place(db, e))
+    for s in db.execute(f"""SELECT o.*, d.name AS department FROM order_sets o LEFT JOIN departments d ON d.id = o.department_id
+                            WHERE o.active = 1 AND {here} ORDER BY o.name"""):
         prefixes = [c.strip() for c in (s["diagnosis_codes"] or "").split(",") if c.strip()]
         hits = sorted({c for c in dx for p_ in prefixes if c.startswith(p_)})
         if hits:
@@ -287,6 +322,9 @@ def apply(eid):
     if not s["active"]:
         flash(f"Order set {s['name']} is inactive.", "error")
         return _chart(e)
+    if s["id"] not in {x["id"] for x, _why in suggested(db, e)}:
+        flash(f"Order set {s['name']} is not used at this location.", "error")
+        return _chart(e)
     ticked = set(request.form.getlist("line_id", type=int))
     lines = [ln for ln in set_lines(db, s["id"]) if ln["id"] in ticked]
     if not lines:
@@ -307,7 +345,7 @@ def apply(eid):
             for ln in svc:  # check one by one so one bad line doesn't hold up the others
                 prio = request.form.get(f"priority_{ln['id']}") or ln["priority"]
                 row = (ln["service_id"], ln["qty"], prio, ln["note"])
-                _ok, errors = service_lines(db, [row], already)
+                _ok, errors = service_lines(db, [row], already, facility=site_masters.place(db, e))
                 if errors:
                     skipped += [m if (ln["service_name"] or "") in m else f"{ln['service_name']}: {m}" for m in errors]
                 else:

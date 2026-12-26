@@ -246,7 +246,7 @@ def chart(pid):
         active_count=sum(1 for m in meds if m["status"] == "Active"),
         routes=lk["med_route"], frequencies=lk["med_frequency"], report_types=lk["report_type"],
         can_write=can("emr_patients", "consult"), dx=dx, complaints=encounter_complaints(db, e["id"]) if e else [],
-        complaint_options=complaint_options(db), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
+        complaint_options=complaint_options(db, e), duration_units=DURATION_UNITS, dx_types=DX_TYPES,
         certainty=CERTAINTY, diag_results=diag_results, allergies=patient_allergies(db, pid, active=False),
         rx_overrides=ix.overrides(db, med_ids=[m["id"] for m in meds]), **ipd_chart(db, p, e),
         allergy_overrides=allergy_overrides(db, pid), allergy_types=ALLERGY_TYPES, severities=SEVERITIES,

@@ -9,6 +9,7 @@ commit and rollback. The audit trail relies on it (security.chain_insert / log_v
 """
 import re
 import sqlite3
+import time
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -273,6 +274,84 @@ def keys_per_facility(db):
 def one_file(db):
     """A SQLite file without companions (-wal, -shm): it can be copied and moved."""
     db.execute("PRAGMA journal_mode = DELETE")
+
+
+def empty_tables(db, names, then, made_by=()):
+    """Empties these tables of a file nobody uses (hms/data_types.py) in one transaction. A kept row that pointed at a cleared one points at nothing,
+    or at user 1 where a user is required. `made_by`: (kept table, query of ids) – kept rows that only exist because of a cleared one go too, with what
+    can't be without them. `then()` runs before the triggers are back. Afterwards the free space, which still holds the old rows, is removed.
+    Returns {kept table: rows that went}."""
+    gone, links = {}, {}
+
+    def remove(table, ids):
+        for i in ids:
+            for t, col, required in links.get(table, ()):
+                if required:
+                    remove(t, [r[0] for r in db.execute(f'SELECT rowid FROM {t} WHERE "{col}" = ?', (i,)).fetchall()])
+                else:
+                    db.execute(f'UPDATE {t} SET "{col}" = NULL WHERE "{col}" = ?', (i,))
+            gone[table] = gone.get(table, 0) + db.execute(f"DELETE FROM {table} WHERE rowid = ?", (i,)).rowcount
+    names, refs = {_name(t) for t in names}, []
+    db.commit()
+    db.execute("PRAGMA foreign_keys = OFF")
+    for t in table_names(db):
+        if t in names or t.startswith("sqlite_"):
+            continue
+        required = {r[1] for r in db.execute(f"PRAGMA table_info({t})") if r[3]}
+        for r in db.execute(f"PRAGMA foreign_key_list({t})").fetchall():
+            to, col = r[2], r[3]
+            if to in names:
+                if col in required and to != "users":
+                    raise RuntimeError(f"{t}.{col} needs a row of {to}")
+                refs.append((t, col, col in required))
+            else:
+                links.setdefault(to, []).append((t, col, col in required))
+    had = triggers(db)
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        for name, _sql in had:
+            db.execute(f'DROP TRIGGER "{name}"')
+        for t, query in made_by:
+            remove(_name(t), [r[0] for r in db.execute(query).fetchall()])
+        for t, col, required in refs:
+            db.execute(f'UPDATE {t} SET "{col}" = {1 if required else "NULL"} WHERE "{col}" IS NOT NULL')
+        for t in sorted(names):
+            db.execute(f"DELETE FROM {t}")
+            db.execute("DELETE FROM sqlite_sequence WHERE name = ?", (t,))
+        then()
+        for _name_, sql in had:
+            db.execute(sql)
+        broken = broken_references(db)
+        if broken:
+            raise RuntimeError(f"rows still point at cleared data: {broken[:5]}")
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    db.execute("VACUUM")
+    problem = integrity_problem(db)
+    if problem:
+        raise RuntimeError(f"the cleared copy is damaged: {problem}")
+    return gone
+
+
+def put_in_place(source, target):
+    """The file `source` becomes the content of the database `target`, all or nothing; refused while someone is saving.
+    False: it is in place, but another program still reads the old content (in the log file beside the database)."""
+    src, dst = open_file(source), open_file(target, timeout=5)
+    end = time.monotonic() + 30
+
+    def progress(status, _left, _total):
+        if status != sqlite3.SQLITE_DONE and time.monotonic() > end:  # `backup` itself would wait for the other one for ever
+            raise RuntimeError("the database is in use")
+    try:
+        dst.execute("BEGIN IMMEDIATE")  # nobody is saving now
+        dst.rollback()
+        src.backup(dst, progress=progress)
+        return not dst.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]  # the log beside the database still held the old rows
+    finally:
+        dst.close()
+        src.close()
 
 
 def broken_references(db):

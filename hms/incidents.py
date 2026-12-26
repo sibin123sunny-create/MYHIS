@@ -45,12 +45,13 @@ OPEN = ("Reported", "Under investigation")
 
 
 def categories(db):
-    return [r[0] for r in db.execute("SELECT value FROM lookups WHERE category = 'incident_category' AND active = 1 "
-                                     "ORDER BY sort, id")]
+    from .fields import lookups
+    return lookups()["incident_category"]
 
 
 def departments(db):
-    return db.execute("SELECT id, name FROM departments WHERE active = 1 ORDER BY name").fetchall()
+    from .master import departments_here
+    return departments_here(db)
 
 
 def get_incident(db, iid):
