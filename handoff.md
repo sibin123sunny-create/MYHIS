@@ -4170,7 +4170,7 @@ Don't start these until the user says so.
 - **What failed on the way:** the first full SQLite run was started twice and stopped, because tests, measurements and builds share 4 cores – run one full suite on the newest commit and measure
   on a quiet PC. Three 57d-4a tests hold nothing on purpose and now switch the lock check off.
 - **For a new parallel screen:** `@saves_for("visit" | "bill" | …)` directly under the route, add it to `PARALLEL`, and a `race(...)` test that fails with `locks=False`.
-- **Results:** RESULTS_109
+- **Results:** see section 110 (one run for sections 109 and 110).
 - **Next:** 57d-6.
 
 ## 110 · Backup and recovery on PostgreSQL (57d-6) – 25 Dec 2026 (Claude Code)
@@ -4180,6 +4180,8 @@ Don't start these until the user says so.
   The backup and recovery-bundle tests now also run under `--postgres`.
 - **What failed on the way:** `test_parallel_check_in` failed once in a full PostgreSQL run: a reused connection still had the 1-second limit of `test_57d4a_busy_is_explained`; `race` now starts with an
   empty pool. The drill's first run was cut off by a time limit that was too short for a busy PC; don't stand in `.pytest_cache/drill` in a shell (Windows can't delete it then).
-- **Results:** RESULTS_110
+- **Results:** full suites on the commit of 57d-6 (25 Dec): SQLite 547 passed, 11 skipped, 1 failed (1:33:38, other work beside it); PostgreSQL 460 passed, 99 skipped (24:21). The failure was
+  `test_pg_connection_no_backup_yet`, which still expected backups from PostgreSQL to be refused; replaced by `test_pg_backup_never_copies_the_old_sqlite_file` and re-run with the backup tests (3 passed). No application code
+  changed after the full runs.
 - **Open:** the live servers (hosting decision of the user).
 - **Next:** multiple facilities: rules, then build.
